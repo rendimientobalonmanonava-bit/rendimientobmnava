@@ -8355,9 +8355,108 @@ window.syLogout=function(){
   try{location.reload();}catch(e){syRenderPanel();}
 };
 
+/* ═══ v972 · Las copias de la app, fuera del almacén de los datos ═══
+   Daniel, 30/11/2026, con la captura de Virginia: «NO SE HA PODIDO DESCARGAR lo
+   del equipo en «Sesiones de Polar»: el almacenamiento del navegador está lleno
+   (2,65 MB)».
+   Dos cosas, y hacen falta las dos para que pase:
+   · Safari da a cada web 5 MB de `localStorage`, y un texto que lleve UN solo
+     carácter de fuera del latín (una flecha, un emoji, el «€») cuenta DOS bytes
+     por carácter. Medido en el motor de Safari: 5.242.675 caracteres de texto
+     corriente caben; con una flecha dentro, 2.621.337. Por eso el aviso decía
+     2,65 MB —contaba caracteres— y el navegador estaba lleno.
+   · La copia automática diaria (cuatro copias de todo) y la copia previa a cada
+     descarga vivían en ese mismo almacén. En la copia de prueba eran el 89 % de
+     lo ocupado, y la copia diaria se hacía soltando las más viejas «hasta que
+     quepa»: o sea que llenaba el almacén cada mañana y lo siguiente que llegara
+     del equipo ya no cabía.
+   Ahora las copias van a IndexedDB, que es otro almacén del navegador y no
+   compite con los datos. Y si aun así algo no cabe, antes de rendirse se retira
+   lo prescindible —las copias, que pasan a IndexedDB, y la serie de readiness
+   guardada, que se recalcula— y se vuelve a intentar: los datos ganan siempre. */
+const BMCOP_N=4;                       /* copias diarias que se guardan */
+/* Lo que da Safari a cada web, y hasta dónde se deja llenar con copias. Van
+   aquí arriba, y no junto a `lsEspacio`, porque el aviso de «lleno» puede
+   saltar mientras se carga la app: con la constante aún sin declarar, el aviso
+   tiraba la app entera justo cuando el almacén estaba lleno. */
+const LS_CUOTA=5*1048576, LS_HOLGURA=Math.round(LS_CUOTA*0.6);
+const BMIDB={p:null};
+function bmIdbAbre(){
+  if(BMIDB.p)return BMIDB.p;
+  const p=new Promise((res,rej)=>{
+    try{
+      const r=indexedDB.open('bmnava-local',1);
+      r.onupgradeneeded=()=>{try{r.result.createObjectStore('kv');}catch(e){}};
+      r.onsuccess=()=>res(r.result);
+      r.onerror=()=>rej(r.error||new Error('IndexedDB'));
+      r.onblocked=()=>rej(new Error('IndexedDB bloqueada'));
+    }catch(e){rej(e);}
+  });
+  BMIDB.p=p;
+  p.catch(()=>{if(BMIDB.p===p)BMIDB.p=null;});   /* que se pueda reintentar */
+  return p;
+}
+function bmIdbOp(modo,fn){
+  return bmIdbAbre().then(db=>new Promise((res,rej)=>{
+    let out;
+    const t=db.transaction('kv',modo),q=fn(t.objectStore('kv'));
+    if(q)q.onsuccess=()=>{out=q.result;};
+    t.oncomplete=()=>res(out);
+    t.onerror=()=>rej(t.error||new Error('IndexedDB'));
+    t.onabort=()=>rej(t.error||new Error('IndexedDB'));
+  }));
+}
+function bmIdbGet(k){return bmIdbOp('readonly',st=>st.get(k));}
+function bmIdbSet(k,v){return bmIdbOp('readwrite',st=>st.put(v,k));}
+/* Dos listas de copias diarias → una: un día una vez (gana la más reciente),
+   en orden y sólo las últimas. */
+function bkpaMezcla(a,b){
+  const m={};
+  [].concat(Array.isArray(a)?a:[],Array.isArray(b)?b:[]).forEach(x=>{
+    if(!x||!x.dia)return;const y=m[x.dia];
+    if(!y||String(x.fecha||'')>String(y.fecha||''))m[x.dia]=x;
+  });
+  return Object.keys(m).map(d=>m[d]).sort((x,y)=>String(x.fecha||'').localeCompare(String(y.fecha||''))).slice(-BMCOP_N);
+}
+/* Una copia que sale del almacén de datos se lleva antes a IndexedDB, sin
+   pisar lo que ya hubiera allí. */
+function lsCopiaAIdb(k,t){
+  let v;try{v=JSON.parse(t);}catch(e){return Promise.resolve(false);}
+  return bmIdbGet(k).then(ya=>{
+    if(k==='bmnava_bkpauto')return bmIdbSet(k,bkpaMezcla(ya,v));
+    if(v&&(!ya||String(v.fecha||'')>String(ya.fecha||'')))return bmIdbSet(k,v);
+  }).then(()=>true);
+}
+/* Lo que se puede retirar del almacén de datos si no cabe algo. Por orden. */
+const LS_PRESCINDIBLE=['bmnava_antespull','bmnava_bkpauto','bmnava-rdserie'];
+function lsEsLleno(e){return /quota|exceed/i.test(String(e&&((e.name||'')+' '+(e.message||''))))||(e&&(e.code===22||e.code===1014));}
+function lsSoltar(k){
+  let t=null;try{t=localStorage.getItem(k);}catch(e){}
+  if(t==null)return false;
+  if(k!=='bmnava-rdserie'){try{lsCopiaAIdb(k,t).catch(()=>console.warn('bmnava · «'+k+'» no se ha podido guardar aparte'));}catch(e){}}
+  try{localStorage.removeItem(k);}catch(e){return false;}
+  return true;
+}
+/* Este módulo vive en su propio ámbito: lo que usan las copias de seguridad y
+   `lsEspacio`, que están en otro bloque, se publica en `window`. */
+Object.assign(window,{BMCOP_N,LS_CUOTA,LS_HOLGURA,bmIdbGet,bmIdbSet,bkpaMezcla,lsCopiaAIdb,lsEsLleno});
 /* ---------- descarga ---------- */
-/* Se escribe con el setItem original para no reenviar lo que acabamos de recibir. */
-const _setItem=Storage.prototype.setItem;
+/* Se escribe con el setItem original para no reenviar lo que acabamos de recibir.
+   v972 · Y si no cabe, se hace sitio con lo prescindible y se reintenta. */
+const _setItemNativo=Storage.prototype.setItem;
+const _setItem=function(k,v){
+  try{return _setItemNativo.call(this,k,v);}
+  catch(e){
+    if(this!==window.localStorage||!lsEsLleno(e)||String(k).indexOf('bmnava')!==0||LS_PRESCINDIBLE.indexOf(k)>=0)throw e;
+    for(const p of LS_PRESCINDIBLE){
+      if(!lsSoltar(p))continue;
+      try{const r=_setItemNativo.call(this,k,v);
+        console.warn('bmnava · no cabía «'+k+'»: se ha sacado «'+p+'» del almacén de datos y ya cabe');return r;}
+      catch(e2){if(!lsEsLleno(e2))throw e2;}
+    }
+    throw e;
+  }
+};
 
 /* ═══ v314 · Cuándo se escribió cada bloque aquí ═══
    La descarga traía updated_at del servidor desde el principio —está en el
@@ -8386,6 +8485,15 @@ const SY_ANTES='bmnava_antespull';
 function syGuardarAntes(mapa){
   const ks=Object.keys(mapa).filter(k=>k!=='bmnava_photos');
   if(!ks.length)return;
+  /* v972 · Va a IndexedDB y entera: allí no compite con los datos (ver
+     `bmIdbAbre`). Sólo si IndexedDB no responde se queda aquí, como antes,
+     con su tope y únicamente si sobra sitio. */
+  const todo={};ks.forEach(k=>{todo[k]=mapa[k]||'';});
+  bmIdbSet(SY_ANTES,{fecha:new Date().toISOString(),datos:todo})
+    .then(()=>{try{if(localStorage.getItem(SY_ANTES)!=null)localStorage.removeItem(SY_ANTES);}catch(e){}})
+    .catch(()=>syGuardarAntesAqui(mapa,ks));
+}
+function syGuardarAntesAqui(mapa,ks){
   let total=0;const cabe={};
   ks.sort((a,b)=>(mapa[a]||'').length-(mapa[b]||'').length);
   ks.forEach(k=>{
@@ -8400,12 +8508,15 @@ function syGuardarAntes(mapa){
     cabe[k]=t;total+=t.length;
   });
   if(!Object.keys(cabe).length)return;
-  try{_setItem.call(localStorage,SY_ANTES,JSON.stringify({fecha:new Date().toISOString(),datos:cabe}));}
+  const txt=JSON.stringify({fecha:new Date().toISOString(),datos:cabe});
+  try{if(lsEspacio(SY_ANTES).bytes+lsBytes(SY_ANTES,txt)>LS_HOLGURA){localStorage.removeItem(SY_ANTES);return;}}catch(e){}
+  try{_setItem.call(localStorage,SY_ANTES,txt);}
   catch(e){try{localStorage.removeItem(SY_ANTES);}catch(e2){}}
 }
-window.syDeshacerPull=function(){
+window.syDeshacerPull=async function(){
   let paq=null;
-  try{paq=JSON.parse(localStorage.getItem(SY_ANTES)||'null');}catch(e){}
+  try{paq=await bmIdbGet(SY_ANTES);}catch(e){}
+  if(!paq){try{paq=JSON.parse(localStorage.getItem(SY_ANTES)||'null');}catch(e){}}
   if(!paq||!paq.datos||!Object.keys(paq.datos).length)return 'No hay ninguna copia previa guardada.';
   const ks=Object.keys(paq.datos);
   ks.forEach(k=>{try{if(window.lsPerdonarTumbas)lsPerdonarTumbas(k,JSON.parse(paq.datos[k]));}catch(e){}try{_setItem.call(localStorage,k,paq.datos[k]);syMtimeSellar(k);}catch(e){}});
@@ -8670,7 +8781,10 @@ async function syPull(){
       _setItem.call(localStorage,row.k,val);
       LS_LEIDAS[row.k]=true;
       n++;
-    }catch(e){}
+    }catch(e){
+      /* v972 · Aquí caían también los bloques que no cabían, sin un aviso. */
+      if(lsEsLleno(e)&&sinSitio.indexOf(row.k)<0)sinSitio.push(row.k);
+    }
   });
   /* Queda anotado qué versión del servidor hemos visto y con qué contenido.
      Si hubo fusión, lo de aquí ya no coincide con lo de allí: el hash guardado
@@ -8711,7 +8825,7 @@ async function syPull(){
     console.error('bmnava · descarga: no cabe en el navegador →',sinSitio.join(', '));
     if(window.lsAvisar)lsAvisar('NO SE HA PODIDO DESCARGAR lo del equipo en «'
       +sinSitio.map(k=>lsNombre(k)).join('», «')+'»: el almacenamiento del navegador está lleno ('
-      +lsEspacio().mb+' MB). Lo que veas puede estar incompleto.');
+      +lsEspacio().mb+' MB de 5). Lo que veas puede estar incompleto.');
   }
   return {n,rows:rows.length,protegidos:protegidos,masNuevos:masNuevos,fusionados:fusionados};
 }
@@ -9040,14 +9154,15 @@ function syRenderPanel(){
         (function(){
           let n=0;const filas=[];
           try{
+            /* v972 · En bytes como los cuenta Safari (`lsBytes`), no en caracteres. */
             for(let i=0;i<localStorage.length;i++){
-              const kk=localStorage.key(i);const t=(localStorage.getItem(kk)||'').length;
-              n+=kk.length+t; if(t>30000)filas.push([kk,Math.round(t/1024)]);
+              const kk=localStorage.key(i);const t=lsBytes(kk,localStorage.getItem(kk)||'');
+              n+=t; if(t>30000)filas.push([kk,Math.round(t/1024)]);
             }
           }catch(e){}
           filas.sort((a,b)=>b[1]-a[1]);
           return '<div class="small muted" style="margin-top:6px">Versión de la app: <b>'+(window.__BUILD||'?')+'</b>'+
-            ' · ocupa <b>'+Math.round(n/1024)+' KB</b> en este navegador</div>'+
+            ' · ocupa <b>'+Math.round(n/1024)+' KB</b> de los 5.120 que da el navegador</div>'+
             (filas.length
               ? '<div class="small muted" style="margin-top:3px">Lo que más ocupa: '
                 +filas.slice(0,4).map(f=>lsNombre(f[0])+' '+f[1]+' KB').join(' · ')+'</div>'
@@ -11240,7 +11355,7 @@ function lsGuardar(clave,valor){
        nada. Ahora se ve, y se dice qué hacer. */
     const lleno=/quota|exceed|storage/i.test(String(e&&(e.name+' '+e.message)));
     lsAvisar(lleno
-      ? 'NO SE HA GUARDADO: el almacenamiento del navegador está lleno ('+lsEspacio().mb+' MB). Descarga una copia de seguridad y libera espacio desde Conexión.'
+      ? 'NO SE HA GUARDADO: el almacenamiento del navegador está lleno ('+lsEspacio().mb+' MB de 5). Descarga una copia de seguridad y libera espacio desde Conexión.'
       : 'NO SE HA GUARDADO el bloque «'+lsNombre(clave)+'»: '+(e&&e.message||'error desconocido'));
     console.error('bmnava · fallo al guardar '+clave,e);
     return false;
@@ -11320,12 +11435,18 @@ const BKP_CLAVES=['bmnava_hai','bmnava_haialias','bmnava_bloques','bmnava_objeti
    Las fotos se quedan fuera a propósito: son 1,6 MB de los 1,9 que ocupa todo,
    y meterlas significaría guardar una o dos copias en vez de siete. Se pueden
    volver a poner desde la carpeta; una semana de partes médicos, no. */
-const BKPA='bmnava_bkpauto', BKPA_MAX=4;   /* v316 · eran 7; ver el cálculo de espacio en syGuardarAntes */
-function bkpAutoHacer(){
+const BKPA='bmnava_bkpauto', BKPA_MAX=BMCOP_N;   /* v316 · eran 7; v972 · ver `bmIdbAbre` */
+/* v972 · Las copias diarias viven en IndexedDB. Se leen de los dos sitios por si
+   alguna se quedó aquí (un navegador sin IndexedDB, o antes de pasarlas). */
+async function bkpaLeer(){
+  let idb=null;try{idb=await bmIdbGet(BKPA);}catch(e){}
+  let ls=[];try{ls=JSON.parse(localStorage.getItem(BKPA)||'[]')||[];}catch(e){ls=[];}
+  return bkpaMezcla(idb,ls);
+}
+async function bkpAutoHacer(){
   try{
     const hoy=new Date().toISOString().slice(0,10);
-    let hist=[];try{hist=JSON.parse(localStorage.getItem(BKPA)||'[]');}catch(e){hist=[];}
-    if(!Array.isArray(hist))hist=[];
+    let hist=await bkpaLeer();
     if(hist.some(x=>x&&x.dia===hoy))return false;          // ya hay una de hoy
     const datos={};
     BKP_CLAVES.forEach(k=>{
@@ -11334,86 +11455,62 @@ function bkpAutoHacer(){
       if(t!=null&&!lsVacioTexto(t))datos[k]=t;
     });
     if(!Object.keys(datos).length)return false;            // nada que guardar todavía
-    hist.push({dia:hoy,fecha:new Date().toISOString(),datos});
-    while(hist.length>BKPA_MAX)hist.shift();
-    /* Si no cabe, se van soltando las más antiguas antes que renunciar a la de
-       hoy: la copia útil es siempre la reciente. */
-    for(;;){
-      try{localStorage.setItem(BKPA,JSON.stringify(hist));return true;}
-      catch(e){
-        if(hist.length<=1){
-          console.warn('bmnava · no cabe la copia automática: se retira para no ocupar sitio');
-          try{localStorage.removeItem(BKPA);}catch(e2){}
-          return false;
-        }
-        hist.shift();
+    hist=bkpaMezcla(hist,[{dia:hoy,fecha:new Date().toISOString(),datos}]);
+    try{
+      await bmIdbSet(BKPA,hist);
+      try{if(localStorage.getItem(BKPA)!=null)localStorage.removeItem(BKPA);}catch(e){}
+      return true;
+    }catch(e){
+      /* Sin IndexedDB: una sola copia, la de hoy, y sólo si deja el almacén de
+         datos holgado. Una copia que llena el almacén es lo que dejó a Virginia
+         sin poder descargar: es preferible no tenerla. */
+      const txt=JSON.stringify(hist.slice(-1));
+      if(lsEspacio(BKPA).bytes+lsBytes(BKPA,txt)>LS_HOLGURA){
+        console.warn('bmnava · copia automática de hoy sin hacer: IndexedDB no responde y aquí no hay sitio de sobra');
+        try{localStorage.removeItem(BKPA);}catch(e2){}
+        return false;
       }
+      try{localStorage.setItem(BKPA,txt);return true;}catch(e2){return false;}
     }
   }catch(e){return false;}
 }
-window.bkpAutoListar=function(){
-  let hist=[];try{hist=JSON.parse(localStorage.getItem(BKPA)||'[]');}catch(e){}
-  return (hist||[]).map(x=>({dia:x.dia,fecha:x.fecha,
+window.bkpAutoListar=async function(){
+  const hist=await bkpaLeer();
+  return hist.map(x=>({dia:x.dia,fecha:x.fecha,
     bloques:Object.keys(x.datos||{}).length,
     registros:Object.keys(x.datos||{}).reduce((a,k)=>a+bkpCuenta(x.datos[k]),0)}));
 };
-window.bkpAutoRestaurar=function(dia){
-  let hist=[];try{hist=JSON.parse(localStorage.getItem(BKPA)||'[]');}catch(e){}
-  const c=(hist||[]).filter(x=>x&&x.dia===dia).pop()||(hist||[])[hist.length-1];
+window.bkpAutoRestaurar=async function(dia){
+  const hist=await bkpaLeer();
+  const c=hist.filter(x=>x&&x.dia===dia).pop()||hist[hist.length-1];
   if(!c)return 'No hay ninguna copia automática guardada.';
   const ks=Object.keys(c.datos||{});
   const det=ks.map(k=>'· '+lsNombre(k)+': '+(lsTieneDatos(k)?bkpCuenta(localStorage.getItem(k)):0)+' → '+bkpCuenta(c.datos[k])).join('\n');
-  if(!bmPregunta('Restaurar la copia automática del '+c.dia+'.\n\nSe SUSTITUYE lo que hay ahora:\n\n'+det
-    +'\n\nSi la sincronización está activa, esto se repartirá al resto del staff.\n¿Continuar?',()=>window.bkpAutoRestaurar(dia)))return 'Cancelado.';
+  if(!confirm('Restaurar la copia automática del '+c.dia+'.\n\nSe SUSTITUYE lo que hay ahora:\n\n'+det
+    +'\n\nSi la sincronización está activa, esto se repartirá al resto del staff.\n¿Continuar?'))return 'Cancelado.';
   ks.forEach(k=>{try{LS_LEIDAS[k]=true;try{lsPerdonarTumbas(k,JSON.parse(c.datos[k]));}catch(e2){}localStorage.setItem(k,c.datos[k]);}catch(e){}});
   return 'Restaurada la copia del '+c.dia+' ('+ks.length+' bloques). Recarga la página.';
 };
 window.bkpAutoHacer=bkpAutoHacer;
 
 /* ═══ v317 · Limpiar lo que dejó la versión anterior ═══
-   Bajar los topes en el código no libera nada: los 1,5 MB de copia previa con
-   las fotos dentro y las siete copias diarias siguen ocupando sitio en el
-   navegador de quien ya los tenía escritos. La versión nueva arrancaba con el
-   almacén igual de lleno que la vieja y el pull seguía sin caber.
-   Esto se ejecuta una vez al arrancar y recorta lo pasado a los topes de ahora. */
-function lsSanear(){
+   v972 · Ya no se recorta: lo que quede aquí de las copias —la diaria y la
+   previa a la última descarga— se lleva a IndexedDB y, sólo cuando allí está
+   guardado, se quita de aquí. Si IndexedDB no responde, se queda donde estaba:
+   no se pierde ninguna copia por pasarla. */
+async function lsSanear(){
   let liberado=0;
-  try{
-    const t=localStorage.getItem('bmnava_antespull');
-    if(t){
-      const paq=JSON.parse(t)||{};
-      const d=paq.datos||{};
-      if(d.bmnava_photos!=null||JSON.stringify(d).length>420000){
-        const antes=t.length;
-        delete d.bmnava_photos;
-        let total=0;const cabe={};
-        Object.keys(d).sort((a,b)=>(d[a]||'').length-(d[b]||'').length).forEach(k=>{
-          if(total+(d[k]||'').length>400000)return;
-          cabe[k]=d[k];total+=(d[k]||'').length;
-        });
-        if(Object.keys(cabe).length)localStorage.setItem('bmnava_antespull',JSON.stringify({fecha:paq.fecha,datos:cabe}));
-        else localStorage.removeItem('bmnava_antespull');
-        liberado+=antes-(localStorage.getItem('bmnava_antespull')||'').length;
-      }
-    }
-  }catch(e){try{localStorage.removeItem('bmnava_antespull');}catch(e2){}}
-  try{
-    const t=localStorage.getItem(BKPA);
-    if(t){
-      let hist=JSON.parse(t);
-      if(Array.isArray(hist)&&hist.length>BKPA_MAX){
-        const antes=t.length;
-        while(hist.length>BKPA_MAX)hist.shift();
-        localStorage.setItem(BKPA,JSON.stringify(hist));
-        liberado+=antes-(localStorage.getItem(BKPA)||'').length;
-      }
-    }
-  }catch(e){try{localStorage.removeItem(BKPA);}catch(e2){}}
-  if(liberado>0)console.info('bmnava · saneado: '+Math.round(liberado/1024)+' KB liberados de las copias de la versión anterior');
+  for(const k of [BKPA,'bmnava_antespull']){   /* SY_ANTES vive dentro del módulo de sincronización */
+    const t=localStorage.getItem(k);
+    if(t==null)continue;
+    try{await lsCopiaAIdb(k,t);}catch(e){console.warn('bmnava · «'+lsNombre(k)+'» se queda en este navegador: IndexedDB no responde');continue;}
+    try{if(localStorage.getItem(k)===t){localStorage.removeItem(k);liberado+=k.length+t.length;}}catch(e){}
+  }
+  if(liberado>0)console.info('bmnava · '+Math.round(liberado/1024)+' KB de copias pasados a IndexedDB: el almacén de datos queda libre');
   return Math.round(liberado/1024);
 }
 window.lsSanear=lsSanear;
-try{lsSanear();}catch(e){}
+try{lsSanear().catch(()=>{});}catch(e){}
 try{lsPurgarTumbas();}catch(e){}
 
 /* ═══ v309 · Inventario de lo guardado ═══
@@ -11535,7 +11632,7 @@ function bkpRender(){
   if(d)d.innerHTML=bkpResumen(bkpRecoger());
   const e=document.getElementById('bkp-espacio');
   if(e){const sp=lsEspacio();
-    e.textContent=sp.mb+' MB ocupados en este navegador';
+    e.textContent=sp.mb+' MB ocupados de los 5 que da el navegador';
     e.style.color=colTexto((sp.bytes>=4*1048576)?'var(--bad)':(sp.bytes>=3*1048576)?'var(--warn)':'');}
 }
 window.bkpRender=bkpRender;
@@ -11617,15 +11714,22 @@ function lsAvisar(msg){
       +'border-radius:8px;padding:6px 10px;font:inherit;cursor:pointer">Cerrar</button>';
   }catch(e){}
 }
-/* Espacio ocupado por la app en este navegador. */
-function lsEspacio(){
-  let b=0;
+/* Espacio ocupado por la app en este navegador.
+   v972 · Contado como lo cuenta Safari, que es el que antes se llena: 5 MB por
+   web, y un texto con un solo carácter de fuera del latín cuenta dos bytes por
+   carácter (ver `bmIdbAbre`). Antes se contaban caracteres, y el aviso decía
+   «lleno (2,65 MB)» con el almacén a tope. `sin` deja fuera una clave: la que
+   se va a sustituir. */
+function lsBytes(k,v){const f=t=>{t=String(t||'');return t.length*(/[^\u0000-\u00ff]/.test(t)?2:1);};return f(k)+f(v);}
+function lsEspacio(sin){
+  let b=0,c=0;
   try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);
-    if(k&&k.indexOf('bmnava')===0)b+=k.length+(localStorage.getItem(k)||'').length;}}catch(e){}
+    if(!k||k.indexOf('bmnava')!==0||k===sin)continue;
+    const v=localStorage.getItem(k)||'';c+=k.length+v.length;b+=lsBytes(k,v);}}catch(e){}
   /* v485 · `mb` es TEXTO para enseñar, con coma decimal como el resto de la
      app. Quien tenga que decidir con el tamaño usa `bytes`: con coma, un `+mb`
      daría NaN y el aviso de almacenamiento lleno dejaría de pintarse. */
-  return {bytes:b,mb:(b/1048576).toFixed(2).replace('.',',')};
+  return {bytes:b,caracteres:c,mb:(b/1048576).toFixed(2).replace('.',','),pct:Math.round(b/LS_CUOTA*100)};
 }
 window.lsLeer=lsLeer;window.lsGuardar=lsGuardar;window.lsEspacio=lsEspacio;window.lsVacioTexto=lsVacioTexto;
 const dkey=d=>{if(!d)return"";const z=n=>(n<10?'0':'')+n;return d.getFullYear()+'-'+z(d.getMonth()+1)+'-'+z(d.getDate());};
@@ -19685,7 +19789,7 @@ async function bsFuentes(){
   const F={bloques:{},origen:[]};
   const add=(k,v)=>{try{const o=typeof v==='string'?JSON.parse(v):v;if(o)(F.bloques[k]=F.bloques[k]||[]).push(o);}catch(e){}};
   /* 1 · la copia automática más reciente de antes de la v930 */
-  try{const h=JSON.parse(localStorage.getItem(BKPA)||'[]')||[];
+  try{const h=await bkpaLeer();   /* v972 · las copias viven en IndexedDB */
     const c=h.filter(x=>x&&x.fecha&&Date.parse(x.fecha)<BS_T).pop();
     if(c&&c.datos){let m=0;BS_CLAVES.forEach(k=>{if(c.datos[k]!=null){add(k,c.datos[k]);m++;}});if(m)F.origen.push('la copia automática del '+c.dia.split('-').reverse().join('/'));}}catch(e){}
   /* 2 · el historial del servidor: la versión que estaba puesta cuando llegó la v930 */
@@ -70232,8 +70336,8 @@ window.renderPlHai=renderPlHai;
    ============================================================ */
 (function(){
 'use strict';
-/*BUILD:2026-11-30.2*/
-const VER_ACTUAL='2026-11-30.2';
+/*BUILD:2026-11-30.3*/
+const VER_ACTUAL='2026-11-30.3';
 window.__BUILD=VER_ACTUAL;
 /* v791 · La marca de ESTE archivo, leída de su propio texto. El 17/11/2026 se
    subió la versión cambiando VER_ACTUAL y no la marca de arriba: el servidor
