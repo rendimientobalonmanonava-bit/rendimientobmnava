@@ -8212,6 +8212,8 @@ html[data-theme="dark"] .cua-zl-mas{color:var(--acc-seg,var(--accent))}
       <label>Valoraciones físicas · URL CSV publicada (pestaña Datos)</label><input id="url-valoraciones" placeholder="https://docs.google.com/.../pub?gid=...&amp;single=true&amp;output=csv">
     </div>
     <div data-mt="datos" class="panel" id="sy-panel-wrap"><h2>Trabajo en equipo · datos compartidos <span class="r muted">médico, calendario, Polar, fotos…</span></h2><div id="sy-panel"></div></div>
+    <!-- v981 · cuestionarios propios: un enlace por jugador -->
+    <div data-mt="datos" class="panel" id="cuest-panel"><h2>Cuestionarios propios <span class="r muted">parte y RPE con un enlace por jugador</span></h2><div id="cuest-body"></div></div>
     <div data-mt="datos" class="panel">
       <h2>Fuentes de datos <span class="r muted">continuación</span></h2>
       <div style="display:flex;gap:10px;margin-top:16px;flex-wrap:wrap">
@@ -9462,6 +9464,23 @@ window.syEnsureAuth=async function(){
   return SY.on;
 };
 window.syState=()=>({on:SY.on,status:SY.status,email:SY.email,url:!!SY.url});
+/* v981 · Lo que necesitan otros bloques para hablar con Supabase como la persona
+   que ha iniciado sesión. Este módulo vive en su propio ámbito: `SY`, `syFetch`
+   y `syHeaders` no existen fuera, y el informe de salida (v935) los usaba
+   directamente, así que su lectura del historial del servidor no llegaba a
+   hacerse nunca. `syPublico` da la dirección y la clave PÚBLICA (anon) del
+   proyecto: es la que ya va en cualquier página que hable con Supabase. */
+window.syRest=async function(ruta,o){
+  o=o||{};
+  if(!SY.url||!SY.token)throw new Error('sin sesión');
+  const pide=()=>syFetch(SY.url+'/rest/v1/'+ruta,{method:o.method||'GET',
+    headers:Object.assign({},syHeaders(o.body!=null),o.prefer?{Prefer:o.prefer}:{}),
+    body:o.body!=null?JSON.stringify(o.body):undefined});
+  let r=await pide();
+  if(r.status===401&&await syRefresh())r=await pide();
+  return r;
+};
+window.syPublico=()=>({url:SY.url||'',key:SY.key||''});
 /* v577 · Llamar a una función del servidor con la sesión de la app. La usan
    los avisos; no hace nada sin sesión. Renueva el token una vez si caducó. */
 window.syFn=async function(nombre,o){
@@ -14173,6 +14192,8 @@ function medInjurySave(editId){const g=id=>{const el=document.getElementById(id)
  }
  const st=g('mi-status');if(!hist&&st&&st!=='nochange'){inj.status=st;medPhysioOpen(name,st,zona,inj.lado,title,id,inj.dk);}
  STATE.med.inj.push(inj);medPersist();MED_SEL=id;closeInfoEdit();toast('Registro guardado · '+title);
+ /* v980 · aviso a los demás teléfonos: quién, no qué (ni la zona ni el título salen a una pantalla bloqueada) */
+ try{if(typeof bmAvisa==='function')bmAvisa({titulo:'Médico',cuerpo:name+' · nuevo registro en Médico',etiqueta:'med-'+id,url:'./#medico'});}catch(e){}
  try{renderMedico();}catch(e){}try{if(window.renderAvail&&document.getElementById('v-estado'))renderAvail();}catch(e){}}
 /* v248 · Sincroniza el espejo de Disponibilidad con el episodio médico: es lo
    que garantiza que una baja en Médico sea la misma baja en Disponibilidad, en
@@ -19825,11 +19846,10 @@ async function bsFuentes(){
     const c=h.filter(x=>x&&x.fecha&&Date.parse(x.fecha)<BS_T).pop();
     if(c&&c.datos){let m=0;BS_CLAVES.forEach(k=>{if(c.datos[k]!=null){add(k,c.datos[k]);m++;}});if(m)F.origen.push('la copia automática del '+c.dia.split('-').reverse().join('/'));}}catch(e){}
   /* 2 · el historial del servidor: la versión que estaba puesta cuando llegó la v930 */
-  try{if(SY&&SY.url&&SY.token){let ok=0;
+  try{if(window.syRest&&window.syState&&syState().on){let ok=0;
     for(const k of BS_CLAVES){
       const q='?select=k,v,archived_at&k=eq.'+encodeURIComponent(k)+'&archived_at=gte.'+encodeURIComponent(new Date(BS_T).toISOString())+'&order=archived_at.asc&limit=1';
-      let r=await syFetch(SY.url+'/rest/v1/bmnava_state_hist'+q,{headers:syHeaders()});
-      if(r.status===401&&await syRefresh())r=await syFetch(SY.url+'/rest/v1/bmnava_state_hist'+q,{headers:syHeaders()});
+      const r=await syRest('bmnava_state_hist'+q);
       if(!r.ok){if(!ok)break;continue;}   /* sin la tabla, la primera ya falla */
       ok++;const rows=await r.json();if(rows&&rows[0]&&rows[0].v!=null)add(k,rows[0].v);
     }
@@ -21285,10 +21305,18 @@ async function bmaActiva(){
   if(perm!=='granted')throw new Error('permiso');
   const x=await bmaSub();
   const sub=x.sub||await x.reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:bmaClave(BMA.vapid)});
-  const r=await syFn(BMA.fn,{method:'POST',body:{op:'alta',sub:sub.toJSON()}});
+  const r=await syFn(BMA.fn,{method:'POST',body:{op:'alta',sub:sub.toJSON(),rol:(typeof notaYo==='function'?notaYo():'')||''}});
   if(!r.ok){try{await sub.unsubscribe();}catch(e){}throw new Error('servidor');}
   try{localStorage.setItem(BMA.k,'1');}catch(e){}
 }
+/* v980 · una vez por sesión: el papel de quien usa este aparato (`notaYo`) viaja con
+   su suscripción, para que una nota dirigida sólo avise a quien va dirigida */
+async function bmaRolAlDia(){
+  try{if(localStorage.getItem(BMA.k)!=='1'||!bmaAdmite()||!window.syState||!syState().on)return;
+    if(!(await bmaServidor()))return;const x=await bmaSub();if(!x.sub)return;
+    await syFn(BMA.fn,{method:'POST',body:{op:'alta',sub:x.sub.toJSON(),rol:(typeof notaYo==='function'?notaYo():'')||''}});}catch(e){}
+}
+setTimeout(()=>{let n=0;const mira=()=>{n++;if(window.__BM_LISTO&&window.syState&&syState().on){bmaRolAlDia();return;}if(n<60)setTimeout(mira,2000);};mira();},5000);
 async function bmaDesactiva(){
   try{const x=await bmaSub();if(x.sub){try{await syFn(BMA.fn,{method:'POST',body:{op:'baja',endpoint:x.sub.endpoint}});}catch(e){}await x.sub.unsubscribe();}}catch(e){}
   try{localStorage.removeItem(BMA.k);}catch(e){}
@@ -21298,7 +21326,7 @@ async function bmAvisa(o){
   try{
     if(!window.syFn||!window.syState||!syState().on||!(await bmaServidor()))return false;
     let ex='';try{if(bmaAdmite()){const x=await bmaSub();ex=x.sub?x.sub.endpoint:'';}}catch(e){}
-    const r=await syFn(BMA.fn,{method:'POST',body:{op:'envia',titulo:String(o.titulo||'').slice(0,80),cuerpo:String(o.cuerpo||'').slice(0,160),etiqueta:String(o.etiqueta||''),url:String(o.url||''),excepto:ex}});
+    const r=await syFn(BMA.fn,{method:'POST',body:{op:'envia',titulo:String(o.titulo||'').slice(0,80),cuerpo:String(o.cuerpo||'').slice(0,160),etiqueta:String(o.etiqueta||''),url:String(o.url||''),excepto:ex,para:Array.isArray(o.para)?o.para:undefined}});
     return r.ok;
   }catch(e){console.warn('bmnava · aviso no enviado:',e&&e.message);return false;}
 }
@@ -25620,6 +25648,9 @@ function bmnAnade(){
   if(NOTAS_H.para&&NOTAS_H.para.size){n.para=[...NOTAS_H.para];n.de=notaYo()||'';}
   notasLoad().push(n);
   if(!notasPersist()){STATE.notas=STATE.notas.filter(x=>x!==n);toast('No se pudo guardar');return;}
+  /* v980 · a quien avisa la nota, también en su teléfono si tiene los avisos
+     puestos: de quién y sobre quién, no el texto */
+  if(n.para&&n.para.length){try{if(typeof bmAvisa==='function')bmAvisa({titulo:'Nota para ti',cuerpo:'De '+(n.de?notaRolN(n.de):'alguien del staff')+(n.jugador?' · sobre '+n.jugador:''),etiqueta:'nota-'+n.id,url:'./#equipo',para:n.para});}catch(e){}}
   t.value='';NOTAS_H.jug=jug||null;NOTAS_H.para=new Set();
   bmnRefresca();
   toast('Nota apuntada · '+bmciTit(n.dk).toLowerCase());
@@ -43745,7 +43776,7 @@ async function fetchCSVReal(url,ms){
     throw e;
   }finally{ if(t)clearTimeout(t); }
 }
-async function connect(){window.__BM_COPIA=null;try{bmAvisoCopia();}catch(e){}const wu=document.getElementById('url-wellness').value.trim()||CONFIG.sources.wellness;const ru=document.getElementById('url-rpe').value.trim()||CONFIG.sources.rpe;const msg=document.getElementById('conn-msg');if(!wu&&!ru){msg.textContent="Pega al menos una URL CSV, o usa el modo demo.";return;}msg.textContent="Cargando…";/* v326 · Las cuatro hojas se pedían una detrás de otra: cada una esperaba a que terminase la anterior, y una lenta retrasaba a todas. Ahora salen a la vez y se procesan en el mismo orden de siempre, así que el resultado es idéntico. Y con allSettled, una hoja caída ya no tumba a las demás: antes iban en el mismo try y la primera que fallara se llevaba por delante el resto. */const _rou=(document.getElementById('url-roster')||{}).value||CONFIG.sources.roster;const _pw=wu?fetchCSV(wu):Promise.resolve(null);const _pr=ru?fetchCSV(ru):Promise.resolve(null);const _pro=_rou?fetchCSV(_rou):Promise.resolve(null);_pro.catch(()=>{});try{const [_rw,_rr]=await Promise.allSettled([_pw,_pr]);if(_rw.status==='fulfilled'&&_rw.value)STATE.wellness=ingestWellness(_rw.value);else if(_rw.status==='rejected')console.warn('bmnava · wellness no leído:',_rw.reason&&_rw.reason.message);if(_rr.status==='fulfilled'&&_rr.value)STATE.rpe=ingestRPE(_rr.value);else if(_rr.status==='rejected')console.warn('bmnava · RPE no leído:',_rr.reason&&_rr.reason.message);if(!STATE.wellness.length&&!STATE.rpe.length)throw new Error("0 registros leídos");STATE.mode="live";STATE.refDate=null;document.getElementById('fallback-banner').style.display='none';renderAll();syncDatePicker();let rosterMsg='';try{const rou=_rou;if(rou){const _cro=await _pro;const rn=_cro?applyRosterLive(ingestRoster(_cro)):0;if(rn){rosterMsg=` · Plantilla: ${rn} jugadores`;if(STATE.curPlayer&&document.getElementById('v-jugador').classList.contains('on'))renderPlayer(STATE.curPlayer);}}}catch(re){rosterMsg=' · Plantilla no leída (hoja privada o CORS)';}let vhMsg='';
+async function connect(){window.__BM_COPIA=null;try{bmAvisoCopia();}catch(e){}const wu=document.getElementById('url-wellness').value.trim()||CONFIG.sources.wellness;const ru=document.getElementById('url-rpe').value.trim()||CONFIG.sources.rpe;const msg=document.getElementById('conn-msg');if(!wu&&!ru){msg.textContent="Pega al menos una URL CSV, o usa el modo demo.";return;}msg.textContent="Cargando…";/* v326 · Las cuatro hojas se pedían una detrás de otra: cada una esperaba a que terminase la anterior, y una lenta retrasaba a todas. Ahora salen a la vez y se procesan en el mismo orden de siempre, así que el resultado es idéntico. Y con allSettled, una hoja caída ya no tumba a las demás: antes iban en el mismo try y la primera que fallara se llevaba por delante el resto. */const _rou=(document.getElementById('url-roster')||{}).value||CONFIG.sources.roster;const _pw=wu?fetchCSV(wu):Promise.resolve(null);const _pr=ru?fetchCSV(ru):Promise.resolve(null);const _pro=_rou?fetchCSV(_rou):Promise.resolve(null);_pro.catch(()=>{});try{const [_rw,_rr]=await Promise.allSettled([_pw,_pr]);if(_rw.status==='fulfilled'&&_rw.value)STATE.wellness=ingestWellness(_rw.value);else if(_rw.status==='rejected')console.warn('bmnava · wellness no leído:',_rw.reason&&_rw.reason.message);if(_rr.status==='fulfilled'&&_rr.value)STATE.rpe=ingestRPE(_rr.value);else if(_rr.status==='rejected')console.warn('bmnava · RPE no leído:',_rr.reason&&_rr.reason.message);try{if(window.cuestMezcla)cuestMezcla();}catch(_cm){}if(!STATE.wellness.length&&!STATE.rpe.length)throw new Error("0 registros leídos");STATE.mode="live";STATE.refDate=null;document.getElementById('fallback-banner').style.display='none';renderAll();syncDatePicker();let rosterMsg='';try{const rou=_rou;if(rou){const _cro=await _pro;const rn=_cro?applyRosterLive(ingestRoster(_cro)):0;if(rn){rosterMsg=` · Plantilla: ${rn} jugadores`;if(STATE.curPlayer&&document.getElementById('v-jugador').classList.contains('on'))renderPlayer(STATE.curPlayer);}}}catch(re){rosterMsg=' · Plantilla no leída (hoja privada o CORS)';}let vhMsg='';
 try{
   /* v199 · las valoraciones físicas se cargan aquí, junto a las demás fuentes,
      para que "Conectar y cargar" deje el sistema entero listo de una vez. */
@@ -70723,6 +70754,118 @@ window.addEventListener('message',e=>{
   };
   importa();
 });
+
+/* ═══ v981 · Cuestionarios propios: un enlace por jugador ═══
+   El parte de la mañana y el RPE de la sesión sin Google Forms: cada jugador
+   tiene su enlace (`cuestionario.html#t=…`), y lo que manda llega a Supabase
+   por la única puerta que comprueba el enlace (`bmnava_responder`, en
+   `servidor-cuestionarios/cuestionarios.sql`, que no se sube). CONVIVEN con
+   Google Forms (decisión de Daniel): la app lee los dos y, si alguien contesta
+   el mismo día por los dos sitios, vale el último que mandó.
+   · Las respuestas entran en `STATE.wellness` y `STATE.rpe` con la MISMA forma
+     que las de la hoja (`ingestWellness`, `ingestRPE`), marcadas `fuente:'app'`:
+     todo lo demás las trata igual. El nombre es el de la plantilla con el que
+     se creó el enlace, así que no hay nombres mal escritos.
+   · Se traen al abrir la app, al pulsar «Actualizar» y cada cinco minutos. */
+const CUEST={filas:[],t:0,estado:null,enlaces:null,cargando:false};
+function cuestWell(r){const d=r.datos||{},v=x=>{const n=+x;return(n>=1&&n<=5)?n:NaN;};const fe=new Date(r.creado);
+  return {ts:fe.toISOString(),name:r.jugador,date:fe,dk:r.dk,fatiga:v(d.fatiga),sueno:v(d.sueno),doms:v(d.doms),stress:v(d.stress),mood:v(d.mood),
+    horas_sueno:(d.horas==null?NaN:(typeof parseSleep==='function'?parseSleep(String(d.horas)):+d.horas)),dolor:!!(String(d.zona||'').trim()||d.golpe),zona:bmSanTxt?bmSanTxt(String(d.zona||'').trim()):String(d.zona||'').trim(),golpe:!!d.golpe,mdx:'—',fuente:'app'};}
+const CUEST_TIPO={pista:'Pista',gym:'Gimnasio',tec:'Tecnificación',partido:'Partido'};
+function cuestRpe(r){const d=r.datos||{},fe=new Date(r.creado),rpe=+d.rpe,cont=(d.contacto==null?NaN:+d.contacto);
+  return {ts:fe.toISOString(),name:r.jugador,date:fe,dk:r.dk,pos:'',rpe,dur:NaN,ua:0,contacto:isNaN(cont)?null:cont,cal:0,tipo:CUEST_TIPO[d.bloque]||'Sesión',mdx:'—',fuente:'app'};}
+function cuestMezcla(){
+  if(!CUEST.filas.length&&!(STATE.wellness||[]).some(x=>x&&x.fuente==='app')&&!(STATE.rpe||[]).some(x=>x&&x.fuente==='app'))return 0;
+  const can=n=>{try{return canonicalName(n)||n;}catch(e){return n;}};
+  STATE.wellness=(STATE.wellness||[]).filter(x=>!x||x.fuente!=='app');
+  STATE.rpe=(STATE.rpe||[]).filter(x=>!x||x.fuente!=='app');
+  let n=0;
+  CUEST.filas.forEach(r=>{if(!r||!r.jugador||!r.dk)return;if(typeof esBaja==='function'&&esBaja(r.jugador))return;
+    const fe=new Date(r.creado).getTime();
+    if(r.tipo==='well'){const w=cuestWell(r);if(isNaN(w.fatiga))return;
+      const mismos=STATE.wellness.filter(x=>x&&x.dk===r.dk&&can(x.name)===r.jugador);
+      if(mismos.some(x=>x.date&&x.date.getTime()>fe))return;
+      if(mismos.length)STATE.wellness=STATE.wellness.filter(x=>mismos.indexOf(x)<0);
+      STATE.wellness.push(w);n++;}
+    else if(r.tipo==='rpe'){const x0=cuestRpe(r);if(!(x0.rpe>=0))return;
+      const b=window.lbBucket?lbBucket(x0.tipo):null;
+      const mismos=STATE.rpe.filter(x=>x&&x.dk===r.dk&&!x.bloqueConvocado&&!x.sinRegistro&&can(x.name)===r.jugador&&(!b||!window.lbBucket||lbBucket(x.tipo)===b));
+      if(mismos.some(x=>x.date&&x.date.getTime()>fe))return;
+      if(mismos.length)STATE.rpe=STATE.rpe.filter(x=>mismos.indexOf(x)<0);
+      STATE.rpe.push(x0);n++;}});
+  return n;
+}
+async function cuestTraer(){
+  if(CUEST.cargando||!window.syRest||!window.syState||!syState().on)return false;
+  CUEST.cargando=true;
+  try{
+    const r=await syRest('bmnava_respuestas?select=jugador,tipo,dk,clave,datos,creado&dk=gte.'+TEMP_INICIO+'&order=creado.asc');
+    if(!r.ok){CUEST.estado=(r.status===404||r.status===400)?'sin-tabla':'error';return false;}
+    const filas=await r.json();CUEST.estado='ok';
+    const antes=JSON.stringify(CUEST.filas.map(x=>[x.jugador,x.tipo,x.dk,x.clave,x.creado]));
+    CUEST.filas=Array.isArray(filas)?filas:[];CUEST.t=Date.now();
+    if(JSON.stringify(CUEST.filas.map(x=>[x.jugador,x.tipo,x.dk,x.clave,x.creado]))!==antes){
+      cuestMezcla();try{if(window.lbResetBias)lbResetBias();buildPlayers();renderAll();}catch(e){}
+      try{if(document.getElementById('bm-hoy'))bmHoyTarjeta();}catch(e){}}
+    return true;
+  }catch(e){console.warn('bmnava · cuestionarios propios',e&&e.message);return false;}
+  finally{CUEST.cargando=false;}
+}
+/* Conexión › Datos · los enlaces */
+function cuestUrl(tok){const P=window.syPublico?syPublico():{};
+  const base=location.origin+location.pathname.replace(/[^/]*$/,'');
+  return base+'cuestionario.html#t='+tok+'&u='+encodeURIComponent(P.url||'')+'&k='+encodeURIComponent(P.key||'');}
+function cuestToken(){const a=new Uint8Array(16);crypto.getRandomValues(a);return [...a].map(x=>x.toString(16).padStart(2,'0')).join('');}
+async function cuestEnlaces(){
+  const r=await syRest('bmnava_enlaces?select=token,jugador,activo,creado&activo=is.true');
+  if(!r.ok){CUEST.estado=(r.status===404||r.status===400)?'sin-tabla':'error';CUEST.enlaces=null;return null;}
+  const xs=await r.json();const m={};(xs||[]).forEach(x=>{if(!m[x.jugador]||x.creado>m[x.jugador].creado)m[x.jugador]=x;});CUEST.enlaces=m;CUEST.estado='ok';return m;
+}
+async function cuestCrea(n,cambia){
+  if(cambia){const r0=await syRest('bmnava_enlaces?jugador=eq.'+encodeURIComponent(n)+'&activo=is.true',{method:'PATCH',body:{activo:false}});if(!r0.ok)throw new Error('no se pudo cambiar');}
+  const r=await syRest('bmnava_enlaces',{method:'POST',body:{token:cuestToken(),jugador:n},prefer:'return=minimal'});
+  if(!r.ok)throw new Error('no se pudo crear');
+}
+async function cuestPinta(){
+  const box=document.getElementById('cuest-body');if(!box)return;
+  if(!window.syState||!syState().on){box.innerHTML='<p class="hint">Hace falta la sincronización con el servidor del club (arriba, «Trabajo en equipo»).</p>';return;}
+  box.innerHTML='<p class="hint">Comprobando…</p>';
+  let m=null;try{m=await cuestEnlaces();}catch(e){}
+  if(CUEST.estado==='sin-tabla'){box.innerHTML='<p class="hint"><b>Falta preparar el servidor.</b> Es un paso: en tu ordenador, la carpeta <b>servidor-cuestionarios</b> (no está en GitHub) tiene <b>cuestionarios.sql</b>. Pégalo en Supabase › SQL Editor › New query y pulsa Run. Después vuelve aquí.</p>';return;}
+  if(!m){box.innerHTML='<p class="hint">No se ha podido leer el servidor. Inténtalo más tarde.</p>';return;}
+  const esc=bmEsc,ult={};CUEST.filas.forEach(r=>{const k=r.jugador;if(!ult[k]||r.creado>ult[k])ult[k]=r.creado;});
+  const noms=Object.keys(STATE.players||{}).sort((a,b)=>a.localeCompare(b,'es'));
+  const sin=noms.filter(n=>!m[n]);
+  const env=esMovil()?'Enviar':'Copiar';
+  box.innerHTML='<p class="hint">Cada jugador tiene su enlace para mandar el parte de la mañana y el esfuerzo de la sesión desde el móvil. Mándaselo por privado: con él no hace falta escribir su nombre. Conviven con Google Forms; si alguien contesta por los dos sitios el mismo día, vale el último.</p>'
+    +(sin.length?'<p><button type="button" class="btn" data-cst="todos">Crear los enlaces que faltan ('+sin.length+')</button></p>':'')
+    +'<div class="cst-l">'+noms.map(n=>{const e=m[n],u=ult[n];
+      return '<div class="cst-r"><div class="cst-tx"><b>'+esc(n)+'</b><small>'+(e?(u?'Última respuesta: '+new Date(u).toLocaleDateString('es-ES',{day:'numeric',month:'numeric'}):'Todavía no ha contestado por aquí'):'Sin enlace')+'</small></div>'
+        +(e?'<button type="button" class="hoy-b" data-cst="env" data-n="'+esc(n)+'">'+env+'</button><button type="button" class="hoy-b" data-cst="cambia" data-n="'+esc(n)+'" title="El enlace de ahora deja de valer">Cambiar</button>'
+           :'<button type="button" class="hoy-b" data-cst="crea" data-n="'+esc(n)+'">Crear enlace</button>')+'</div>';}).join('')+'</div>';
+}
+document.addEventListener('click',async e=>{const b=e.target&&e.target.closest&&e.target.closest('#cuest-body [data-cst]');if(!b)return;
+  const v=b.dataset.cst,n=b.dataset.n;
+  try{
+    if(v==='env'){const e0=CUEST.enlaces&&CUEST.enlaces[n];if(!e0)return;
+      bmCompartirTexto('Hola, '+String(n).split(' ')[0]+'. Este es tu enlace para el parte de la mañana y el esfuerzo de las sesiones del BM Nava. Es sólo tuyo: guárdalo en la pantalla de inicio del móvil.\n'+cuestUrl(e0.token));return;}
+    if(v==='cambia'&&!bmPregunta('¿Cambiar el enlace de '+n+'? El que tiene ahora deja de valer y habrá que mandarle el nuevo.',()=>b.click()))return;
+    b.disabled=true;
+    if(v==='crea'||v==='cambia')await cuestCrea(n,v==='cambia');
+    if(v==='todos'){const m=CUEST.enlaces||{};for(const x of Object.keys(STATE.players||{}))if(!m[x])await cuestCrea(x,false);}
+    toast(v==='todos'?'Enlaces creados':'Enlace '+(v==='cambia'?'cambiado':'creado')+' · '+cvCorto(n||''));
+    await cuestPinta();
+  }catch(err){b.disabled=false;toast('No se ha podido: '+(err&&err.message||err));}
+});
+window.cuestMezcla=cuestMezcla;window.cuestTraer=cuestTraer;window.cuestPinta=cuestPinta;
+(function(){
+  let n=0;const mira=()=>{n++;if(window.__BM_LISTO&&window.syState&&syState().on){cuestTraer();cuestPinta();
+      setInterval(()=>{if(!document.hidden)cuestTraer();},300000);return;}
+    if(n<60)setTimeout(mira,2000);};
+  setTimeout(mira,4000);
+  const g0=window.go;if(typeof g0==='function'){window.go=function(v){const r=g0.apply(this,arguments);if(v==='config')setTimeout(()=>{try{cuestPinta();}catch(e){}},60);return r;};}
+  const r0=window.refreshAll;if(typeof r0==='function'){window.refreshAll=async function(){const r=await r0.apply(this,arguments);try{await cuestTraer();}catch(e){}return r;};}
+})();
 </script>
 <script>
 /* ============================================================
@@ -71141,12 +71284,20 @@ html.bm-tema-vt::view-transition-new(root){z-index:2}
 .hsn-tx small{font-size:12px;color:var(--muted)}
 .hsn-aj{display:flex;flex-direction:column;gap:2px;font-size:11px;color:var(--muted)}
 .hsn-aj select{font:inherit;font-size:13px;min-width:150px}
+/* v981 · los enlaces de los cuestionarios propios */
+.cst-l{margin-top:6px}
+.cst-r{display:flex;align-items:center;gap:8px;padding:8px 0}
+.cst-r+.cst-r{border-top:.5px solid var(--hair)}
+.cst-tx{flex:1;min-width:0;display:flex;flex-direction:column}
+.cst-tx b{font-size:14px;font-weight:600}
+.cst-tx small{font-size:12px;color:var(--muted)}
 /* v978 · el mensaje de cobro, discreto: no compite con «cobrar» */
 .nuc-msg{border:none;background:none;color:var(--acc-seg,var(--accent));font:inherit;font-size:12.5px;font-weight:600;padding:4px 6px;cursor:pointer;align-self:center;white-space:nowrap}
 @media(max-width:760px),(max-height:500px) and (orientation:landscape) and (pointer:coarse){
   #bm-pila{left:16px;right:16px;width:auto;top:calc(env(safe-area-inset-top,0px) + 64px);bottom:auto}
   .hoy-b{min-height:44px;padding:0 12px}
   #bm-hoy .uv-x{min-width:44px;min-height:44px}
+  .cst-r .hoy-b{min-height:44px}
   .nuc-msg{min-height:44px}
   .hsn-r{flex-wrap:wrap}
   .hsn-aj{width:100%}
