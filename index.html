@@ -33848,6 +33848,43 @@ const GYM_LS='bmnava_gymvol';
 const GYM_PL_SEMS=8;          /* semanas que enseña el panel de la ficha */
 let GYM_SEM=null;             /* semana elegida; null = la última con datos */
 
+/* ═══ v984 · El patrón de cada ejercicio ═══ */
+/*GYMPAT:INI*/
+/* El patrón de cada ejercicio, por su nombre en BuilderPro. Lo usa la lectura
+   de BuilderPro para repartir las series y vive aquí para que haya UN solo
+   sitio con la regla. Se compara sin tildes y en minúsculas. El orden importa:
+   lo primero que casa, manda. */
+const GYM_PAT=[
+  ['ol','Olímpico'],['sa','Saltos y pliometría'],['lz','Lanzamientos'],['ag','Agilidad y velocidad'],
+  ['ro','Tren inferior · rodilla'],['cd','Tren inferior · cadera'],['em','Empuje'],['tr','Tracción'],
+  ['ho','Hombro'],['co','Core y prevención'],['ca','Cardio'],['mo','Movilidad'],['ot','Otros']];
+const GYM_PAT_RE=[
+  ['test',/valoracion|^test|\btest\b/],
+  ['mo',/movilid|mobility|estiram|stretch|cat.?camel|gato bueno|t.?spine|squat to stand|dorsiflex|yoga|90.?90|world.?s greatest|thoracic|toracic|open book|\brolls\b|foam|flex\. ?hip \+|hip mobility|aductores dinamico|bird.?dog|thread the needle|reverencia/],
+  ['ol',/cargad|arrancad|arranque|clean|snatch|jerk|envion|olimpic|high pull|tiron|\btiempo\b/],
+  ['sa',/salto|jump|\bdj\b|\b(ccm|scm|cc|dc)\b|pliom|plyo|hop|bound|pogo|skater|rebote|\bdrop\b|countermovement|multisalto|vallas?\b|singles|bounces|tijeras|canguro/],
+  ['lz',/lanzam|\bmb\b|balon medicinal|med ?ball|toss|throw|slam/],
+  ['ag',/agility|ladder|escalera|pasada|freno|partida|star drill|sprint|aceleraci|cambio de direc|desplazamiento|\bcdd\b|metros|\d+" ?x/],
+  ['ca',/assault|bike|bici|hiit|remo erg|ski ?erg|cinta|carrera|tabata|cardio/],
+  ['co',/\banti.?(rotac|rotation|flex|exten|plano)|pallof|iso.?push/],
+  ['em',/shoulder press|press hombro|press militar|overhead press|aperturas|\bfly(es)?\b/],
+  ['tr',/dominad|\bremo\b|\brow\b|pull.?up|chin.?up|jalon|pulldown|dorsalera|pullover|traccion|inverted|biceps/],
+  ['cd',/peso muerto|deadlift|\brdl\b|hip ?thrust|empuje de cadera|puente|bridge|glute|gluteo|nordic|good morning|buenos dias|swing|isquio|femoral|hamstring|hip extension|extension de cadera|pull.?through|back extension|hiperextens/],
+  ['ro',/sentadill|squat|zancad|estocada|lunge|split|bulgar|step.?(up|down)|subida|bajada|pistol|prensa|leg press|leg extension|cuadriceps|quad|sissy|cossack|wall sit|spanish|\bsls\b|\bhsr\b/],
+  ['ho',/elevacion(es)? (lateral|frontal|posterior)|vuelo|y.?flies|facepull|face pull|rotacion (externa|interna)|external rotation|internal rotation|hombro|shoulder|pull.?apart|\by.?t.?w\b|\ba.?t.?y\b|\bw.?y\b|chest cross|arounds|manguito|rotador|cuff|serrato|escapul|scap/],
+  ['em',/press|push|flexion|fondos?\b|\bdips?\b|landmine|triceps|empuje|bench/],
+  ['co',/plancha|plank|core|abdom|\bab\b|dead.?bug|bicho muerto|hollow|rueda|rollout|roll out|fallout|rotacion|rotation|copenhag|aductor|adductor|abductor|abduction|clamshell|\babd\b|\badd\b|gemelo|soleo|calf|tobillo|ankle|tibial|peroneo|plantar|musculatura pie|estabil|isom|farmer|granjero|carry|paseo|suitcase|oblicu|crunch|curl up|side bridge|bear crawl|lumbar|psoas|hip flexor|flex hip|leg raise|hand.?walk/]];
+function gymNorm(s){return String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().trim();}
+function gymPatron(nombre,bloque){
+  if(/movilidad/.test(gymNorm(bloque)))return 'mo';
+  const s=gymNorm(nombre);if(!s)return 'ot';
+  for(const [k,re] of GYM_PAT_RE)if(re.test(s))return k;
+  return 'ot';
+}
+/* El press de banca del núcleo fijo, por su nombre */
+function gymEsBanca(nombre){return /press (plano|banca|de banca)|bench press/.test(gymNorm(nombre));}
+/*GYMPAT:FIN*/
+const GYM_CAR=['EXP','CON','CCC','EXR','ISO','EXC','Otro'];
 function gymLoad(){
   if(!STATE.gym){
     const d=lsLeer(GYM_LS,null)||{};
@@ -34053,18 +34090,23 @@ function gymImportar(texto){
              reps:Math.max(0,+o.repeticiones||0),
              carga:(o.carga_rpe==null?null:Math.max(0,+o.carga_rpe||0)),
              serRpe:Math.max(0,+o.series_con_rpe||0),
-             sinNom:Math.max(0,+o.bloques_sin_nombre||0)};
+             sinNom:Math.max(0,+o.bloques_sin_nombre||0),
+             d:gymDetLimpio(o.detalle)};
     if(!Object.prototype.hasOwnProperty.call(G.alias,raw))rawsNuevos.push(raw);
     const id=gymId(dk,raw), prev=idx[id];
     if(prev){
+      /* v984 · un archivo sin detalle no borra el que ya hay */
+      const dNuevo=v.d||prev.d||null;
       if(prev.ses===v.ses&&prev.series===v.series&&prev.reps===v.reps
-        &&prev.carga===v.carga&&prev.serRpe===v.serRpe){igual++;return;}
+        &&prev.carga===v.carga&&prev.serRpe===v.serRpe&&JSON.stringify(prev.d||null)===JSON.stringify(dNuevo)){igual++;return;}
       prev.ses=v.ses;prev.series=v.series;prev.reps=v.reps;
       prev.carga=v.carga;prev.serRpe=v.serRpe;prev.sinNom=v.sinNom;
+      if(dNuevo)prev.d=dNuevo;
       delete prev.ua;prev.upd=ahora;act++;
     }else{
       const fila={id,dk,jugador:raw,nombre:'',ses:v.ses,series:v.series,reps:v.reps,
                   carga:v.carga,serRpe:v.serRpe,sinNom:v.sinNom,upd:ahora};
+      if(v.d)fila.d=v.d;
       G.reg.push(fila);idx[id]=fila;nuevas++;
     }
   });
@@ -34083,6 +34125,17 @@ function gymImportar(texto){
   return {nuevas,act,igual,malas,sug,sinAsignar:gymSinAsignar().length,total:G.reg.length};
 }
 
+/* v984 · El detalle de una rutina, tal como lo calcula la lectura de BuilderPro
+   con la regla de `gymPatron`: series por patrón (`p`, en el orden de
+   GYM_PAT), por carácter (`c`, GYM_CAR), por tramo de % de 1RM (`pc`) y de RPE
+   programado (`rp`), cuántas llevan velocidad objetivo (`ms`) y cuántas son de
+   press de banca (`pb`). Lo que no tenga esa forma no se guarda. */
+function gymDetLimpio(o){
+  if(!o||typeof o!=='object'||!Array.isArray(o.p))return null;
+  const arr=(a,n)=>{const x=[];for(let i=0;i<n;i++)x.push(Math.max(0,Math.round(+((a||[])[i])||0)));return x;};
+  return {p:arr(o.p,GYM_PAT.length),c:arr(o.c,GYM_CAR.length),pc:arr(o.pc,5),rp:arr(o.rp,5),
+    ms:Math.max(0,Math.round(+o.ms||0)),pb:Math.max(0,Math.round(+o.pb||0))};
+}
 function gymRaws(){
   const G=gymLoad(),c={};
   G.reg.forEach(r=>{if(r&&r.jugador)c[r.jugador]=(c[r.jugador]||0)+1;});
@@ -34237,107 +34290,186 @@ function gymSwHTML(){
     +'de ese día, se rellenan solas.</span>'
     +'</span></label>';
 }
+/* ═══ v984 · Gimnasio: qué trabajo hacemos y cuándo ═══
+   Daniel, 30/11/2026: «es un módulo que ahora mismo no me dice nada ni me es
+   de utilidad, cámbialo por completo». Preguntado, eligió dos preguntas: QUÉ
+   trabajo hacemos (el reparto de las series por patrón) y CUÁNDO y con qué
+   intensidad (por día del ciclo). **BuilderPro guarda lo programado, no lo
+   levantado**: los kilos están a 0 y no hay marca de rutina hecha, y la
+   pantalla lo dice.
+   · El patrón de cada ejercicio sale de `gymPatron` al leer BuilderPro; aquí
+     se suman las series de cada rutina (`r.d`).
+   · «Lo habitual» son las semanas cerradas con gimnasio de al menos
+     GYM_TEAM_MIN jugadores, sin la que se mira: la franja es su mitad central
+     (p25–p75) y la raya su mediana. Ningún umbral nuevo: fuera de la franja
+     se dice «más» o «menos que lo habitual», sin color de alerta.
+   · El núcleo fijo es el del criterio de Daniel para programar: olímpico,
+     saltos, press de banca y un principal de tren inferior cada semana.
+   · Por día del ciclo, `calMd` (la única regla de MD) y desde MD_REF_DESDE,
+     como `calRefMD`. El RPE declarado es el del bloque de gimnasio del
+     cuestionario (`lbTeamDay().gym.rpe`). */
+const GYM_NUCLEO=[['ol','olímpico'],['sa','saltos'],['pb','press de banca'],['ti','tren inferior']];
+const GYM_TABLA=['ol','sa','lz','ag','ro','cd','em','tr','ho','co','ca','mo'];
+const GYM_CORTO={ol:'Olímp.',sa:'Saltos',lz:'Lanz.',ag:'Agil.',ro:'Rodilla',cd:'Cadera',em:'Empuje',tr:'Tracc.',ho:'Hombro',co:'Core',ca:'Cardio',mo:'Movil.',ot:'Otros'};
+const GYM_PCB=['menos de 70 %','70–79 %','80–84 %','85–89 %','90 % o más'];
+const GYM_RPV=[6,7,8,9,10];
+const GYMV={memo:null,k:null};
+function gymPi(k){return GYM_PAT.findIndex(x=>x[0]===k);}
+function gymQ(xs,q){const v=xs.filter(x=>x!=null&&isFinite(x)).sort((a,b)=>a-b);if(!v.length)return null;const i=(v.length-1)*q,a=Math.floor(i),b=Math.ceil(i);return v[a]+(v[b]-v[a])*(i-a);}
+function gymSum(a,b){for(let i=0;i<b.length;i++)a[i]=(a[i]||0)+(b[i]||0);return a;}
+function gymFuerza(p){let t=0;p.forEach((v,i)=>{if(GYM_PAT[i]&&GYM_PAT[i][0]!=='mo')t+=v||0;});return t;}
+/* Todo lo que la pantalla necesita, una vez por versión de los datos */
+function gymVista(){
+  const k=(window.BM_DV||0)+'|'+gymLoad().reg.length+'|'+dkey(new Date());
+  if(GYMV.memo&&GYMV.k===k)return GYMV.memo;
+  const F=gymLoad().reg.filter(r=>r&&r.dk&&r.nombre&&gymEnPlantilla(r.nombre)&&r.d&&Array.isArray(r.d.p));
+  const sinDet=gymLoad().reg.filter(r=>r&&r.dk&&r.nombre&&gymEnPlantilla(r.nombre)&&!(r.d&&Array.isArray(r.d.p))).length;
+  const W={};
+  F.forEach(r=>{const wk=weekKey(dkToDate(r.dk));
+    const w=W[wk]=W[wk]||{wk,p:[],c:[],pc:[],rp:[],ses:0,jug:{},filas:[]};
+    gymSum(w.p,r.d.p);gymSum(w.c,r.d.c);gymSum(w.pc,r.d.pc);gymSum(w.rp,r.d.rp);w.ses++;w.filas.push(r);
+    const j=w.jug[r.nombre]=w.jug[r.nombre]||{p:[],ses:0,pb:0,dias:{}};
+    gymSum(j.p,r.d.p);j.ses++;j.pb+=r.d.pb||0;j.dias[r.dk]=1;});
+  const sems=Object.keys(W).sort();
+  GYMV.memo={F,W,sems,sinDet};GYMV.k=k;return GYMV.memo;
+}
+function gymReparto(p){const t=p.reduce((a,b)=>a+(b||0),0);return GYM_PAT.map((x,i)=>t?(p[i]||0)/t:0);}
+/* Lo habitual: el reparto de cada semana cerrada «de equipo», sin la elegida */
+function gymHabitual(V,wk){
+  const ws=V.sems.filter(w=>w!==wk&&!gymEnCurso(w)&&Object.keys(V.W[w].jug).length>=GYM_TEAM_MIN);
+  const rs=ws.map(w=>gymReparto(V.W[w].p));
+  return {n:ws.length,q:GYM_PAT.map((x,i)=>({p25:gymQ(rs.map(r=>r[i]),.25),med:gymQ(rs.map(r=>r[i]),.5),p75:gymQ(rs.map(r=>r[i]),.75)}))};
+}
+function gymNucleo(j){
+  const f=k=>{if(k==='pb')return (j.pb||0)>0;if(k==='ti')return ((j.p[gymPi('ro')]||0)+(j.p[gymPi('cd')]||0))>0;return (j.p[gymPi(k)]||0)>0;};
+  return GYM_NUCLEO.filter(([k])=>!f(k)).map(x=>x[1]);
+}
+/* Por día del ciclo: lo habitual desde MD_REF_DESDE y lo de la semana elegida */
+function gymPorMd(V,wk){
+  const hoy=dkey(new Date());
+  const pos={};MD_ORDEN.forEach(m=>pos[m]={hab:{ses:0,ser:[],pc:[],rp:[],c:[],dias:{},jug:{},diasPos:0,decl:[]},sem:{ses:0,ser:[],pc:[],rp:[],c:[],dias:{},jug:{},decl:[],dk:null}});
+  const mdDe={};const md=dk=>{if(mdDe[dk]!==undefined)return mdDe[dk];let m=null;try{const x=calMd(dk);m=x&&x.txt;}catch(e){}return mdDe[dk]=(m&&pos[m])?m:null;};
+  try{dkRango(MD_REF_DESDE,hoy).forEach(dk=>{const m=md(dk);if(m)pos[m].hab.diasPos++;});}catch(e){}
+  const fin=gymDomingo(wk);
+  V.F.forEach(r=>{const m=md(r.dk);if(!m)return;
+    const enSem=r.dk>=wk&&r.dk<=fin,enHab=r.dk>=MD_REF_DESDE;
+    [enHab&&pos[m].hab,enSem&&pos[m].sem].forEach(o=>{if(!o)return;
+      o.ses++;o.ser.push(gymFuerza(r.d.p));gymSum(o.pc,r.d.pc);gymSum(o.rp,r.d.rp);gymSum(o.c,r.d.c);o.dias[r.dk]=1;o.jug[r.nombre]=1;if(o===pos[m].sem)o.dk=r.dk;});});
+  /* el RPE que declararon en el cuestionario de gimnasio esos días */
+  Object.keys(pos).forEach(m=>{['hab','sem'].forEach(k=>{const o=pos[m][k];Object.keys(o.dias).forEach(dk=>{try{const g=lbTeamDay(dk).gym;if(g&&g.nb>0&&g.rpe>0)o.decl.push(g.rpe);}catch(e){}});});});
+  return pos;
+}
+function gymRpMed(rp){const t=(rp||[]).reduce((a,b)=>a+(b||0),0);if(!t)return null;let c=0;for(let i=0;i<rp.length;i++){c+=rp[i]||0;if(c>=t/2)return GYM_RPV[i];}return null;}
+function gymPcAlto(pc){const t=(pc||[]).reduce((a,b)=>a+(b||0),0);return t?((pc[3]||0)+(pc[4]||0))/t:null;}
+function gymCarTxt(c){const t=(c||[]).reduce((a,b)=>a+(b||0),0);if(!t)return '';
+  return GYM_CAR.map((k,i)=>[k,(c[i]||0)/t]).filter(x=>x[1]>=.05).sort((a,b)=>b[1]-a[1]).slice(0,3).map(x=>x[0]+' '+Math.round(x[1]*100)+' %').join(' · ');}
+function gymPcBarra(pc){const t=(pc||[]).reduce((a,b)=>a+(b||0),0);if(!t)return '';
+  return '<span class="gw-pcb" title="'+GYM_PCB.map((l,i)=>l+': '+Math.round((pc[i]||0)/t*100)+' %').join(' · ')+'">'
+    +GYM_PCB.map((l,i)=>'<i class="gw-pc'+i+'" style="width:'+((pc[i]||0)/t*100).toFixed(1)+'%"></i>').join('')+'</span>';}
+function gymSemSel(wk){if(!wk)return;GYM_SEM=wk;renderGym();}
 function renderGym(){
   const box=document.getElementById('carga-gym');if(!box)return;
-  const esc=v=>String(v==null?'':v).replace(/</g,'&lt;');
-  const atr=v=>esc(v).replace(/"/g,'&quot;');
-  const n0=x=>(x==null||!isFinite(x))?'—':Math.round(x).toLocaleString('es-ES');
-  const G=gymLoad();
-  const sems=gymSemanas();
-  const dks=G.reg.map(r=>r&&r.dk).filter(Boolean).sort();
-  const raws=gymRaws();
-  const conFilas=raws.filter(x=>x.n>0);
-
-  /* ① importar */
-  const imp='<div class="panel"><h2>Volumen de gimnasio <span class="r muted">BuilderPro</span></h2>'
-    +'<div class="gv-top">'
-      +'<input type="file" id="gv-file" accept=".json,application/json" style="display:none" onchange="gymArchivo(this)">'
-      +'<button class="btn" onclick="var e=document.getElementById(\'gv-file\');if(e)e.click()">Importar JSON</button>'
-      +(G.reg.length?'<span class="gv-meta" style="margin:0">'+G.reg.length+' filas · del '+gymFechaCorta(dks[0])+' al '+gymFechaCorta(dks[dks.length-1])+' · '+conFilas.length+' jugadores</span>':'')
-    +'</div>'
-    +GYM_MSG
-    +'<p class="gv-meta">Una fila por jugador y sesión. Se fusiona por <b>fecha + jugador</b>: volver a importar el mismo archivo no duplica nada, y una fila que haya cambiado se actualiza en su sitio.'
-    +'<br>El archivo lo genera <b>builderpro-gimnasio.js</b> leyendo las rutinas de BuilderPro con una regla fija: fuera el usuario «Prueba», fuera los bloques de movilidad y los tests, y las repeticiones sólo de los valores que de verdad lo son.'
-    +'<br><b>La carga es RPE·serie y no se suma a la del cuestionario</b>, que es RPE × minutos: son unidades distintas, así que las series y la carga de aquí no entran en el ACWR ni en la monotonía.</p>'
+  const E=bmEsc,n0=x=>(x==null||!isFinite(x))?'—':Math.round(x).toLocaleString('es-ES'),pct=x=>x==null?'—':Math.round(x*100)+' %';
+  const V=gymVista(),G=gymLoad();
+  const datos=gymDatosHTML();
+  if(!V.sems.length){
+    box.innerHTML='<div class="panel"><h2>Gimnasio</h2><p class="hint">Todavía no hay rutinas de BuilderPro con su detalle. '
+      +(V.sinDet?'Hay '+V.sinDet+' rutinas importadas sin el reparto por ejercicio: hay que volver a leerlas de BuilderPro.':'')+'</p></div>'+datos;return;}
+  const wk=(GYM_SEM&&V.W[GYM_SEM])?GYM_SEM:V.sems[V.sems.length-1];
+  const w=V.W[wk],i=V.sems.indexOf(wk),H=gymHabitual(V,wk),r=gymReparto(w.p),enCurso=gymEnCurso(wk);
+  const nJug=Object.keys(w.jug).length,serSes=gymFuerza(w.p)/Math.max(1,w.ses);
+  const habSer=gymQ(V.sems.filter(x=>x!==wk&&!gymEnCurso(x)).map(x=>gymFuerza(V.W[x].p)/Math.max(1,V.W[x].ses)),.5);
+  const ultimo=V.F.reduce((a,x)=>x.dk>a?x.dk:a,'');
+  /* cabecera: la semana y su resumen */
+  const cab='<div class="panel gw-cab"><div class="gw-nav">'
+    +'<button class="btn ghost" aria-label="Semana anterior"'+(i<=0?' disabled':'')+' onclick="gymSemMover(-1)">‹</button>'
+    +'<b>Semana del '+gymSemLab(wk)+'</b>'
+    +'<button class="btn ghost" aria-label="Semana siguiente"'+(i>=V.sems.length-1?' disabled':'')+' onclick="gymSemMover(1)">›</button>'
+    +(enCurso?'<span class="gv-tag">en curso</span>':'')+'</div>'
+    +'<div class="gw-kp"><div><b>'+w.ses+'</b><span>rutinas de gimnasio</span></div><div><b>'+nJug+'</b><span>jugadores</span></div>'
+    +'<div><b>'+n0(serSes)+'</b><span>series por rutina'+(habSer!=null?' · lo habitual, '+n0(habSer):'')+'</span></div></div>'
+    +'<p class="gw-n">Lo programado en BuilderPro, leído hasta el '+gymFechaCorta(ultimo)+'. <b>Es lo programado, no lo levantado</b>: BuilderPro no guarda los kilos ni si la rutina se hizo. Las series de movilidad cuentan aparte.</p></div>';
+  /* ① qué trabajo hacemos */
+  const idx=GYM_PAT.map((x,k)=>k).filter(k=>GYM_PAT[k][0]!=='ot'||r[k]>0);
+  const esc=Math.max(.05,...idx.map(k=>Math.max(r[k],H.q[k].p75||0)))*1.08;
+  const mas=[],menos=[];
+  idx.forEach(k=>{const q=H.q[k];if(H.n<3||q.p75==null)return;if(r[k]>q.p75+1e-9&&r[k]-q.p75>=.01)mas.push(GYM_PAT[k][1].toLowerCase());else if(r[k]<q.p25-1e-9&&q.p25-r[k]>=.01)menos.push(GYM_PAT[k][1].toLowerCase());});
+  const tit=H.n<3?'Todavía hay pocas semanas para decir qué es lo habitual.'
+    :(!mas.length&&!menos.length?'El reparto de esta semana está dentro de lo habitual en todo.'
+      :[mas.length?'Más '+mas.join(', ')+' que lo habitual':'',menos.length?(mas.length?'y menos ':'Menos ')+menos.join(', '):''].filter(Boolean).join(' ')+'.');
+  const barras=idx.map(k=>{const q=H.q[k],s=(w.p[k]||0);
+    return '<div class="gw-b"><span class="gw-bl">'+E(GYM_PAT[k][1])+'</span><span class="gw-bt">'
+      +(q.p25!=null?'<i class="gw-band" style="left:'+(q.p25/esc*100).toFixed(1)+'%;width:'+(Math.max(0,q.p75-q.p25)/esc*100).toFixed(1)+'%"></i><i class="gw-med" style="left:'+(q.med/esc*100).toFixed(1)+'%"></i>':'')
+      +'<i class="gw-bar" style="width:'+(r[k]/esc*100).toFixed(1)+'%"></i></span>'
+      +'<span class="gw-bv">'+pct(r[k])+'<small>'+n0(s)+' series</small></span></div>';}).join('');
+  /* semana a semana: cada fila contra su propio máximo */
+  const sems=V.sems;
+  const evo='<div class="gw-evo" style="--n:'+sems.length+'">'
+    +idx.filter(k=>GYM_PAT[k][0]!=='ot').map(k=>{const rs=sems.map(x=>gymReparto(V.W[x].p)[k]);const mx=Math.max(...rs)||1;
+      return '<span class="gw-el">'+E(GYM_CORTO[GYM_PAT[k][0]])+'</span>'+sems.map((x,j)=>'<button type="button" class="gw-ec'+(x===wk?' on':'')+'" data-gwk="'+x+'" title="'+E(GYM_PAT[k][1]+' · semana del '+gymSemLab(x)+': '+pct(rs[j]))+'"><i style="height:'+(rs[j]/mx*100).toFixed(0)+'%"></i></button>').join('');}).join('')
+    +'<span class="gw-el"></span>'+sems.map((x,j)=>'<span class="gw-ex">'+((j%4===0||x===wk)?gymFechaCorta(x):'')+'</span>').join('')+'</div>';
+  /* cada jugador */
+  const grupos=(typeof JL_GR!=='undefined'?JL_GR:[]).concat([['_','Sin puesto']]);
+  const noms=Object.keys(STATE.players||{}),posDe=n=>(STATE.players[n]||{}).pos;
+  const filaJ=n=>{const j=w.jug[n];
+    if(!j){let st='';try{const e=effectiveStatus(n,gymDomingo(wk)<dkey(new Date())?gymDomingo(wk):dkey(new Date()));if(e&&e.status&&PHYSTAT[e.status])st=PHYSTAT[e.status].label||'';}catch(e){}
+      return '<tr class="gw-sin"><td>'+E(cvCorto(n))+'</td><td colspan="'+(GYM_TABLA.length+3)+'">sin gimnasio esta semana'+(st?' · '+E(st):'')+'</td></tr>';}
+    const fal=gymNucleo(j);
+    return '<tr><td>'+E(cvCorto(n))+'</td><td>'+Object.keys(j.dias).length+'</td><td>'+n0(gymFuerza(j.p))+'</td>'
+      +GYM_TABLA.map(k=>{const v=j.p[gymPi(k)]||0;return '<td class="'+(v?'':'gw-0')+'">'+(v||'·')+'</td>';}).join('')
+      +'<td class="'+(fal.length?'gw-fal':'gw-ok')+'">'+(fal.length?'Falta '+E(fal.join(', ')):'✓ Completo')+'</td></tr>';};
+  let cuerpo='';
+  grupos.forEach(g=>{const ns=noms.filter(n=>g[0]==='_'?!grupos.some(x=>x[0]!=='_'&&x[0]===posDe(n)):posDe(n)===g[0]).sort((a,b)=>a.localeCompare(b,'es'));
+    if(!ns.length)return;cuerpo+='<tr class="gw-g"><td colspan="'+(GYM_TABLA.length+4)+'">'+E(g[1])+'</td></tr>'+ns.map(filaJ).join('');});
+  const tabla='<div class="wrap-x"><table class="gw-t"><thead><tr><th>Jugador</th><th title="Días con gimnasio">Días</th><th title="Series sin contar movilidad">Series</th>'
+    +GYM_TABLA.map(k=>'<th title="'+E(GYM_PAT[gymPi(k)][1])+'">'+E(GYM_CORTO[k])+'</th>').join('')+'<th>Núcleo fijo</th></tr></thead><tbody>'+cuerpo+'</tbody></table></div>';
+  const que='<div class="panel"><h2>Qué trabajo hacemos <span class="r muted">las series de la semana, por patrón</span></h2>'
+    +'<p class="gw-tit">'+E(tit)+'</p>'
+    +'<div class="gw-dos"><div><div class="gw-sub">Esta semana · % de las series</div>'+barras
+      +'<p class="gw-n">La barra es esta semana; la franja gris, la mitad central de vuestras semanas'+(H.n?' ('+H.n+')':'')+', y la raya, su mediana.</p></div>'
+      +'<div><div class="gw-sub">Semana a semana · toca una para verla</div>'+evo
+      +'<p class="gw-n">Cada fila contra su propio máximo: se ve cuándo ha subido o bajado cada patrón.</p></div></div>'
+    +'<div class="gw-sub" style="margin-top:14px">Cada jugador, esta semana · series por patrón</div>'+tabla
+    +'<p class="gw-n">El <b>núcleo fijo</b> es el de tu criterio para programar: olímpico, saltos, press de banca y un principal de tren inferior cada semana. Quien está en readaptación sale con lo que le falta, y es lo normal.</p></div>';
+  /* ② cuándo y con qué intensidad */
+  const M=gymPorMd(V,wk);
+  const mx=Math.max(1,...MD_ORDEN.map(m=>Math.max(gymQ(M[m].hab.ser,.5)||0,M[m].sem.ser.length?gymQ(M[m].sem.ser,.5):0)));
+  const filasMd=MD_ORDEN.filter(m=>M[m].hab.ses||M[m].sem.ses).map(m=>{const h=M[m].hab,s=M[m].sem;
+    const hSer=gymQ(h.ser,.5),sSer=s.ses?gymQ(s.ser,.5):null,diasH=Object.keys(h.dias).length;
+    const fecha=s.dk?(()=>{const d=dkToDate(s.dk);return ['dom','lun','mar','mié','jue','vie','sáb'][d.getDay()]+' '+gymFechaCorta(s.dk);})():'';
+    const decH=gymQ(h.decl,.5),decS=s.decl.length?s.decl.reduce((a,b)=>a+b,0)/s.decl.length:null;
+    const val=(a,b,f)=>'<b>'+(a!=null?f(a):'—')+'</b><small>'+(b!=null?'lo habitual, '+f(b):'')+'</small>';
+    return '<tr><th><b>'+m+'</b><small>'+(fecha||'sin gimnasio esta semana')+'</small></th>'
+      +'<td><b>'+(s.ses?Object.keys(s.jug).length+' jug.':'—')+'</b><small>'+(h.diasPos?'gimnasio en '+diasH+' de '+h.diasPos+' días':'')+'</small></td>'
+      +'<td><span class="gw-mb"><i class="gw-mbh" style="left:'+((hSer||0)/mx*100).toFixed(1)+'%"></i><i class="gw-mbs" style="width:'+((sSer||0)/mx*100).toFixed(1)+'%"></i></span>'+val(sSer,hSer,n0)+'</td>'
+      +'<td>'+gymPcBarra(s.pc)+val(gymPcAlto(s.pc),gymPcAlto(h.pc),pct)+'</td>'
+      +'<td>'+val(gymRpMed(s.rp),gymRpMed(h.rp),x=>String(x))+'</td>'
+      +'<td>'+val(decS,decH,x=>fmt(x,1))+'</td>'
+      +'<td><b class="gw-car">'+(gymCarTxt(s.c)||'—')+'</b><small>'+(gymCarTxt(h.c)?'lo habitual, '+gymCarTxt(h.c):'')+'</small></td></tr>';}).join('');
+  const cuando='<div class="panel"><h2>Cuándo y con qué intensidad <span class="r muted">por día del ciclo · esta semana y lo habitual desde el '+gymFechaCorta(MD_REF_DESDE)+'</span></h2>'
+    +(filasMd?'<div class="wrap-x"><table class="gw-md"><thead><tr><th>Día</th><th title="Rutinas de esta semana ese día, y en cuántos días de esa posición del ciclo hubo gimnasio desde el 1 de septiembre">Rutinas</th><th title="Series por rutina, sin movilidad: la barra es esta semana y la raya, lo habitual">Series por rutina</th>'
+      +'<th title="Las series con % de 1RM, por tramos; la cifra es la parte al 85 % o más">% de 1RM · 85 % o más</th><th title="La mediana del RPE escrito en BuilderPro">RPE programado</th><th title="El RPE que declararon en el cuestionario, bloque de gimnasio">RPE declarado</th><th title="El carácter escrito en cada serie (EXP, CON, CCC, EXR, ISO…)">Carácter</th></tr></thead><tbody>'+filasMd+'</tbody></table></div>'
+      +'<p class="gw-n">La barra de % de 1RM va de menos de 70 % (claro) a 90 % o más (oscuro). El RPE programado es el que escribiste en la rutina; el declarado, el que dijeron ellos en el cuestionario de gimnasio. Los días se cuentan contra el partido más cercano, como en el resto de la app, y lo habitual empieza en septiembre, igual que las referencias del microciclo.</p>'
+      :'<p class="hint">No hay partidos en el calendario con los que situar los días.</p>')+'</div>';
+  box.innerHTML=cab+que+cuando+datos;
+}
+document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('#carga-gym [data-gwk]');if(!b)return;gymSemSel(b.dataset.gwk);});
+/* Los datos: importar, emparejar nombres y el interruptor de la carga, plegados */
+function gymDatosHTML(){
+  const E=bmEsc,atr=v=>E(v).replace(/"/g,'&quot;');
+  const G=gymLoad(),raws=gymRaws(),conFilas=raws.filter(x=>x.n>0),dks=G.reg.map(r=>r&&r.dk).filter(Boolean).sort();
+  const sin=conFilas.filter(x=>!x.plant).length;
+  const squad=Object.keys(STATE.players||{}).sort((a,b)=>a.localeCompare(b,'es'));
+  return '<details class="panel gw-datos"'+(sin?' open':'')+'><summary>Datos de BuilderPro'+(sin?' <span class="gv-sin">· '+sin+' sin emparejar</span>':'')+'<span class="r muted">'+(G.reg.length?G.reg.length+' rutinas · del '+gymFechaCorta(dks[0])+' al '+gymFechaCorta(dks[dks.length-1]):'')+'</span></summary>'
+    +'<div class="gv-top"><input type="file" id="gv-file" accept=".json,application/json" style="display:none" onchange="gymArchivo(this)">'
+    +'<button class="btn ghost" onclick="var e=document.getElementById(\'gv-file\');if(e)e.click()">Importar JSON</button></div>'+GYM_MSG
+    +'<p class="gv-meta">Una fila por jugador y rutina; se fusiona por fecha y jugador, así que volver a importar no duplica nada. Se lee de BuilderPro sin escribir nada allí.</p>'
     +gymSwHTML()
-  +'</div>';
-
-  /* ② emparejar nombres */
-  let mapa='';
-  if(raws.length){
-    const squad=Object.keys(STATE.players||{}).sort((a,b)=>a.localeCompare(b,'es'));
-    const sin=conFilas.filter(x=>!x.plant).length;
-    mapa='<div class="panel"><h2>Emparejar nombres <span class="r muted">como los escribe BuilderPro → plantilla</span></h2>'
-      +raws.map(x=>'<div class="gv-mrow">'
-        +'<span class="gv-mraw'+(x.plant?'':' gv-sin')+'">'+esc(x.raw)+'</span>'
-        +'<span class="gv-mn">'+(x.n?(x.n+(x.n===1?' fila':' filas')):'sin filas')+'</span>'
-        +'<select data-raw="'+atr(x.raw)+'" onchange="gymSetAlias(this.dataset.raw,this.value)">'
-          +'<option value=""'+(x.plant?'':' selected')+'>— sin emparejar —</option>'
-          +squad.map(n=>'<option'+(n===x.plant?' selected':'')+'>'+esc(n)+'</option>').join('')
-        +'</select></div>').join('')
-      +'<p class="gv-pie">'
-        +(sin?('<b class="gv-sin">'+sin+(sin===1?' nombre sin emparejar':' nombres sin emparejar')+'</b>: sus filas no entran en la tabla semanal ni en la ficha del jugador.')
-             :'Todos emparejados.')
-        +' La app <b>propone</b> con la misma regla de nombres del resto —dos palabras coincidentes o una de cinco letras—, pero no decide: «Pablo», «Josu», «Buda» o «Francisco» no resuelven solos y se eligen aquí.</p>'
-    +'</div>';
-  }
-
-  /* ③ la semana */
-  let tab='';
-  if(!sems.length){
-    tab='<div class="panel"><h2>Semana a semana</h2>'
-      +'<p class="hint">Todavía no hay nada importado. Pulsa «Importar JSON» con el archivo de BuilderPro.</p></div>';
-  }else{
-    const wk=gymSemActual(), T=gymTabla(wk), lim=CONFIG.load.weekJump;
-    const uas=T.filas.map(f=>f.series).filter(v=>v>0).sort((a,b)=>a-b);
-    const med=uas.length?(uas.length%2?uas[(uas.length-1)/2]:(uas[uas.length/2-1]+uas[uas.length/2])/2):0;
-    const dCell=(d,lab)=>{
-      if(!d)return '<span class="gv-d">—</span>';
-      if(d.pct==null)return '<span class="gv-d" title="'+atr(lab)+'">'+(d.abs>0?'+':'')+n0(d.abs)+'<em>desde 0</em></span>';
-      const alto=Math.abs(d.pct)>lim;
-      return '<span class="gv-d'+(alto?' gv-d--alto':'')+'" title="'+atr(lab)+'">'
-        +(d.pct>0?'+':'')+Math.round(d.pct*100)+'%<em>'+(d.abs>0?'+':'')+n0(d.abs)+' ser.</em></span>';
-    };
-    const head='<span class="gv-h">Jugador</span>'
-      +'<span class="gv-h gv-h--r" title="Días con gimnasio">Días</span>'
-      +'<span class="gv-h gv-h--r">Series</span>'
-      +'<span class="gv-h gv-h--r">Reps</span>'
-      +'<span class="gv-h gv-h--r" title="Suma del RPE escrito en cada serie. NO es la UA del cuestionario, que es RPE × minutos: son unidades distintas y no se suman.">Carga <em>RPE·serie</em></span>'
-      +'<span class="gv-h gv-h--r">Series vs sem. ant.</span>'
-      +'<span class="gv-h gv-h--r">Series vs media '+(T.nBase||4)+' sem.</span>';
-    const cuerpo=T.filas.map(f=>{
-      const cob=f.series?Math.round(f.serRpe/f.series*100):0;
-      return ''
-      +'<span class="gv-nm" title="'+atr(f.name)+(f.sinNom?' · atención: '+f.sinNom+(f.sinNom===1?' bloque sin nombre, así que su movilidad no se ha podido descontar':' bloques sin nombre, así que su movilidad no se ha podido descontar'):'')+'">'
-        +esc(f.name)+(f.sinNom?'<i class="gv-ojo" title="Tiene bloques sin nombre: la movilidad no se ha podido descontar y las series salen altas">*</i>':'')+'</span>'
-      +'<span class="gv-v">'+(f.nd||'0')+'</span>'
-      +'<span class="gv-v gv-v--ua">'+(f.series?n0(f.series):'0')+'</span>'
-      +'<span class="gv-v">'+(f.reps?n0(f.reps):'0')+'</span>'
-      +'<span class="gv-v" title="'+(f.serRpe?('calculada sobre '+f.serRpe+' de '+f.series+' series ('+cob+'%)'):'ninguna serie lleva RPE escrito')+'">'
-        +(f.carga>0?n0(f.carga)+'<em class="gv-cob">· '+cob+'%</em>':'<span class="muted">—</span>')+'</span>'
-      +dCell(f.dPrev,f.dPrev?('Semana anterior: '+n0(f.dPrev.de)+' series'):'')
-      +dCell(f.dBase,f.dBase?('Media de las '+T.nBase+' semanas anteriores: '+n0(f.dBase.media)+' series'):'')
-      +'<span class="gv-sep"></span>';}).join('');
-    const nav='<div class="gv-wk">'
-      +'<button class="btn ghost" style="padding:5px 11px"'+(T.i<=0?' disabled':'')+' onclick="gymSemMover(-1)">‹</button>'
-      +'<b>'+gymSemLab(wk)+'</b>'
-      +'<button class="btn ghost" style="padding:5px 11px"'+(T.i>=sems.length-1?' disabled':'')+' onclick="gymSemMover(1)">›</button>'
-      +(T.enCurso?'<span class="gv-tag">semana en curso</span>':'')
-      +'<span class="gv-meta" style="margin:0">'+uas.length+' con gimnasio · mediana '+n0(med)+' series</span>'
-    +'</div>';
-    const pie='<p class="gv-pie">'
-      +(T.enCurso
-        ? '<b>La semana está a medias y por eso no se compara.</b> El salto de una semana incompleta contra una entera no existe — es la misma regla que el dashboard de cargas ya aplica a la monotonía y al salto semanal.'
-        : (T.nBase
-            ? 'Las comparaciones van sobre las <b>series</b>: contra la semana anterior y contra la media de '+(T.nBase===1?'la semana anterior':('las '+T.nBase+' semanas anteriores'))+' que hay importadas. En ámbar, los cambios de más del '+Math.round(lim*100)+'%, que es el listón de salto semanal que la app ya usa.'
-            : 'Es la primera semana importada, así que todavía no hay contra qué compararla.'))
-      +'<br><b>Se comparan las series y no la carga a propósito:</b> la carga sale del RPE escrito en cada serie y sólo lo lleva una parte de ellas, así que compararla mediría cuánto RPE se escribió esa semana y no cuánto se entrenó. El porcentaje pequeño al lado de la carga es sobre cuántas series se ha podido calcular.'
-      +'<br>Una semana importada en la que un jugador no aparece cuenta <b>0 series</b>: esa semana está medida y lo que dice es que no pisó el gimnasio. Una semana que no se ha importado no existe y no entra en la media.'
-      +'<br>Un <b>*</b> junto al nombre avisa de que esa semana tiene rutinas con bloques sin nombre: ahí la movilidad no se puede descontar y las series salen altas.</p>';
-    tab='<div class="panel"><h2>Semana a semana <span class="r muted">por jugador</span></h2>'
-      +nav+'<div class="wrap-x"><div class="gv-grid">'+head+cuerpo+'</div></div>'+pie+'</div>';
-  }
-  box.innerHTML=imp+mapa+tab;
+    +(raws.length?'<div class="gw-sub" style="margin-top:12px">Nombres de BuilderPro → plantilla</div>'+raws.map(x=>'<div class="gv-mrow">'
+        +'<span class="gv-mraw'+(x.plant?'':' gv-sin')+'">'+E(x.raw)+'</span><span class="gv-mn">'+(x.n?(x.n+(x.n===1?' rutina':' rutinas')):'sin rutinas')+'</span>'
+        +'<select data-raw="'+atr(x.raw)+'" onchange="gymSetAlias(this.dataset.raw,this.value)"><option value=""'+(x.plant?'':' selected')+'>— sin emparejar —</option>'
+        +squad.map(n=>'<option'+(n===x.plant?' selected':'')+'>'+E(n)+'</option>').join('')+'</select></div>').join(''):'')
+    +'</details>';
 }
 
 /* En la ficha: las UA de gimnasio al lado de las de pista. Son DOS medidas y
@@ -71014,8 +71146,8 @@ window.pcapElegir=pcapElegir;window.pcapLeer=pcapLeer;window.pcapImagen=pcapImag
    ============================================================ */
 (function(){
 'use strict';
-/*BUILD:2026-11-30.6*/
-const VER_ACTUAL='2026-11-30.6';
+/*BUILD:2026-11-30.7*/
+const VER_ACTUAL='2026-11-30.7';
 window.__BUILD=VER_ACTUAL;
 /* v791 · La marca de ESTE archivo, leída de su propio texto. El 17/11/2026 se
    subió la versión cambiando VER_ACTUAL y no la marca de arriba: el servidor
@@ -71456,6 +71588,63 @@ html.bm-tema-vt::view-transition-new(root){z-index:2}
   .pcap-h{flex-wrap:nowrap}
   .pcap-h .bm-jsel{flex:1;min-width:0;width:auto}
 
+}
+/* v984 · Gimnasio: qué trabajo hacemos y cuándo */
+.gw-cab .gw-nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.gw-cab .gw-nav b{font-size:17px}
+.gw-kp{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:12px 0 4px}
+.gw-kp b{display:block;font-size:24px;font-weight:700;font-variant-numeric:tabular-nums}
+.gw-kp span{font-size:12.5px;color:var(--muted)}
+.gw-n{font-size:12.5px;color:var(--muted);margin:8px 0 0;max-width:74ch}
+.gw-tit{font-size:15px;font-weight:600;margin:2px 0 12px}
+.gw-sub{font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin:0 0 8px}
+.gw-dos{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px}
+.gw-b{display:grid;grid-template-columns:150px minmax(0,1fr) 82px;align-items:center;gap:10px;min-height:26px}
+.gw-bl{font-size:13px}
+.gw-bt{position:relative;height:12px;border-radius:6px;background:var(--panel2)}
+.gw-band{position:absolute;top:0;bottom:0;background:var(--muted2);opacity:.28;border-radius:3px}
+.gw-med{position:absolute;top:-3px;bottom:-3px;width:2px;margin-left:-1px;background:var(--muted);z-index:2}
+.gw-bar{position:absolute;left:0;top:3px;bottom:3px;background:var(--accent);border-radius:3px;z-index:1}
+.gw-bv{font-size:13px;font-weight:600;text-align:right;font-variant-numeric:tabular-nums}
+.gw-bv small{display:block;font-size:11px;font-weight:400;color:var(--muted)}
+.gw-evo{display:grid;grid-template-columns:58px repeat(var(--n),minmax(5px,1fr));gap:2px;align-items:end}
+.gw-el{font-size:11px;color:var(--muted);align-self:center;white-space:nowrap}
+.gw-ec{position:relative;height:22px;border:none;border-radius:2px;background:var(--panel2);padding:0;cursor:pointer;min-width:0}
+.gw-ec i{position:absolute;left:1px;right:1px;bottom:0;background:var(--c-data);border-radius:1px}
+.gw-ec.on{outline:1.5px solid var(--accent);outline-offset:0}
+.gw-ec.on i{background:var(--accent)}
+.gw-ex{font-size:10px;color:var(--muted);white-space:nowrap;overflow:visible;height:14px}
+.gw-t,.gw-md{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+.gw-t th{font-size:11px;font-weight:600;color:var(--muted);padding:4px 5px;text-align:center;white-space:nowrap}
+.gw-t td{padding:5px;text-align:center;border-top:.5px solid var(--hair)}
+.gw-t th:first-child,.gw-t td:first-child{text-align:left}
+.gw-t td:last-child,.gw-t th:last-child{text-align:left;white-space:nowrap}
+.gw-t .gw-0{color:var(--muted2)}
+.gw-t .gw-fal{color:var(--warn-text)}
+.gw-t .gw-ok{color:var(--ok-text)}
+.gw-t .gw-g td{font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);padding-top:12px;border-top:none}
+.gw-t .gw-sin td{color:var(--muted)}
+.gw-md th,.gw-md td{text-align:left;padding:8px 8px;border-top:.5px solid var(--hair);vertical-align:top}
+.gw-md thead th{font-size:11px;font-weight:600;color:var(--muted);border-top:none;white-space:nowrap}
+.gw-md tbody th b,.gw-md td b{display:block;font-size:15px;font-weight:600}
+.gw-md small{display:block;font-size:11.5px;color:var(--muted);margin-top:2px}
+.gw-md .gw-car{font-size:13px}
+.gw-mb{position:relative;display:block;width:110px;height:8px;border-radius:4px;background:var(--panel2);margin:2px 0 5px}
+.gw-mbs{position:absolute;left:0;top:0;bottom:0;background:var(--accent);border-radius:4px}
+.gw-mbh{position:absolute;top:-3px;bottom:-3px;width:2px;margin-left:-1px;background:var(--muted);z-index:2}
+.gw-pcb{display:flex;width:110px;height:8px;border-radius:4px;overflow:hidden;margin:2px 0 5px;background:var(--panel2)}
+.gw-pcb i{display:block;height:100%;background:var(--accent)}
+.gw-pc0{opacity:.18}.gw-pc1{opacity:.36}.gw-pc2{opacity:.55}.gw-pc3{opacity:.78}.gw-pc4{opacity:1}
+.gw-datos>summary{cursor:pointer;font-weight:600;font-size:15px;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.gw-datos>summary .r{margin-left:auto;font-weight:400;font-size:12.5px}
+@media(max-width:760px),(max-height:500px) and (orientation:landscape) and (pointer:coarse){
+  .gw-dos{grid-template-columns:minmax(0,1fr);gap:16px}
+  .gw-b{grid-template-columns:104px minmax(0,1fr) 64px;gap:8px}
+  .gw-bl{font-size:12.5px}
+  .gw-kp b{font-size:20px}
+  .gw-ec{height:20px}
+  .gw-cab .gw-nav .btn{min-width:44px;min-height:44px}
+  .gw-datos>summary{min-height:44px;align-items:center}
 }
 /* v978 · el mensaje de cobro, discreto: no compite con «cobrar» */
 .nuc-msg{border:none;background:none;color:var(--acc-seg,var(--accent));font:inherit;font-size:12.5px;font-weight:600;padding:4px 6px;cursor:pointer;align-self:center;white-space:nowrap}
