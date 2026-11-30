@@ -25792,7 +25792,7 @@ function bmNovedadesMac(){
   const hoyK=dkey(new Date());
   const L=[
     ['Lo último'],
-    ['carga','El gimnasio, con color','En Cargas › Gimnasio: la semana en una rueda por familias, la rutina de cada puesto y quién se sale de ella, cada jugador toda la temporada, y los días de gimnasio del equipo frente a frente.',()=>{try{go('carga');cargasTab('gym');}catch(e){}}],
+    ['carga','El gimnasio, con color','En Cargas › Gimnasio: la semana en una rueda y cada familia contra lo habitual, la rutina de cada puesto con lo que ha cambiado y quién se sale de ella, cada jugador toda la temporada, y los días de gimnasio del equipo frente a frente.',()=>{try{go('carga');cargasTab('gym');}catch(e){}}],
     ['hr','Las capturas de Polar, leídas solas','En «Añadir datos» › Capturas de Polar: eliges las capturas del resumen de la sesión del iPad, se leen en este ordenador y las revisas antes de añadir.',()=>{try{pcapElegir();}catch(e){}}],
     ['_','El informe para el entrenador, en 3 hojas','En «⋯» › Informe para el entrenador: cómo trabajamos, cómo está el equipo y cada jugador, con caras, semáforos y sin tecnicismos.',()=>{try{bmInformeEntrenador();}catch(e){}}],
     ['hr','La sesión contra el partido','En Pulsómetros › Sesión: el tiempo en zonas altas, en Z5 y la FC media de la sesión contra vuestros partidos medidos, y quién llegó a su pulso de partido.',()=>{go('hr');try{hrModo('equipo');}catch(e){}}],
@@ -34381,6 +34381,12 @@ function gymSemSel(wk){if(!wk)return;GYM_SEM=wk;renderGym();}
    · Un día de gimnasio DEL EQUIPO es uno con rutina de GYM_TEAM_MIN jugadores
      o más (el mínimo de siempre); un día con menos son rutinas individuales. */
 const GYM_FAM=[['pot','Potencia',['ol','sa','lz','ag']],['inf','Tren inferior',['ro','cd']],['sup','Tren superior',['em','tr','ho']],['core','Core y prevención',['co']],['otro','Movilidad y otros',['mo','ca','ot']]];
+const GYM_FAM_CORTO=['Potencia','Tren inf.','Tren sup.','Core y prev.','Movilidad'];
+/* Las etiquetas de los patrones sólo se escriben si caben en su tramo */
+function gymEtiquetas(box){try{(box||document).querySelectorAll('#carga-gym .gf-pats').forEach(pt=>{const fuera=[];
+  pt.querySelectorAll('i').forEach(i=>{const s=i.firstChild;if(!s)return;s.classList.remove('gf-oc');if(i.scrollWidth>i.clientWidth+1){s.classList.add('gf-oc');fuera.push(s.textContent);}});
+  const l=pt.nextElementSibling;if(l&&l.classList.contains('gf-plist'))l.textContent=fuera.join(' · ');});}catch(e){}}
+let GYM_ETQ_T=null;window.addEventListener('resize',()=>{clearTimeout(GYM_ETQ_T);GYM_ETQ_T=setTimeout(()=>gymEtiquetas(),150);});
 const GYM_DIAS=['domingo','lunes','martes','miércoles','jueves','viernes','sábado'];
 function gymFam(p){return GYM_FAM.map(f=>f[2].reduce((a,k)=>a+((p||[])[gymPi(k)]||0),0));}
 function gymFamSeg(v,o){o=o||{};const t=v.reduce((a,b)=>a+b,0);if(!t)return '<span class="gf-bar gf-vacia"></span>';
@@ -34442,12 +34448,28 @@ function gymPuestosHTML(V,wk){
   const tot=j=>{const f=gymFuerza(j.p),m=j.p[gymPi('mo')]||0,d=Object.keys(j.dias).length;return f+' series · '+d+(d===1?' día':' días')+(m?' · y '+m+' de movilidad':'');};
   const maxT=Math.max(1,...P.map(o=>Math.max(0,...o.con.map(n=>gymFam(V.W[wk].jug[n].p).reduce((a,b)=>a+b,0)))));
   const filaJ=(n,txt,cl)=>'<div class="gf-pj'+(cl?' '+cl:'')+'" data-gfj="'+E(n)+'">'+gymCara(n)+'<span><b>'+E(cvCorto(n))+'</b><small>'+E(txt)+'</small></span></div>';
+  /* v986 · C: la rutina del puesto contra la de la semana anterior con gimnasio */
+  const iw=V.sems.indexOf(wk),wp=iw>0?V.sems[iw-1]:null,PP=wp?gymPuestos(V,wp):[];
+  const delt=o=>{const a=PP.find(x=>x.g===o.g);return (a&&a.plan&&o.plan)?{a:a.plan,d:gymFam(o.plan.p).map((x,k)=>x-gymFam(a.plan.p)[k])}:null;};
+  const mxD=Math.max(6,...P.map(o=>{const x=delt(o);return x?Math.max(...x.d.map(Math.abs)):0;}));
+  const cam=o=>{if(!wp)return '';const x=delt(o);const lab='la semana del '+gymFechaCorta(wp);
+    if(!x)return '<div class="gf-cam"><div class="gf-sub2">Frente a '+E(lab)+'</div><small class="gf-camn">No hubo una rutina común del puesto con la que comparar.</small></div>';
+    const igual=GYM_PAT.every((p,k)=>(o.plan.p[k]||0)===(x.a.p[k]||0)),tot=x.d.reduce((a,b)=>a+b,0);
+    const da=Object.keys(x.a.dias).length,dn=Object.keys(o.plan.dias).length;
+    if(igual)return '<div class="gf-cam"><div class="gf-sub2">Frente a '+E(lab)+'</div><small class="gf-camn">La misma rutina'+(da!==dn?', en '+dn+(dn===1?' día':' días')+' (antes '+da+')':'')+'.</small></div>';
+    return '<div class="gf-cam"><div class="gf-sub2">Frente a '+E(lab)+' <span>'+(tot?(tot>0?'+':'−')+Math.abs(tot)+' series':'las mismas series')+(da!==dn?' · '+da+' → '+dn+' días':'')+'</span></div>'
+      +GYM_FAM.map((f,k)=>{const d=x.d[k],det=f[2].map(c=>gymPi(c)).map(k2=>[k2,(o.plan.p[k2]||0)-(x.a.p[k2]||0)]).filter(y=>y[1]).map(y=>GYM_PAT[y[0]][1].toLowerCase()+' '+(y[1]>0?'+':'−')+Math.abs(y[1])).join(' · ');
+        const wd=(Math.abs(d)/mxD*50).toFixed(1);
+        return '<div class="gf-cr" title="'+E(f[1]+': '+(d?(d>0?'+':'−')+Math.abs(d)+' series'+(det?' ('+det+')':''):'igual'))+'"><span>'+E(GYM_FAM_CORTO[k])+'</span>'
+          +'<span class="gf-cb"><i class="gf-c0"></i>'+(d?'<i class="gf-'+f[0]+'" style="'+(d>0?'left:50%':'right:50%')+';width:'+wd+'%"></i>':'')+'</span>'
+          +'<b class="'+(d?'':'gf-ceq')+'">'+(d?(d>0?'+':'−')+Math.abs(d):'=')+'</b></div>';}).join('')+'</div>';};
   return '<div class="gf-pgrid">'+P.map(o=>{
     const w=V.W[wk];let h='<div class="gf-pc"><div class="gf-ph"><b>'+E(o.lab)+'</b><span>'+o.con.length+' de '+o.ns.length+' con gimnasio</span></div>';
     if(o.plan){
       h+='<div class="gf-pl">'+gymFamSeg(gymFam(o.plan.p),{pct:1,ancho:gymFam(o.plan.p).reduce((a,b)=>a+b,0)/maxT*100})+'</div>'
         +'<div class="gf-pt">'+E(tot(o.plan))+'</div>'+nuc(o.plan)
         +'<div class="gf-sig"><span class="gf-caras">'+o.siguen.map(n=>gymCara(n)).join('')+'</span><span>'+(o.siguen.length===o.con.length?(o.siguen.length===2?'Los dos':'Los '+o.siguen.length)+' con la misma rutina':o.siguen.length+' con la misma rutina: '+E(o.siguen.map(cvCorto).join(', ')))+'</span></div>';
+      h+=cam(o);
       if(o.salen.length)h+='<div class="gf-sal"><div class="gf-sub2">Se salen de la rutina del puesto</div>'+o.salen.map(n=>filaJ(n,gymSaleTxt(w.jug[n],o.plan))).join('')+'</div>';
     }else if(o.con.length){
       h+='<div class="gf-sub2">'+(o.con.length===1?'Un jugador con gimnasio':'Cada uno con su rutina')+'</div>'
@@ -34547,12 +34569,22 @@ function renderGym(){
     :(!mas.length&&!menos.length?'El reparto de esta semana está dentro de lo habitual en todo.'
       :(mas.length?'Más '+lista(mas)+' que lo habitual':'')+(mas.length&&menos.length?'; menos ':(menos.length?'Menos ':''))+(menos.length?lista(menos)+(mas.length?'':' que lo habitual'):'')+'.');
   const HF=gymHabFam(V,wk),cur=gymFam(w.p),tc=cur.reduce((a,b)=>a+b,0)||1,hab=HF.q.map(q=>q.med||0);
+  /* v986 · B: cada familia es una pista con la franja de lo habitual (la mitad
+     central de vuestras semanas), la raya de su mediana y un punto en esta
+     semana; debajo, sus patrones en la misma escala. La palabra se queda. */
+  const escF=Math.max(.05,...GYM_FAM.map((f,k)=>Math.max(cur[k]/tc,HF.q[k].p75||0)))*1.08;
+  const pc=v=>Math.max(0,Math.min(100,v/escF*100)).toFixed(1)+'%';
   const famF=GYM_FAM.map((f,k)=>{const q=HF.q[k],v=cur[k]/tc;
-    const pal=(HF.n>=3&&q.p75!=null)?(v>q.p75+1e-9&&v-q.p75>=.01?'más que lo habitual':(v<q.p25-1e-9&&q.p25-v>=.01?'menos que lo habitual':'')):'';
-    const pats=f[2].map(c=>gymPi(c)).filter(k2=>r[k2]>0||(H.q[k2]&&H.q[k2].med)).map(k2=>{const l=GYM_PAT[k2][1].replace(/^Tren (inferior|superior) · /,'');return E(l.charAt(0).toUpperCase()+l.slice(1))+' '+pct(r[k2])+(flag[k2]?' <em>('+flag[k2]+')</em>':'');}).join(' · ');
-    return '<div class="gf-f"><i class="gf-dot gf-'+f[0]+'"></i><div><div class="gf-fh"><b>'+E(f[1])+'</b><span class="gf-fv">'+pct(v)+'</span></div>'
-      +'<small>'+(q.med!=null?'lo habitual, '+pct(q.med)+(q.p25!=null?' ('+Math.round(q.p25*100)+'–'+Math.round(q.p75*100)+')':''):'')+(pal?' · <b>'+pal+'</b>':'')+'</small>'
-      +(pats?'<small class="gf-fp">'+pats+'</small>':'')+'</div></div>';}).join('');
+    const pal=(HF.n>=3&&q.p75!=null)?(v>q.p75+1e-9&&v-q.p75>=.01?'más que lo habitual':(v<q.p25-1e-9&&q.p25-v>=.01?'menos que lo habitual':'dentro de lo habitual')):'';
+    const segs=f[2].map(c=>gymPi(c)).filter(k2=>r[k2]>0).map(k2=>{const l=GYM_PAT[k2][1].replace(/^Tren (inferior|superior) · /,''),L=l.charAt(0).toUpperCase()+l.slice(1),hq=H.q[k2]&&H.q[k2].med;
+      return '<i class="gf-'+f[0]+'" style="width:'+pc(r[k2])+'" title="'+E(L+': '+pct(r[k2])+(hq!=null?' · lo habitual, '+pct(hq):'')+(flag[k2]?' · '+flag[k2]+' que lo habitual':''))+'"><span>'+E(L)+' '+pct(r[k2])+(flag[k2]==='más'?' ↑':(flag[k2]==='menos'?' ↓':''))+'</span></i>';}).join('');
+    /* lo que no cabe dentro de su tramo se escribe debajo (gymEtiquetas) */
+    return '<div class="gf-fr"><div class="gf-frn"><i class="gf-dot gf-'+f[0]+'"></i><span><b>'+E(f[1])+'</b>'+(pal?'<small>'+E(pal)+'</small>':'')+'</span></div>'
+      +'<div class="gf-frt"><div class="gf-trk"><i class="gf-tl"></i>'
+        +(q.p25!=null?'<i class="gf-fband" style="left:'+pc(q.p25)+';width:calc('+pc(q.p75)+' - '+pc(q.p25)+')"></i><i class="gf-fmed" style="left:'+pc(q.med)+'"></i>':'')
+        +'<i class="gf-fdot gf-'+f[0]+'" style="left:'+pc(v)+'"></i></div>'
+        +(segs?'<div class="gf-pats">'+segs+'</div><small class="gf-plist"></small>':'')+'</div>'
+      +'<div class="gf-frv"><b>'+pct(v)+'</b><small>'+(q.med!=null?'lo habitual, '+pct(q.med):'')+'</small></div></div>';}).join('');
   const rueda='<div class="gf-ru">'+gymRuedaSVG(cur,hab,String(w.ses),'rutinas · '+nJug+' jug.')+'<div class="gf-fl">'+famF+'</div></div>';
   const famDe=k=>{const c=GYM_PAT[k][0],f=GYM_FAM.find(x=>x[2].indexOf(c)>=0);return f?f[0]:'otro';};
   const sems=V.sems;
@@ -34577,11 +34609,11 @@ function renderGym(){
     +GYM_TABLA.map(k=>'<th title="'+E(GYM_PAT[gymPi(k)][1])+'">'+E(GYM_CORTO[k])+'</th>').join('')+'<th>Núcleo fijo</th></tr></thead><tbody>'+cuerpo+'</tbody></table></div></details>';
   const que='<div class="panel"><h2>Qué trabajo hacemos <span class="r muted">las series de la semana, por familia</span></h2>'
     +'<p class="gw-tit">'+E(tit)+'</p>'
-    +'<div class="gw-dos gf-dos"><div><div class="gw-sub">Esta semana · por fuera; lo habitual · por dentro</div>'+rueda
-      +'<p class="gw-n">El anillo de fuera es esta semana; el de dentro, la mediana de vuestras semanas'+(HF.n?' ('+HF.n+')':'')+'. Entre paréntesis, la mitad central de esas semanas.</p></div>'
-      +'<div><div class="gw-sub">Semana a semana · toca una para verla</div>'+evo
-      +'<p class="gw-n">Cada fila contra su propio máximo, con el color de su familia: se ve cuándo ha subido o bajado cada patrón.</p></div></div>'
-    +'<div class="gw-sub" style="margin-top:18px">Por puesto · la rutina más repetida de cada puesto esta semana</div>'+gymPuestosHTML(V,wk)
+    +'<div class="gw-sub">Esta semana, por familias · contra lo habitual</div>'+rueda
+    +'<p class="gw-n">En la rueda, por fuera esta semana y por dentro la mediana de vuestras semanas'+(HF.n?' ('+HF.n+')':'')+'. En cada familia, el punto es esta semana; la franja gris, la mitad central de esas semanas; la raya, su mediana. Debajo, sus patrones a la misma escala (↑ y ↓: fuera de lo habitual).</p>'
+    +'<div class="gw-sub" style="margin-top:18px">Semana a semana · toca una para verla</div>'+evo
+    +'<p class="gw-n">Cada fila contra su propio máximo, con el color de su familia: se ve cuándo ha subido o bajado cada patrón.</p>'
+    +'<div class="gw-sub" style="margin-top:18px">Por puesto · la rutina más repetida de cada puesto esta semana, y qué ha cambiado</div>'+gymPuestosHTML(V,wk)
     +'<p class="gw-n">El <b>núcleo fijo</b> es el de tu criterio para programar: olímpico, saltos, press de banca y un principal de tren inferior cada semana. Debajo de cada puesto, sólo quien hace algo distinto a la rutina del puesto: con qué días y qué series de más o de menos.</p>'
     +tabla+'</div>';
   /* ② los días de gimnasio del equipo, frente a frente */
@@ -34609,6 +34641,7 @@ function renderGym(){
       +'<p class="gw-n">Esta tabla cuenta todas las rutinas de cada posición, también las individuales.</p></details>':'')
     +'<p class="gw-n">La barra de colores es el reparto por familia. La de % de 1RM va de menos de 70 % (claro) a 90 % o más (oscuro). El esfuerzo programado es la mediana del RPE escrito en BuilderPro; el declarado, el que dijeron ellos en el cuestionario de gimnasio esos días. Los días se cuentan contra el partido más cercano, como en el resto de la app.</p></div>';
   box.innerHTML=cab+que+gymMapaHTML(V,wk)+cuando+datos;
+  gymEtiquetas(box);
   /* el mapa de la temporada abre en la semana elegida, no en julio */
   try{const c=box.querySelector('.gm-c.on'),wx=c&&c.closest('.wrap-x');if(wx&&wx.scrollWidth>wx.clientWidth+4){const x=c.getBoundingClientRect().left-wx.getBoundingClientRect().left+wx.scrollLeft;wx.scrollLeft=Math.max(0,x-wx.clientWidth+c.offsetWidth+24);}}catch(e){}
 }
@@ -71306,8 +71339,8 @@ window.pcapElegir=pcapElegir;window.pcapLeer=pcapLeer;window.pcapImagen=pcapImag
    ============================================================ */
 (function(){
 'use strict';
-/*BUILD:2026-11-30.10*/
-const VER_ACTUAL='2026-11-30.10';
+/*BUILD:2026-11-30.11*/
+const VER_ACTUAL='2026-11-30.11';
 window.__BUILD=VER_ACTUAL;
 /* v791 · La marca de ESTE archivo, leída de su propio texto. El 17/11/2026 se
    subió la versión cambiando VER_ACTUAL y no la marca de arriba: el servidor
@@ -71827,8 +71860,36 @@ html[data-theme="dark"]{--gf-pot:#d35a9c;--gf-inf:#4a7bea;--gf-sup:#40d6c3;--gf-
 .gf-rueda .gf-hab{opacity:.55}
 .gf-r1{font-size:30px;font-weight:700;fill:var(--txt);font-variant-numeric:tabular-nums}
 .gf-r2{font-size:12px;fill:var(--muted)}
-.gf-ru{display:flex;gap:18px;align-items:center}
-.gf-fl{display:flex;flex-direction:column;gap:9px;min-width:0;flex:1}
+.gf-ru{display:flex;gap:28px;align-items:center}
+.gf-fl{display:flex;flex-direction:column;gap:0;min-width:0;flex:1}
+.gf-fr{display:grid;grid-template-columns:180px minmax(0,1fr) 96px;gap:16px;align-items:center;padding:9px 0;border-top:.5px solid var(--hair)}
+.gf-fr:first-child{border-top:none}
+.gf-frn{display:flex;gap:9px;align-items:flex-start;min-width:0}
+.gf-frn b{display:block;font-size:13.5px;font-weight:600}
+.gf-frn small{display:block;font-size:12px;color:var(--muted);margin-top:1px}
+.gf-trk{position:relative;height:16px}
+.gf-tl{position:absolute;left:0;right:0;top:7px;height:2px;border-radius:1px;background:var(--hair)}
+.gf-fband{position:absolute;top:3px;height:10px;border-radius:5px;background:var(--muted2);opacity:.3}
+.gf-fmed{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;border-radius:1px;background:var(--muted)}
+.gf-fdot{position:absolute;top:1px;width:14px;height:14px;margin-left:-7px;border-radius:50%;box-shadow:0 0 0 2px var(--panel);z-index:1}
+.gf-pats{display:flex;gap:2px;height:18px;margin-top:6px}
+.gf-pats i{display:flex;align-items:center;min-width:3px;padding:0 6px;border-radius:4px;font-style:normal;font-size:11px;font-weight:600;white-space:nowrap;overflow:hidden;box-sizing:border-box;font-variant-numeric:tabular-nums}
+.gf-pats i span.gf-oc{visibility:hidden}
+.gf-plist{display:block;font-size:11.5px;color:var(--muted);margin-top:4px}
+.gf-plist:empty{display:none}
+.gf-frv{text-align:right}
+.gf-frv b{display:block;font-size:17px;font-weight:700;font-variant-numeric:tabular-nums}
+.gf-frv small{display:block;font-size:11.5px;color:var(--muted)}
+.gf-cam{border-top:.5px solid var(--hair);margin-top:10px;padding-top:2px}
+.gf-cam .gf-sub2{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.gf-cam .gf-sub2 span{text-transform:none;letter-spacing:0;font-weight:600;color:var(--txt);white-space:nowrap}
+.gf-camn{display:block;font-size:12px;color:var(--muted)}
+.gf-cr{display:grid;grid-template-columns:78px minmax(0,1fr) 30px;gap:8px;align-items:center;min-height:20px;font-size:12px;color:var(--muted)}
+.gf-cb{position:relative;height:8px}
+.gf-cb i{position:absolute;top:0;bottom:0;border-radius:2px}
+.gf-cb .gf-c0{left:50%;width:1px;top:-3px;bottom:-3px;background:var(--muted2);border-radius:0}
+.gf-cr b{text-align:right;font-weight:600;color:var(--txt);font-variant-numeric:tabular-nums}
+.gf-cr b.gf-ceq{color:var(--muted);font-weight:400}
 .gf-f{display:grid;grid-template-columns:12px minmax(0,1fr);gap:8px;align-items:start}
 .gf-dot{display:block;width:12px;height:12px;border-radius:3px;margin-top:3px}
 .gf-fh{display:flex;justify-content:space-between;gap:8px;font-size:13.5px}
@@ -71894,6 +71955,8 @@ html[data-theme="dark"]{--gf-pot:#d35a9c;--gf-inf:#4a7bea;--gf-sup:#40d6c3;--gf-
 .gf-dn{font-size:11.5px;color:var(--muted2);margin:10px 0 0}
 @media(max-width:760px),(max-height:500px) and (orientation:landscape) and (pointer:coarse){
   .gf-ru{flex-direction:column;align-items:stretch}
+  .gf-fr{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"n v" "t t";gap:6px 12px}
+  .gf-frn{grid-area:n}.gf-frv{grid-area:v}.gf-frt{grid-area:t}
   .gf-rueda{width:190px;height:190px;align-self:center}
   .gf-pgrid,.gf-dgrid{grid-template-columns:minmax(0,1fr)}
   .gf-pj{min-height:44px}

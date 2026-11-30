@@ -849,6 +849,16 @@ Daniel, 30/11/2026, de siete propuestas dibujadas con sus datos eligió cuatro: 
 | Lo que NO cambia | Ningún cálculo ni umbral nuevo; la carga sigue igual (v506) |
 | Comprobado | Con las rutinas de verdad, sólo en memoria en la pestaña de la app (sin guardar nada), a 1.440 y 375 px en claro y en oscuro: nada se sale; y el código definitivo con rutinas inventadas en la copia de prueba, en Chrome y en el motor de Safari, sin errores |
 
+#### 6.11.5 «Qué trabajo hacemos», dibujado (v986)
+
+Daniel, 30/11/2026: *«me encanta lo de “qué trabajo hacemos”, es brutal. ¿Qué puedes hacer para mejorarlo?»*. De ocho mejoras eligió la B y la C.
+
+| Elemento | Regla |
+|---|---|
+| B · Cada familia contra lo habitual, dibujado | Las líneas de texto de cada familia pasan a una pista: la franja gris es la mitad central de vuestras semanas (`gymHabFam`), la raya su mediana y el punto, del color de la familia, esta semana; la palabra («más/menos/dentro de lo habitual») se queda. Debajo, sus patrones como tramos a la **misma escala** (la mayor de las cuotas y de los p75, ×1,08), con su nombre y su % dentro, y ↑/↓ si están fuera de lo habitual (`flag`, la regla del titular). **Un nombre que no cabe en su tramo no se recorta**: se oculta y se escribe en una línea debajo (`gymEtiquetas`, que corre tras pintar y al cambiar el tamaño de la ventana). Por eso, en el móvil, cada familia lleva su lista de patrones escrita. La rueda y las familias van ahora a todo el ancho y «semana a semana» pasa debajo, también a todo el ancho |
+| C · Qué ha cambiado en cada puesto | `gymPuestosHTML`: en cada puesto con rutina común, la rutina comparada con la de la **semana anterior con gimnasio** (`V.sems`), por familias en barras que salen del centro (derecha, más; izquierda, menos) y a una escala común para los cuatro puestos (mínimo 6 series). Arriba, el total y si cambian los días; al pasar el ratón, el detalle por patrón. Si la rutina es idéntica, «La misma rutina»; si la otra semana no hubo una común, se dice. *Medido: la rutina de cada puesto cambió 38 de 44 semanas desde julio* |
+| Comprobado | Con tus rutinas, sólo en memoria en la pestaña de la app (sin guardar nada), a 1.440 y 375 px; el código definitivo, en la copia de prueba con rutinas inventadas en Chrome y en el motor de Safari, sin errores |
+
 ### 6.4 Polar / pulsómetros
 
 **Polar no exporta directamente.** Desde la v983 las capturas del «Resumen de la sesión» del iPad se leen en la propia app (Pulsómetros › Datos, «Añadir datos» › Capturas de Polar): dorsal, nombre, FC media %, FC máx %, kcal y Z1–Z5 → nombre de la plantilla → comprobación de que las zonas suman la duración de la sesión → hoja de revisión → `importHR`, el camino de la línea pegada a mano, que sigue existiendo. Ver §6.46.
@@ -2232,7 +2242,7 @@ Español neutro, técnico, directo. **Sin adulación.** Daniel especifica requis
 - **La monotonía de la tabla semanal del Calendario en el ORDENADOR** sigue saliendo de `calWeekSummary`, que se salta los días libres (11,58 contra 2,02 del Dashboard en la semana del 26/10). En el móvil ya usa la del Dashboard (v630); en el ordenador no se ha tocado porque Daniel pidió no cambiar nada ahí. Falta que decida si se iguala
 
 **Trabajo pendiente:**
-- **Lo de la v985** (§6.11.4): que Daniel mire el Gimnasio con color con sus datos en su Mac y en el iPhone.
+- **Lo de la v985–v986** (§6.11.4 y §6.11.5): que Daniel mire el Gimnasio con color con sus datos en su Mac y en el iPhone.
 - **Lo de la v984** (§6.11.3): que Daniel mire el Gimnasio nuevo con sus datos y diga si el reparto por patrón le cuadra (las reglas de `GYM_PAT_RE` se pueden afinar con sus nombres) y qué son EXR y CCC, para rotularlos.
 - **Lo de la v983** (§6.46): que Daniel lea con «Capturas de Polar» la próxima sesión desde el iPad y diga si acierta con capturas suyas (otra sesión, otro brillo, varias capturas que se solapan).
 - **Lo de la v980** (§6.46): si Daniel quiere el recordatorio de las 10:00 y las notas dirigidas, poner en Supabase lo nuevo de `servidor-avisos/`.
