@@ -4672,6 +4672,7 @@ html[data-theme="dark"] .skel::after{background:linear-gradient(90deg,transparen
 .estado-seg button{border:0;background:transparent;color:var(--muted);font-weight:700;font-size:13px;padding:7px 16px;border-radius:7px;cursor:pointer;transition:.12s}
 .estado-seg button.on{background:rgba(255,255,255,.9);color:var(--txt);box-shadow:0 1px 3px rgba(16,21,31,.1);border:1px solid rgba(255,255,255,.8)}
 .estado-lock{font-size:10px;color:var(--muted2);font-weight:700;display:inline-flex;align-items:center;gap:3px}
+.estado-lock.estado-huer{color:var(--warn-text)}
 .cal-ctbar i.on{background:#0e7490}
 .cal-plan-ct{display:inline-flex;align-items:center;margin-top:2px}
 .cw-ct{display:flex;align-items:center;justify-content:center;gap:6px;font-size:10.5px;color:var(--muted);font-weight:700}
@@ -12715,10 +12716,38 @@ function medPhysioReconcile(){
     medPhysioOpen(e.name,e.status,e.zona,e.lado,e.title,e.id,e.dk);
     n++;
   });
-  if(n){STATE.physioEx=null;try{buildPhysio();}catch(err){}}
+  /* v971 · y al revés: un espejo abierto cuyo problema está cerrado en Médico se
+     cierra con la fecha de su alta, y uno cuyo problema se BORRÓ en Médico (hay
+     tumba: es la prueba de que alguien lo borró) se cierra el día del borrado.
+     Sin tumba no se toca nada solo: se avisa en Disponibilidad y se quita con
+     un toque, porque no se sabe si el problema llegará en la próxima bajada. */
+  let c=0;const hoy=medToday();
+  Object.keys(STATE.physioUser||{}).forEach(function(nm){((STATE.physioUser||{})[nm]||[]).forEach(function(x){
+    if(!x||x.to||String(x._id||'').indexOf('med_')!==0)return;
+    const inj=medEspejoInj(x);
+    if(inj&&!inj.open){x.to=inj.closeDk&&inj.closeDk>x.dk?inj.closeDk:(hoy>x.dk?hoy:dkSumaDias(x.dk,1));c++;return;}
+    if(inj===null){const t=medEspejoBorrado(x);if(t){const d=dkey(t);x.to=d>x.dk?d:dkSumaDias(x.dk,1);c++;}}});});
+  if(c){try{physioPersist();}catch(err){}console.warn('bmnava · '+c+' estado(s) de Disponibilidad cerrados porque su problema de Médico estaba cerrado o borrado');}
+  if(n||c){STATE.physioEx=null;try{buildPhysio();}catch(err){}}
   return n;
 }
 window.medPhysioReconcile=medPhysioReconcile;
+/* v971 · El espejo de Disponibilidad (`med_<id>` en bmnava_physio) y su problema
+   en Médico (bmnava_meddb). Daniel, 30/11/2026: Alex salía «Con dolor · desde
+   Médico» desde el 22/10, en Médico no había nada que cerrar y, como el espejo
+   contaba como lesión abierta, tampoco se le podía marcar otro estado.
+   `medEspejoInj` devuelve el problema, null si no está en Médico, o undefined si
+   no es un espejo o Médico no está cargado (entonces no se juzga). */
+function medEspejoInj(x){const id=String(x&&x._id||'');if(id.indexOf('med_')!==0)return undefined;
+  if(!STATE.med||!Array.isArray(STATE.med.inj))return undefined;return STATE.med.inj.find(function(e){return e&&e.id===id.slice(4);})||null;}
+function medEspejoHuerfano(x){return medEspejoInj(x)===null;}
+function medEspejoBorrado(x){try{const t=lsTumbas()['bmnava_meddb:'+String(x._id).slice(4)];return t?new Date(+t):null;}catch(e){return null;}}
+function medEspejoMotivo(x){const t=medEspejoBorrado(x);
+  return t?'El problema se borró en Médico el '+t.toLocaleDateString('es')+' y su estado no se cerró con él.'
+    :'Médico no tiene este problema: se borró sin dejar rastro en este equipo o no llegó a guardarse. Quítalo desde aquí.';}
+window.medEspejoHuerfano=medEspejoHuerfano;window.medEspejoMotivo=medEspejoMotivo;
+/* Para mirarlo a mano desde la consola: los estados sin su problema en Médico */
+window.medHuerfanos=function(){const out=[];Object.keys(STATE.physioUser||{}).forEach(function(nm){((STATE.physioUser||{})[nm]||[]).forEach(function(x){if(x&&!x.to&&medEspejoHuerfano(x))out.push({jugador:nm,id:x._id,desde:x.dk,estado:x.status,zona:x.zone,motivo:medEspejoMotivo(x)});});});try{console.table(out);}catch(e){}return out;};
 /* v246 · Ninguno de estos persistidores debe escribir si su almacén no se ha
    cargado antes: al hacerlo guardaba un objeto vacío encima del bueno y borraba
    el trabajo de todos. Es la misma familia de fallo que ya apareció en
@@ -39937,14 +39966,14 @@ function renderAvail(){try{setTimeout(()=>{try{renderDispoPart();}catch(e){conso
     <button class="btn" onclick="availMark()">Marcar</button>
     <button class="btn ghost" style="font-size:12px" onclick="estadoTab('medico');openMedInjury()">＋ Lesión (Médico)</button>
     <div class="small muted" style="flex-basis:100%;margin-top:2px" id="est-hint">Para lesiones usa el módulo Médico (fases y criterios). Aquí, estados puntuales no médicos.</div></div>`;
-  const estItems=roster.slice().sort((a,b)=>physioSev(stOf(b))-physioSev(stOf(a))||a.localeCompare(b,'es')).map(n=>{const ev=cur[n].ev;const st=stOf(n);const sM=PHYSTAT[st]||{lab:'Disponible',c:'var(--ok)'};const zone=ev&&ev.zone?ev.zone+(ev.side?' '+ev.side:''):'';const since=ev&&ev.date?ev.date.toLocaleDateString('es',{day:'2-digit',month:'short'}):'';const days=ev&&ev.date?Math.max(0,Math.round((today-ev.date)/864e5)):0;const rtpI=medRTPinfo(n);const openEp=(ev&&ev.ep&&!ev.to)?ev:null;const isMed=openEp&&String(openEp._id||'').indexOf('med_')===0;const injId=isMed?String(openEp._id).slice(4):'';/* v446 · Un PARTE DEL DÍA también fija el estado del jugador —`effectiveStatus`
+  const estItems=roster.slice().sort((a,b)=>physioSev(stOf(b))-physioSev(stOf(a))||a.localeCompare(b,'es')).map(n=>{const ev=cur[n].ev;const st=stOf(n);const sM=PHYSTAT[st]||{lab:'Disponible',c:'var(--ok)'};const zone=ev&&ev.zone?ev.zone+(ev.side?' '+ev.side:''):'';const since=ev&&ev.date?ev.date.toLocaleDateString('es',{day:'2-digit',month:'short'}):'';const days=ev&&ev.date?Math.max(0,Math.round((today-ev.date)/864e5)):0;const rtpI=medRTPinfo(n);const openEp=(ev&&ev.ep&&!ev.to)?ev:null;const isMed=openEp&&String(openEp._id||'').indexOf('med_')===0;const injId=isMed?String(openEp._id).slice(4):'';const huer=isMed&&medEspejoHuerfano(openEp);/* v446 · Un PARTE DEL DÍA también fija el estado del jugador —`effectiveStatus`
        se queda con el parte del día cuando no hay episodio— pero la fila no ofrecía
        NADA para tocarlo: «✓ Alta» solo sale cuando `ev.ep && !ev.to`. Virginia marcó
        con dolor al jugador equivocado y desde aquí no había forma de quitarlo; la
        única era un ✕ de diez píxeles enterrado en la ficha, dentro de «Registros sin
        asociar a un problema». **El estado se deshace donde se ve.** */
     const esParte=!!(ev&&!ev.ep&&ev.user&&ev._id&&st!=='disp');
-    const act=isMed?`<button class="estado-alta" style="border-color:var(--line);color:var(--muted)" onclick="event.stopPropagation();estadoGoMedico('${injId}')" title="Estado gestionado desde la ficha médica">Ver en Médico ↗</button>`:(openEp?`<button class="estado-alta" onclick="event.stopPropagation();availClose('${esc(n)}','${openEp._id}')">✓ Alta</button>`:(esParte?`<button class="estado-fix" onclick="event.stopPropagation();physioEdit('${esc(n)}','${esc(String(ev._id))}')" title="Corregir el parte del día: estado, zona o alta prevista">✎ Corregir</button><button class="estado-del" onclick="event.stopPropagation();availQuitarParte('${esc(n)}','${esc(String(ev._id))}')" title="Borrar el parte · se apuntó por error">✕</button>`:''));return {n,st,sev:physioSev(st),html:`<div class="estado-row"><span class="estado-dot" style="background:${sM.c}"></span>${dispWellDots(n,refk)}<b class="estado-name" onclick="openPlayer('${esc(n)}')">${n}</b><span class="tag" style="border-color:${sM.c};color:${colTexto(sM.c)}">${sM.lab}</span>${isMed?'<span class="estado-lock">🔒 desde Médico</span>':''}<span class="estado-meta small muted">${[zone,since?'desde '+since+(days?' ('+days+'d)':''):'',rtpI?('alta ~'+(rtpI.days<0?('+'+(-rtpI.days)+'d'):(rtpI.days+'d'))):''].filter(Boolean).join(' · ')}</span>${act}</div>`};});
+    const act=huer?`<button class="estado-alta" onclick="event.stopPropagation();availQuitarHuerfano('${esc(n)}','${esc(String(openEp._id))}')" title="Médico ya no tiene este problema: el estado se quedó sin dueño y se quita desde aquí">✓ Quitar</button>`:isMed?`<button class="estado-alta" style="border-color:var(--line);color:var(--muted)" onclick="event.stopPropagation();estadoGoMedico('${injId}')" title="Estado gestionado desde la ficha médica">Ver en Médico ↗</button>`:(openEp?`<button class="estado-alta" onclick="event.stopPropagation();availClose('${esc(n)}','${openEp._id}')">✓ Alta</button>`:(esParte?`<button class="estado-fix" onclick="event.stopPropagation();physioEdit('${esc(n)}','${esc(String(ev._id))}')" title="Corregir el parte del día: estado, zona o alta prevista">✎ Corregir</button><button class="estado-del" onclick="event.stopPropagation();availQuitarParte('${esc(n)}','${esc(String(ev._id))}')" title="Borrar el parte · se apuntó por error">✕</button>`:''));return {n,st,sev:physioSev(st),html:`<div class="estado-row"><span class="estado-dot" style="background:${sM.c}"></span>${dispWellDots(n,refk)}<b class="estado-name" onclick="openPlayer('${esc(n)}')">${n}</b><span class="tag" style="border-color:${sM.c};color:${colTexto(sM.c)}">${sM.lab}</span>${huer?'<span class="estado-lock estado-huer" title="'+medEsc(medEspejoMotivo(openEp))+'">ya no está en Médico</span>':isMed?'<span class="estado-lock">🔒 desde Médico</span>':''}<span class="estado-meta small muted">${[zone,since?'desde '+since+(days?' ('+days+'d)':''):'',rtpI?('alta ~'+(rtpI.days<0?('+'+(-rtpI.days)+'d'):(rtpI.days+'d'))):''].filter(Boolean).join(' · ')}</span>${act}</div>`};});
   /* v207 · Los 19 jugadores en una lista plana obligaban a leerla entera para
      saber quién está fuera. Se agrupan por estado, con el grupo problemático
      primero y el de disponibles plegado: lo que hay que mirar queda arriba y lo
@@ -40220,7 +40249,7 @@ function bdAlertas(){/* v739 · el número cuenta sólo las que no se han visto 
   b.hidden=false;
   b.innerHTML='<span class="bd-al-t"><b>'+all.length+(all.length===1?' alerta activa':' alertas activas')+'</b><small>'
     +[bad?bad+(bad===1?' roja':' rojas'):'',warn?warn+' ámbar':''].filter(Boolean).join(' · ')+'</small></span><span class="bd-al-c" aria-hidden="true">›</span>';}
-function medOpenEpisodeOf(name){const arr=(STATE.physioUser||{})[name]||[];return arr.find(x=>String(x._id||'').indexOf('med_')===0&&!x.to)||null;}
+function medOpenEpisodeOf(name){const arr=(STATE.physioUser||{})[name]||[];return arr.find(x=>String(x._id||'').indexOf('med_')===0&&!x.to&&!medEspejoHuerfano(x))||null;}
 function estadoGoMedico(injId){
  /* v485 · Hacía sólo `estadoTab('medico')`, que cambia de PESTAÑA pero no de
     VISTA: funcionaba desde Disponibilidad —que ya vive en `v-estado`— y no
@@ -40232,6 +40261,8 @@ function estadoGoMedico(injId){
     «ver cerradas» y acto seguido se queda con el PRIMERO de la lista, así que
     pedir un episodio concreto podía acabar enseñando el de otro. */
  try{if(typeof medDbLoad==='function')medDbLoad();}catch(e){}
+ /* v971 · si el problema ya no está en Médico, no se abre el primero que haya: se dice */
+ if(injId&&STATE.med&&Array.isArray(STATE.med.inj)&&!STATE.med.inj.some(x=>x&&x.id===injId)){toast('Médico ya no tiene ese problema · quita el estado desde Disponibilidad');return;}
  try{
    const ep=injId?(((STATE.med||{}).inj)||[]).find(x=>x&&x.id===injId):null;
    if(ep){
@@ -40261,6 +40292,16 @@ function availStatusChanged(){
 }
 window.availStatusChanged=availStatusChanged;
 function availClose(n,id){physioCloseEpisode(n,id);renderAvail();}
+/* v971 · Quitar un estado que viene de un problema de Médico que ya no existe.
+   Se cierra con fecha de hoy (no se borra: lo vivido hasta hoy sigue contando)
+   y se deshace con ⌘Z o «Deshacer». Lo que se sabe de él va a la consola. */
+function availQuitarHuerfano(n,id){physioEnsure();const arr=(STATE.physioUser||{})[n]||[];const e=arr.find(x=>x._id===id&&!x.to);if(!e)return;
+  try{console.info('bmnava · estado sin su problema en Médico, quitado',{jugador:n,id:id,desde:e.dk,estado:e.status,zona:e.zone,motivo:medEspejoMotivo(e)});}catch(_){}
+  const lab=((PHYSTAT[e.status]||{}).lab||e.status||'estado');
+  physioCloseEpisode(n,id);STATE.physioEx=null;try{buildPhysio();}catch(_){}
+  try{renderAvail();}catch(_){}try{renderAll();}catch(_){}
+  bmHecho('Quitado «'+lab+'» de '+cvCorto(n),()=>{physioEnsure();const a=(STATE.physioUser||{})[n]||[];const x=a.find(y=>y._id===id);if(x){x.to=null;physioPersist();STATE.physioEx=null;try{buildPhysio();}catch(_){}try{renderAvail();}catch(_){}try{renderAll();}catch(_){}}},'Vuelve «'+lab+'» de '+cvCorto(n));}
+window.availQuitarHuerfano=availQuitarHuerfano;
 /* v446 · Borrar el parte del día que fija el estado, desde la propia fila.
    No se reutiliza `physioDel` porque ese llama a `renderPhysio`, que repinta
    el panel de Fisioterapia — aquí lo que hay delante es Disponibilidad.
@@ -70191,8 +70232,8 @@ window.renderPlHai=renderPlHai;
    ============================================================ */
 (function(){
 'use strict';
-/*BUILD:2026-11-30.1*/
-const VER_ACTUAL='2026-11-30.1';
+/*BUILD:2026-11-30.2*/
+const VER_ACTUAL='2026-11-30.2';
 window.__BUILD=VER_ACTUAL;
 /* v791 · La marca de ESTE archivo, leída de su propio texto. El 17/11/2026 se
    subió la versión cambiando VER_ACTUAL y no la marca de arriba: el servidor
