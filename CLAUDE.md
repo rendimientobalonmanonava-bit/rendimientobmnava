@@ -835,6 +835,20 @@ Daniel, 30/11/2026, con el gimnasio de toda la temporada ya importado: *«es un 
 | Datos | Importar, el interruptor de la carga (v506) y el emparejado de nombres, en un desplegable al final; se abre solo si hay nombres sin emparejar |
 | Lo que NO cambia | La carga: series, repeticiones y la carga RPE·serie siguen sin entrar en ningún cálculo, y la rutina sigue valiendo como convocatoria del bloque de gimnasio (v506). La ficha (`renderPlGym`) tampoco cambia |
 
+#### 6.11.4 Gimnasio, más visual (v985)
+
+Daniel, 30/11/2026, de siete propuestas dibujadas con sus datos eligió cuatro: *«la 2, la 3, la 4 y la 6»*. Antes de proponer se midió: la pantalla eran 2.073 px con 310 cifras, casi todo tablas y barras de un color.
+
+| Elemento | Regla |
+|---|---|
+| Cinco familias con color propio | `GYM_FAM`: Potencia (olímpico, saltos, lanzamientos, agilidad) · Tren inferior (rodilla, cadera) · Tren superior (empuje, tracción, hombro) · Core y prevención · Movilidad y otros (movilidad, cardio, otros). Tokens `--gf-pot`, `--gf-inf`, `--gf-sup`, `--gf-core`, `--gf-otro` y su texto encima (`--gf-*-on`), **en los dos temas**. Ninguno es rojo, verde ni ámbar. Comprobados sin ver bien los colores (OKLab ×100, protanopia, deuteranopia y tritanopia): la peor pareja da 8,0 en claro y 9,5 en oscuro; el gris es la familia que no es fuerza. Las mismas en toda la pantalla, también en las filas de «semana a semana» |
+| La rueda de la semana | `gymRuedaSVG`: por fuera, el reparto de esta semana por familia; por dentro, la mediana de las semanas habituales (`gymHabFam`, las mismas semanas que `gymHabitual`). Al lado, cada familia con su %, lo habitual y su mitad central, «más/menos que lo habitual» con palabra, y debajo sus patrones con su %. El titular por patrón no cambia. Sustituye a las 13 barras horizontales |
+| Por puesto, no por jugador | Medido: se programa por puesto (los 6 de primera línea tenían exactamente las mismas series). `gymPuestos`: en cada puesto, la rutina más repetida (el vector de series por patrón que comparten dos o más) es «la rutina del puesto», con su barra por familias, sus series, sus días y el núcleo fijo; debajo, las caras de quien la sigue y **sólo quien se sale**, con lo que cambia (`gymSaleTxt`: días, familias de más o de menos y, si las familias cuadran, los patrones; y lo que falte del núcleo). Si nadie comparte rutina, «cada uno con su rutina». Quien no tuvo gimnasio, con su estado. La tabla jugador a jugador sigue entera, plegada debajo |
+| Cada jugador, la temporada | `gymMapaHTML`: una fila por jugador (por puesto) y una casilla por semana, más oscura cuantas más series sin movilidad; la escala llega al percentil 95 de todas las casillas (lo de encima, igual de oscuro) y se dice. Sin gimnasio, casilla vacía con su filete. Tocar una casilla elige esa semana arriba. Abre en la semana elegida (desplaza el carril en el móvil) |
+| Los días de gimnasio, frente a frente | `gymDiasEquipo` + `gymDiaCardHTML`. **Un día del equipo** es uno con rutina de `GYM_TEAM_MIN` jugadores o más; con menos, rutinas individuales. Una posición del ciclo es «día de gimnasio» si tuvo gimnasio del equipo en 3 días o más y en la mitad de sus días desde `MD_REF_DESDE` (con sus datos: martes MD+3, 8 de 9, y jueves MD-2, 10 de 12). Cada tarjeta: esta semana y lo habitual en barras por familia, el % de 1RM por tramos con la parte al 90 % o más (**sobre las series que lo llevan escrito, y lo dice**), y el esfuerzo programado (mediana de BuilderPro) contra el declarado (cuestionario de gimnasio) en una barra con dos puntos. Los demás días se dicen en una línea y la tabla de todos los días sigue entera, plegada |
+| Lo que NO cambia | Ningún cálculo ni umbral nuevo; la carga sigue igual (v506) |
+| Comprobado | Con las rutinas de verdad, sólo en memoria en la pestaña de la app (sin guardar nada), a 1.440 y 375 px en claro y en oscuro: nada se sale; y el código definitivo con rutinas inventadas en la copia de prueba, en Chrome y en el motor de Safari, sin errores |
+
 ### 6.4 Polar / pulsómetros
 
 **Polar no exporta directamente.** Desde la v983 las capturas del «Resumen de la sesión» del iPad se leen en la propia app (Pulsómetros › Datos, «Añadir datos» › Capturas de Polar): dorsal, nombre, FC media %, FC máx %, kcal y Z1–Z5 → nombre de la plantilla → comprobación de que las zonas suman la duración de la sesión → hoja de revisión → `importHR`, el camino de la línea pegada a mano, que sigue existiendo. Ver §6.46.
@@ -2218,6 +2232,7 @@ Español neutro, técnico, directo. **Sin adulación.** Daniel especifica requis
 - **La monotonía de la tabla semanal del Calendario en el ORDENADOR** sigue saliendo de `calWeekSummary`, que se salta los días libres (11,58 contra 2,02 del Dashboard en la semana del 26/10). En el móvil ya usa la del Dashboard (v630); en el ordenador no se ha tocado porque Daniel pidió no cambiar nada ahí. Falta que decida si se iguala
 
 **Trabajo pendiente:**
+- **Lo de la v985** (§6.11.4): que Daniel mire el Gimnasio con color con sus datos en su Mac y en el iPhone.
 - **Lo de la v984** (§6.11.3): que Daniel mire el Gimnasio nuevo con sus datos y diga si el reparto por patrón le cuadra (las reglas de `GYM_PAT_RE` se pueden afinar con sus nombres) y qué son EXR y CCC, para rotularlos.
 - **Lo de la v983** (§6.46): que Daniel lea con «Capturas de Polar» la próxima sesión desde el iPad y diga si acierta con capturas suyas (otra sesión, otro brillo, varias capturas que se solapan).
 - **Lo de la v980** (§6.46): si Daniel quiere el recordatorio de las 10:00 y las notas dirigidas, poner en Supabase lo nuevo de `servidor-avisos/`.
