@@ -7584,6 +7584,8 @@ html[data-theme="dark"] .cua-zl-mas{color:var(--acc-seg,var(--accent))}
       <div id="hai-box"></div>
       <!-- v988 · después del partido, en casa y fuera -->
       <div class="panel" id="viaje-box"></div>
+      <!-- v993 · la semana antes de cada partido -->
+      <div class="panel" id="pre-box"></div>
       <div class="panel" id="pt-semana"></div>
       <div class="panel" id="pt-perfiles"></div>
       <div class="panel" id="pt-estimador"></div>
@@ -15380,6 +15382,7 @@ function bmbIndice(){
   A('Informe de salida de un jugador','La radiografía completa de un jugador que ha salido del club: valoración física, cargas, pulsómetros, bienestar, lesiones y tratamientos',()=>{if(window.bmInformeSalidaElige)bmInformeSalidaElige();},'informe salida jugador baja despedido otro club radiografia historial');
   A('Lo que venimos haciendo · informe para el entrenador','Cuatro páginas para imprimir o guardar en PDF: qué medimos, las cargas, el perfil físico de cada jugador y el microciclo',()=>{if(window.bmInformeEntrenador)bmInformeEntrenador();},'informe entrenador nuevo cuerpo tecnico resumen pdf cargas perfil fisico microciclo');
   A('Notas para ti','Las notas que te avisan, con sus respuestas',()=>{if(window.bmNotasMias)bmNotasMias();},'notas mensajes avisos para mi respuestas');
+  A('El mes en una hoja','Los partidos del mes y lo mejor de Handball AI, el trabajo y cómo ha estado el equipo, contra el mes anterior',()=>{if(window.bmInformeMes)bmInformeMes();},'informe mes mensual mejor jugador noviembre resumen handball ai');
   A('Informe del partido','El último partido: minutos, carga, cómo llegó cada uno y cómo se recuperó',()=>{if(window.bmInformePartido)bmInformePartido();},'informe partido post partido minutos recuperacion md+1');
   A('Bitácora de la temporada','Notas, lesiones y altas, partes, «Ojo hoy», partidos y valoraciones en una línea de tiempo',()=>{if(window.bmBitacora)bmBitacora('');},'bitacora historial cronologia linea tiempo temporada lesiones notas');
   document.querySelectorAll('#add-menu .add-item').forEach(b=>{const t=b.querySelector('b'),sm=b.querySelector('small');if(!t)return;
@@ -52873,6 +52876,7 @@ function bmTbMenu(e){
     {t:'Bitácora de la temporada',f:()=>{try{bmBitacora('');}catch(err){}}},
     {t:'Informe del último partido',f:()=>{try{bmInformePartido();}catch(err){}}},
     {t:'Informe de la temporada…',f:()=>{try{bmInformeTemporada();}catch(err){}}},
+    {t:'El mes en una hoja…',f:()=>{try{bmInformeMes();}catch(err){}}},
     {t:'Informe a medida'+(()=>{const n=(window.BMRI_N?BMRI_N():0);return n?' ('+n+')':'';})()+'…',f:()=>{try{bmriHoja();}catch(err){}}},
     {t:'Informe para el entrenador…',f:()=>{try{bmInformeEntrenador();}catch(err){}}},
     {t:'Informe de salida de un jugador…',f:()=>{try{bmInformeSalidaElige();}catch(err){}}},
@@ -53417,6 +53421,7 @@ function renderPartidos(){
   try{if(window.compPinta)compPinta();}catch(e){console.error('bmnava · compensatorio',e);}
   try{if(window.haiPinta)haiPinta();}catch(e){console.error('bmnava · Handball AI',e);}
   try{if(window.viajePinta)viajePinta();}catch(e){console.error('bmnava · viaje',e);}
+  try{if(window.prePinta)prePinta();}catch(e){console.error('bmnava · semana previa',e);}
   const cal=ptPartidosCal(true);
   /* selector de partido medido */
   const sel=document.getElementById('pt-dk');
@@ -70973,9 +70978,14 @@ function compDatos(dk){
     try{const a=acwrDiario(n,fin)(fin);if(a&&a.rel&&isFinite(a.ratio)&&a.acute>0)ac=a.ratio;}catch(err){}
     return {n,gk:gk(n),min:x.min,acta:x.acta,posn:x.posn,sinApunte:!!x.sinApunte,fuera:est(n,dk),hoy:est(n,hoy),ac};});
   F.forEach(f=>{if(f.fuera){f.g='fuera';return;}f.g=f.min<=0?'nojugo':(f.min<COMP_POCO?'poco':'jugo');});
+  /* v992 · el parte del día siguiente, contra su media de la temporada (la de «en casa y fuera») */
+  let N=null;try{N=viajeNormal();}catch(err){}
+  const d1=dkSumaDias(dk,1);
+  F.forEach(f=>{const w=N&&N.W[f.n]&&N.W[f.n][d1],m=N&&N.med[f.n];if(!w){f.md1=null;return;}const r=recPct(twVal(w));
+    f.md1={rec:isFinite(r)?r:null,recN:m&&m.rec,doms:isFinite(+w.doms)&&+w.doms>0?+w.doms:null,domsN:m&&m.doms,hs:w.horas_sueno>0?+w.horas_sueno:null,hsN:m&&m.horas};});
   const ord=(a,b)=>(a.min-b.min)||a.n.localeCompare(b.n,'es');
   const e=((STATE.calendar||{})[dk]||[]).find(evEsPartido);
-  CPS.memo={dk,de:M.de,m:M.m,rival:(e&&evRival(e))||(M.m&&M.m.rival)||'',
+  CPS.memo={dk,d1,d1Fut:d1>hoy,de:M.de,m:M.m,rival:(e&&evRival(e))||(M.m&&M.m.rival)||'',
     nojugo:F.filter(f=>f.g==='nojugo').sort(ord),poco:F.filter(f=>f.g==='poco').sort(ord),
     jugo:F.filter(f=>f.g==='jugo').sort((a,b)=>b.min-a.min),fuera:F.filter(f=>f.g==='fuera').sort(ord)};
   CPS.k=k;return CPS.memo;
@@ -70989,7 +70999,7 @@ function compPinta(){const box=document.getElementById('comp-box');if(!box)retur
   if(window.__RD_CALC){setTimeout(compPinta,700);return;}
   try{calLoad();}catch(e){}
   const E=bmEsc,L=compPartidos();
-  if(!L.length){box.innerHTML='<h2>Compensatorio · después del partido</h2><p class="gw-n">Todavía no hay partidos jugados con minutos por jugador: importa el PDF de Handball AI o apunta los minutos de cada uno en el día del partido.</p>';return;}
+  if(!L.length){box.innerHTML='<h2>Después del partido · compensatorio y recuperación</h2><p class="gw-n">Todavía no hay partidos jugados con minutos por jugador: importa el PDF de Handball AI o apunta los minutos de cada uno en el día del partido.</p>';return;}
   if(!CPS.dk||L.indexOf(CPS.dk)<0)CPS.dk=L[0];
   const i=L.indexOf(CPS.dk),D=compDatos(CPS.dk);if(!D){box.innerHTML='';return;}
   const cara=f=>{const ph=(window.photoFor&&photoFor(f.n))||'';return '<span class="cps-av">'+(ph?'<img src="'+ph+'" alt="" loading="lazy">':'<i>'+E(String(f.n).charAt(0))+'</i>')+'</span>';};
@@ -71003,12 +71013,21 @@ function compPinta(){const box=document.getElementById('comp-box');if(!box)retur
   const fila=f=>'<button type="button" class="cps-f'+(f.hoy?' cps-f--hoy':'')+'" onclick="openPlayer(\''+String(f.n).replace(/'/g,"\\'")+'\')">'+cara(f)+'<span class="cps-tx"><b>'+E(f.n)+'</b><small>'+E(sub(f))+'</small></span>'+acw(f)+'</button>';
   const grupo=(tit,expl,l)=>l.length?'<div class="cps-g"><div class="gw-sub">'+tit+' · '+l.length+'</div>'+(expl?'<p class="cps-ex">'+expl+'</p>':'')+'<div class="cps-l">'+l.map(fila).join('')+'</div></div>':'';
   const cand=D.nojugo.length+D.poco.length;
-  box.innerHTML='<h2>Compensatorio · después del partido <span class="r cps-nav"><button type="button" class="iconbtn" data-cps="-1"'+(i>=L.length-1?' disabled':'')+' aria-label="Partido anterior">‹</button><span>'+(escRival(D.rival)?escRivalHTML(D.rival,18):'')+E((D.rival||'Partido')+' · '+compFecha(D.dk))+'</span><button type="button" class="iconbtn" data-cps="1"'+(i<=0?' disabled':'')+' aria-label="Partido siguiente">›</button></span></h2>'
+  box.innerHTML='<h2>Después del partido · compensatorio y recuperación <span class="r cps-nav"><button type="button" class="iconbtn" data-cps="-1"'+(i>=L.length-1?' disabled':'')+' aria-label="Partido anterior">‹</button><span>'+(escRival(D.rival)?escRivalHTML(D.rival,18):'')+E((D.rival||'Partido')+' · '+compFecha(D.dk))+'</span><button type="button" class="iconbtn" data-cps="1"'+(i<=0?' disabled':'')+' aria-label="Partido siguiente">›</button></span></h2>'
     +'<p class="gw-tit">'+(cand?cand+(cand===1?' jugador jugó':' jugadores jugaron')+' menos de '+COMP_POCO+' minutos o nada'+(D.m&&D.m.gf!=null?' en el '+D.m.gf+'-'+D.m.gc:'')+'.':'Todos los disponibles jugaron '+COMP_POCO+' minutos o más.')+'</p>'
     +grupo('No jugaron','',D.nojugo)
     +grupo('Jugaron poco','Menos de '+COMP_POCO+' minutos.',D.poco)
     +(cand?'<p class="cps-acc"><button type="button" class="btn ghost" data-cps-txt>'+(esMovil()?'Enviar':'Copiar')+' la lista</button></p>':'')
-    +(D.jugo.length?'<details class="cps-det"><summary>Jugaron '+COMP_POCO+' minutos o más · '+D.jugo.length+'</summary><div class="cps-l">'+D.jugo.map(fila).join('')+'</div></details>':'')
+    +(()=>{if(!D.jugo.length)return '';
+      const conP=D.jugo.filter(f=>f.md1&&f.md1.rec!=null),bajo=conP.filter(f=>recSev(Math.round(f.md1.rec))!=='ok');
+      const rec=f=>{if(D.d1Fut)return '<span class="cps-r cps-r--n">mañana</span>';if(!f.md1||f.md1.rec==null)return '<span class="cps-r cps-r--n">sin parte</span>';
+        const r=Math.round(f.md1.rec),dif=f.md1.recN!=null?Math.round(f.md1.rec-f.md1.recN):null;
+        return '<span class="cps-r"><b><i style="background:var(--'+recSev(r)+')"></i>'+r+'</b>'+(dif!=null?'<small>'+(dif>0?'+':dif<0?'−':'')+Math.abs(dif)+' frente a lo suyo</small>':'')+'</span>';};
+      const det=f=>{if(!f.md1)return '';const t=[];if(f.md1.doms!=null)t.push('dolor muscular '+fmt(f.md1.doms,0)+(f.md1.domsN!=null?' (lo suyo '+fmt(f.md1.domsN,1)+')':''));if(f.md1.hs!=null)t.push(fmt(f.md1.hs,1)+' h de sueño'+(f.md1.hsN!=null?' (lo suyo '+fmt(f.md1.hsN,1)+')':''));return t.join(' · ');};
+      const f2=f=>'<button type="button" class="cps-f cps-f--r" onclick="openPlayer(\''+String(f.n).replace(/'/g,"\\'")+'\')">'+cara(f)+'<span class="cps-tx"><b>'+E(f.n)+'</b><small>'+E(sub(f))+'</small>'+(det(f)?'<small class="cps-md">'+E(det(f))+'</small>':'')+'</span>'+rec(f)+'</button>';
+      return '<div class="cps-g cps-g--rec"><div class="gw-sub">Los que más jugaron · cómo se levantaron al día siguiente · '+D.jugo.length+'</div>'
+        +'<p class="cps-ex">'+(D.d1Fut?'El parte de mañana dirá cómo se levantan.':(conP.length?bajo.length+' de los '+conP.length+' que respondieron el parte se levantaron por debajo de 75':'Nadie respondió el parte del día siguiente')+'. La recuperación es la del Resumen (0–100), con la diferencia con su media de la temporada.')+'</p>'
+        +'<div class="cps-l">'+D.jugo.map(f2).join('')+'</div></div>';})()
     +(D.fuera.length?'<p class="gw-n">Fuera ese día (no entran): '+D.fuera.map(f=>E(cvCorto(f.n))+' ('+E(String((PHYSTAT[f.fuera]||{}).lab||f.fuera).toLowerCase())+')').join(', ')+'.</p>':'')
     +'<p class="gw-n">Minutos '+(D.de==='hai'?'del acta de Handball AI':'apuntados en el día del partido')+'. El ACWR es el de su ficha al acabar el día del partido: por debajo de 0,8, también le falta carga. La app los señala; el compensatorio lo decidís vosotros.</p>';
 }
@@ -71020,6 +71039,193 @@ function compHoy(hoy){const L=compPartidos();const dk=L[0];if(!dk)return null;
   const d=dkRango(dk,hoy).length-1;if(d<1||d>2)return null;
   const D=compDatos(dk);if(!D)return null;const l=D.nojugo.concat(D.poco).filter(f=>!f.hoy);return l.length?{D,l,d}:null;}
 window.compPinta=compPinta;window.compDatos=compDatos;window.compHoy=compHoy;
+/* ═══ v993 · La semana antes de cada partido ═══
+   Daniel, 1/12/2026 (propuesta 10). A nivel de EQUIPO, por cada partido de
+   Handball AI: la carga de los 7 días anteriores (la del Dashboard,
+   `cgSerieEquipo`, la media por jugador de cada día sumada), el readiness de esa
+   mañana (el de cada jugador que respondió, `haiFis`, con la fecha prestada y
+   devuelta en la misma tarea) y el viaje, al lado del resultado y de la eficacia
+   y las pérdidas del acta. La referencia de cada columna es la mediana de los
+   partidos: ni un umbral nuevo. Con pocos partidos es un recuento: describe, no
+   demuestra causa, y con menos de VIAJE_MIN ganados o perdidos no se comparan. */
+function preMiles(v){return String(Math.round(v)).replace(/\B(?=(\d{3})+(?!\d))/g,'.');}
+function preMediana(a){const v=a.filter(x=>x!=null&&isFinite(x)).sort((x,y)=>x-y);if(!v.length)return null;const h=(v.length-1)/2;return (v[Math.floor(h)]+v[Math.ceil(h)])/2;}
+function preDatos(F){
+  let P=[];try{P=haiPartidos();}catch(e){}
+  let S=[];try{S=cgSerieEquipo()||[];}catch(e){}
+  const ua={};S.forEach(d=>{if(d&&d.dk)ua[d.dk]=d.ua||0;});
+  try{calLoad();}catch(e){}
+  return P.map(p=>{let c7=0,dd=0;for(let i=1;i<=7;i++){const v=ua[dkSumaDias(p.dk,-i)];if(v>0){c7+=v;dd++;}}
+    const e=((STATE.calendar||{})[p.dk]||[]).find(evEsPartido),sd=evSedeDe(e,p.dk),m=p.m||{};
+    const rdv=F?F.filter(x=>x.dk===p.dk&&x.rd!=null).map(x=>x.rd):[];
+    const ida=sd.s==='fuera'?vjTramo(e&&e.ida):null,vh=sd.s==='fuera'?vjIdaH(e,p.dk):{h:null,de:''};
+    const res=m.gf!=null&&m.gc!=null?(m.gf>m.gc?'G':m.gf<m.gc?'P':'E'):'';
+    return {dk:p.dk,e,rival:m.rival||(e&&evRival(e))||'',sede:sd.s,gf:m.gf,gc:m.gc,res,ef:isFinite(+m.efF)?+m.efF:null,per:isFinite(+m.perF)?+m.perF:null,
+      c7:dd?c7:null,dias:dd,rd:rdv.length>=3?rdv.reduce((a,b)=>a+b,0)/rdv.length:null,nrd:rdv.length,
+      vh:vh.h,vde:vh.de,sale:ida&&ida.s!=null?ida.s:null};}).sort((a,b)=>a.dk<b.dk?1:-1);
+}
+function prePinta(){const box=document.getElementById('pre-box');if(!box)return;
+  if(window.__RD_CALC){setTimeout(prePinta,700);return;}
+  const F=window.haiFisListo?haiFisListo():null;if(!F&&window.haiFis)haiFis(()=>prePinta());
+  const E=bmEsc,R=preDatos(F);
+  if(!R.length){box.innerHTML='<h2>La semana antes de cada partido</h2><p class="gw-n">Hace falta importar los partidos de Handball AI.</p>';return;}
+  const mC=preMediana(R.map(r=>r.c7)),mR=preMediana(R.map(r=>r.rd)),mE=preMediana(R.map(r=>r.ef)),mP=preMediana(R.map(r=>r.per));
+  const mx=Math.max(1,...R.map(r=>r.c7||0)),n0=preMiles;
+  const RES={G:'Ganado',E:'Empate',P:'Perdido'};
+  const nG=R.filter(r=>r.res==='G').length,nP=R.filter(r=>r.res==='P').length,nE=R.filter(r=>r.res==='E').length;
+  /* titular: lo habitual, y ganados contra perdidos sólo con partidos de los dos lados */
+  let tit='Lo normal antes de un partido: '+(mC!=null?'una semana de <b>'+n0(mC)+' UA por jugador</b>':'')+(mR!=null?(mC!=null?' y ':'')+'un readiness de <b>'+Math.round(mR)+'</b> esa mañana':'')+'.';
+  if(nG>=VIAJE_MIN&&nP>=VIAJE_MIN){const g=preMediana(R.filter(r=>r.res==='G').map(r=>r.c7)),pp=preMediana(R.filter(r=>r.res==='P').map(r=>r.c7));
+    if(g!=null&&pp!=null)tit+=' La semana antes de los ganados, '+n0(g)+' UA; antes de los perdidos, '+n0(pp)+'.';}
+  else tit+=' Con '+(nG===1?'1 ganado':nG+' ganados')+(nE?', '+(nE===1?'1 empate':nE+' empates'):'')+' y '+(nP===1?'1 perdido':nP+' perdidos')+', todavía no se puede comparar ganados con perdidos.';
+  const barra=r=>r.c7==null?'<span class="pre-sin">sin carga registrada</span>':'<span class="pre-b"><i style="width:'+(r.c7/mx*100).toFixed(1)+'%"></i>'+(mC!=null?'<u style="left:'+(mC/mx*100).toFixed(1)+'%"></u>':'')+'</span><span class="pre-v">'+n0(r.c7)+'<small>'+(mC?(()=>{const p=Math.round((r.c7/mC-1)*100);return p===0?'lo normal':(p>0?'+':'−')+Math.abs(p)+' %';})():'')+'</small></span>';
+  const rdy=r=>r.rd==null?'<span class="pre-sin">'+(F?'pocos partes':'calculando…')+'</span>':'<span class="pre-rd"><i style="background:var(--'+recSev(Math.round(r.rd))+')"></i><b>'+Math.round(r.rd)+'</b><small>'+r.nrd+' jug.</small></span>';
+  const via=r=>r.sede==='casa'?'<span class="pre-sin">en casa</span>':r.sede==='neutral'?'<span class="pre-sin">campo neutral</span>':r.sede!=='fuera'?'<span class="pre-sin">—</span>'
+    :'<span class="pre-vj">'+(r.vh!=null?(r.vde==='gmaps'?'≈ ':'')+fmtDur(r.vh):'—')+(r.sale!=null?'<small>sale '+(vjDia(r.dk,r.sale)===0?'':(VJ_DIAZ[String(vjDia(r.dk,r.sale))]||'')+' ')+'a las '+vjHm(r.sale)+'</small>':(r.vde==='gmaps'?'<small>Google Maps</small>':''))+'</span>';
+  const num=(v,ref,suf,menosMejor)=>v==null?'<span class="pre-sin">—</span>':'<span class="pre-n">'+fmt(v,0)+suf+(ref!=null&&Math.round(v)!==Math.round(ref)?'<small>'+((v>ref)!==!!menosMejor?'▲':'▼')+'</small>':'')+'</span>';
+  const fila=r=>'<tr><td class="pre-p">'+(escRival(r.rival)?escRivalHTML(r.rival,20):'')+'<span><b>'+E(r.rival||'Partido')+'</b><small>'+gymFechaCorta(r.dk)+(PARTIDO_SEDE[r.sede]?' · '+PARTIDO_SEDE[r.sede].toLowerCase():'')+'</small></span></td>'
+    +'<td class="pre-res">'+(r.res?'<b>'+r.gf+'-'+r.gc+'</b><small>'+RES[r.res]+'</small>':'—')+'</td>'
+    +'<td class="pre-c">'+barra(r)+'</td><td>'+rdy(r)+'</td><td>'+via(r)+'</td>'
+    +'<td>'+num(r.ef,mE,' %')+'</td><td>'+num(r.per,mP,'',true)+'</td></tr>';
+  box.innerHTML='<h2>La semana antes de cada partido <span class="r muted">el equipo · carga, cómo llegaron y el viaje, al lado del resultado</span></h2>'
+    +'<p class="gw-tit">'+tit+'</p>'
+    +'<div class="wrap-x"><table class="pre-t"><thead><tr><th>Partido</th><th>Resultado</th><th title="La carga del equipo de los 7 días anteriores (la del Dashboard: la media por jugador de cada día, sumada)">Carga de la semana previa</th><th title="La media del readiness de esa mañana de los que respondieron el parte">Readiness esa mañana</th><th>Viaje (ida)</th><th title="Eficacia de lanzamiento del equipo, del acta de Handball AI">Eficacia</th><th title="Pérdidas del equipo, del acta de Handball AI">Pérdidas</th></tr></thead><tbody>'
+    +R.map(fila).join('')+'</tbody></table></div>'
+    +'<p class="gw-n">La raya de la carga y las flechas son la mediana de estos partidos. ▲ más que lo normal; en las pérdidas, ▲ es peor. Con '+R.length+' partidos <b>describe lo que ha pasado, no demuestra que sea por la semana</b>: el rival manda mucho.</p>';
+}
+window.prePinta=prePinta;window.preDatos=preDatos;
+
+/* ═══ v994 · El mes en una hoja ═══
+   Daniel, 1/12/2026 (propuesta 9), después de preguntar quién fue el mejor de
+   noviembre. Dos hojas A4 en el visor de los documentos (#bmit), con el estilo del
+   informe del entrenador: los partidos del mes y lo mejor de Handball AI, y el
+   trabajo y cómo ha estado el equipo, contra el mes anterior. Ni un cálculo
+   nuevo: el mes de `bieMeses` (lo programado, la carga del Dashboard, los partes,
+   las lesiones), la participación de Disponibilidad (`partDatos`: con el grupo es
+   ENTRENAR con el grupo, v965) y las filas de Handball AI. La puntuación por 10
+   posesiones sólo con HAI_POS_MIN posesiones por partido jugado de media. */
+const BIM={k:null};
+function bimMesK(dk){return String(dk).slice(0,7);}
+function bimMesAnt(k){let y=+k.slice(0,4),m=+k.slice(5,7)-1;if(m<1){m=12;y--;}return y+'-'+String(m).padStart(2,'0');}
+function bimMesSig(k){let y=+k.slice(0,4),m=+k.slice(5,7)+1;if(m>12){m=1;y++;}return y+'-'+String(m).padStart(2,'0');}
+function bimNombre(k){return CAL_MES[+k.slice(5,7)-1]+' '+k.slice(0,4);}
+function bimDefecto(){const hoy=dkey(new Date()),k=bimMesK(hoy);let pd=[];try{pd=calPartidosDks().filter(x=>x<=hoy&&bimMesK(x)===k);}catch(e){}return pd.length?k:bimMesAnt(k);}
+function bimDatos(k){
+  const hoy=dkey(new Date()),E=bmEsc;
+  let H=[];try{H=haiLoad().filter(r=>r&&r.dk&&bimMesK(r.dk)===k&&STATE.players[r.name]);}catch(e){}
+  const PM={};H.forEach(r=>{if(!PM[r.dk])PM[r.dk]={dk:r.dk,m:r.m||{},j:[]};PM[r.dk].j.push(r);});
+  let cal=[];try{cal=calPartidosDks().filter(x=>bimMesK(x)===k&&x<=hoy);}catch(e){}
+  cal.forEach(dk=>{if(!PM[dk])PM[dk]={dk,m:{},j:[]};});
+  const partidos=Object.values(PM).sort((a,b)=>a.dk<b.dk?-1:1).map(p=>{const e=((STATE.calendar||{})[p.dk]||[]).find(evEsPartido);const m=p.m||{};
+    const res=m.gf!=null&&m.gc!=null?(m.gf>m.gc?'G':m.gf<m.gc?'P':'E'):'';
+    const top=p.j.slice().sort((a,b)=>(+b.pt||0)-(+a.pt||0))[0]||null;
+    const d1=dkSumaDias(p.dk,1),r1=(STATE.wellness||[]).filter(w=>w&&w.dk===d1&&STATE.players[w.name]).map(w=>recPct(twVal(w))).filter(x=>isFinite(x));
+    return {dk:p.dk,rival:m.rival||(e&&evRival(e))||'',sede:evSedeDe(e,p.dk).s,gf:m.gf,gc:m.gc,res,top,hai:p.j.length>0,r1:r1.length>=3?r1.reduce((a,b)=>a+b,0)/r1.length:null,nr1:r1.length};});
+  const J={};H.forEach(r=>{const o=J[r.name]=J[r.name]||{n:r.name,pj:0,min:0,posn:0,pt:0,gol:0,tir:0,par:0,rec:0,gk:false};
+    o.pj++;o.min+=+r.min||0;o.posn+=+r.posn||0;o.pt+=+r.pt||0;o.gol+=+r.gol||0;o.tir+=(+r.gol||0)+(+r.fal||0)+(+r.pf||0);o.par+=+r.par||0;o.rec+=+r.rec||0;if(r.pos==='PORT')o.gk=true;});
+  const jug=Object.values(J);jug.forEach(o=>{o.p10=o.posn>=HAI_POS_MIN*o.pj?o.pt/o.posn*10:null;});
+  let MS=[];try{MS=bieMeses()||[];}catch(e){}
+  const mes=MS.find(o=>o.k===k)||null,ant=MS.find(o=>o.k===bimMesAnt(k))||null;
+  let PT=null;try{PT=partDatos();}catch(e){}
+  /* quién no ha estado con el grupo este mes, y por qué (las categorías de Disponibilidad) */
+  const faltas=[];if(PT)PT.J.forEach(j=>{const c={ent:0,mod:0,fis:0,sel:0,otro:0},o={n:j.n,c,t:0};(j.dd||[]).forEach(d=>{if(!d||d.c==='sin'||bimMesK(d.dk)!==k||!c.hasOwnProperty(d.c))return;c[d.c]++;o.t++;});
+    if(o.t&&c.ent<o.t)faltas.push(o);});
+  faltas.sort((a,b)=>a.c.ent/a.t-b.c.ent/b.t||a.n.localeCompare(b.n,'es'));
+  const part=kk=>{if(!PT)return null;const o={ent:0,n:0};PT.J.forEach(j=>(j.dd||[]).forEach(d=>{if(!d||d.c==='sin'||bimMesK(d.dk)!==kk)return;o.n++;if(d.c==='ent')o.ent++;}));return o.n?o.ent/o.n*100:null;};
+  const med=a=>a&&a.length?a.reduce((x,y)=>x+y,0)/a.length:null;
+  const res=o=>o?{ent:o.ent,gym:o.gym,par:o.par,uaSem:o.dias?o.ua/o.dias*7:null,rpe:med(o.rpe),dur:med(o.dur),rec:med(o.rec),sue:med(o.sue),doms:med(o.doms),les:o.les,mol:o.mol,niv:o.niv}:null;
+  return {k,partidos,jug,faltas,mes:res(mes),ant:res(ant),disp:part(k),dispAnt:part(bimMesAnt(k)),enCurso:k===bimMesK(hoy)};
+}
+function bimHTML(k){
+  const D=bimDatos(k),E=bmEsc,n0=preMiles,nom=bimNombre(k),nomA=CAL_MES[+bimMesAnt(k).slice(5,7)-1].toLowerCase();
+  const hd=(t,s)=>'<div class="bmit-hd"><img src="escudo.png" alt="" onerror="this.remove()"><div><b>'+E(t)+'</b><span>'+E(s)+'</span></div></div>';
+  const lead=t=>t?'<p class="bv-lead">'+t+'</p>':'';
+  const sec=(t,s)=>'<div class="bv-sec"><h2>'+t+'</h2>'+(s?'<p>'+s+'</p>':'')+'</div>';
+  const C_AZ='#3056c4',C_TE='#1f8a86',C_VI='#6e56cf',C_PI='#5b6b80';
+  const cara=n=>{const ph=(window.photoFor&&photoFor(n))||'';return '<span class="bim-av">'+(ph&&!/^data:/.test(ph)?'<img src="'+ph+'" alt="">':'<i>'+E(String(n).charAt(0))+'</i>')+'</span>';};
+  const corto=n=>{try{return cvCorto(n);}catch(e){return n;}};
+  /* comparación con el mes anterior: la flecha dice la dirección; el color, sólo donde la app sabe qué lado es mejor */
+  const vs=(a,b,dec,u,mejorArriba)=>{if(a==null||b==null)return '';const d=a-b,r=Math.abs(d)<Math.pow(10,-dec)/2;if(r)return '<em class="bim-vs">igual que en '+nomA+'</em>';
+    const cl=mejorArriba==null?'':((d>0)===mejorArriba?' bie-up':' bie-dn');return '<em class="bim-vs'+cl+'">'+(d>0?'▲ +':'▼ −')+fmt(Math.abs(d),dec)+(u||'')+' frente a '+nomA+'</em>';};
+  const G=D.partidos.filter(p=>p.res==='G').length,Em=D.partidos.filter(p=>p.res==='E').length,P=D.partidos.filter(p=>p.res==='P').length,conR=G+Em+P;
+  const hai=D.jug.filter(j=>!j.gk).sort((a,b)=>b.pt-a.pt);
+  const top=hai[0];
+  /* ── hoja 1 · los partidos ── */
+  const sinR=D.partidos.length-conR;
+  let l1=[];if(D.partidos.length)l1.push('<b>'+D.partidos.length+(D.partidos.length===1?' partido':' partidos')+'</b>'+(conR||sinR?': '+[G?G+(G===1?' ganado':' ganados'):'',Em?Em+(Em===1?' empate':' empates'):'',P?P+(P===1?' perdido':' perdidos'):'',sinR?sinR+' sin acta'+(sinR===1?' ('+E(D.partidos.find(p=>!p.res).rival||'')+')':''):''].filter(Boolean).join(', '):''));
+  if(top)l1.push('el que más rindió según Handball AI, <b>'+E(top.n)+'</b> ('+fmt(top.pt,1)+' puntos)');
+  let p1=lead(l1.length?l1.join('; ')+'.':'Este mes no hay partidos jugados.');
+  if(D.partidos.length)p1+=sec('Los partidos','El resultado y quién rindió más en cada uno, según Handball AI.')
+    +'<div class="bim-ps">'+D.partidos.map(p=>'<div class="bim-p">'+(escRival(p.rival)?escRivalHTML(p.rival,40):'<span class="bim-noesc"></span>')
+      +'<b>'+E(p.rival||'Partido')+'</b><span>'+gymFechaCorta(p.dk)+(PARTIDO_SEDE[p.sede]?' · '+PARTIDO_SEDE[p.sede].toLowerCase():'')+'</span>'
+      +(p.res?'<strong class="bim-res bim-res--'+p.res+'">'+p.gf+'-'+p.gc+'</strong><small>'+{G:'ganado',E:'empate',P:'perdido'}[p.res]+'</small>':'<small>sin acta</small>')
+      +(p.top?'<em>'+cara(p.top.name)+E(corto(p.top.name))+' · '+fmt(+p.top.pt,1)+'</em>':'')
+      +(p.r1!=null?'<i class="bim-r1" title="La recuperación media del parte del día siguiente, de 0 a 100"><u style="background:var(--'+recSev(Math.round(p.r1))+')"></u>al día siguiente, '+Math.round(p.r1)+'</i>':'')+'</div>').join('')+'</div>';
+  if(hai.length){const mx=Math.max(1,...hai.map(j=>Math.abs(j.pt)));
+    p1+=sec('Los que más rindieron','La puntuación de Handball AI suma lo que hace cada uno y crece con lo que juega: por eso va también por cada 10 posesiones.')
+      +'<div class="bim-top">'+hai.slice(0,6).map((j,i)=>'<div class="bim-tr"><span class="bim-pos">'+(i+1)+'</span>'+cara(j.n)+'<span class="bim-nm"><b>'+E(j.n)+'</b><small>'+n0(j.min)+'′ en '+j.pj+(j.pj===1?' partido':' partidos')+' · '+j.gol+(j.gol===1?' gol':' goles')+'</small></span>'
+        +'<span class="bim-bar"><i style="width:'+Math.max(2,Math.max(0,j.pt)/mx*100).toFixed(1)+'%"></i></span><span class="bim-pt"><b>'+fmt(j.pt,1)+'</b><small>'+(j.p10!=null?fmt(j.p10,1)+' por 10 pos.':'pocas posesiones')+'</small></span></div>').join('')+'</div>';
+    const gol=hai.slice().sort((a,b)=>b.gol-a.gol||a.tir-b.tir)[0],gks=D.jug.filter(j=>j.gk&&j.rec>0).sort((a,b)=>b.min-a.min);
+    const p10=hai.filter(j=>j.p10!=null).sort((a,b)=>b.p10-a.p10)[0];
+    p1+='<div class="bim-dest">'+(gol&&gol.gol?'<div>'+bieIco('balon',C_VI)+'<span><b>Máximo goleador</b>'+E(corto(gol.n))+' · '+gol.gol+' goles'+(gol.tir?' ('+fmt(gol.gol/gol.tir*100,0)+' % de acierto)':'')+'</span></div>':'')
+      +(p10&&p10!==top?'<div>'+bieIco('reloj',C_PI)+'<span><b>El que más rinde por lo que juega</b>'+E(corto(p10.n))+' · '+fmt(p10.p10,1)+' por 10 posesiones</span></div>':'')
+      +(gks.length?'<div>'+bieIco('gente',C_TE)+'<span><b>Porteros</b>'+gks.map(g=>E(corto(g.n))+' '+g.par+' paradas de '+g.rec+' ('+fmt(g.par/g.rec*100,0)+' %)').join(' · ')+'</span></div>':'')+'</div>';
+    const M=D.jug.slice().sort((a,b)=>b.min-a.min),mm=Math.max(1,...M.map(j=>j.min));
+    p1+=sec('Quién ha jugado','Los minutos del mes, del acta de Handball AI.')
+      +'<div class="bim-min">'+M.map(j=>'<div class="bim-mr"><span>'+E(corto(j.n))+'</span><span class="bim-mb"><i style="width:'+(j.min/mm*100).toFixed(1)+'%"></i></span><b>'+n0(j.min)+'′</b></div>').join('')+'</div>';}
+  else if(D.partidos.length)p1+='<p class="bv-nada">Los partidos de este mes no están importados de Handball AI: sin acta no hay minutos ni puntuación.</p>';
+  /* ── hoja 2 · el trabajo y el equipo ── */
+  const m=D.mes,a=D.ant;
+  const tile=(ic,c,v,l,cmp)=>'<div class="bv-t">'+bieIco(ic,c)+'<b>'+v+'</b><span>'+l+'</span>'+(cmp||'')+'</div>';
+  let l2=[];if(m){l2.push('<b>'+m.ent+' sesiones de pista y '+m.gym+' de gimnasio</b>');if(m.uaSem!=null)l2.push('una semana de '+n0(m.uaSem)+' UA por jugador'+(a&&a.uaSem!=null?' ('+(m.uaSem>=a.uaSem?'más':'menos')+' que en '+nomA+')':''));}
+  let p2=lead(l2.length?l2.join(', ')+'.':'');
+  p2+=sec('El trabajo','Lo programado en el calendario y la carga del equipo (la del Dashboard).')
+    +'<div class="bv-ts">'+tile('pista',C_AZ,m?String(m.ent):'—','sesiones de pista',a?vs(m&&m.ent,a.ent,0,'',null):'')
+      +tile('gym',C_TE,m?String(m.gym):'—','sesiones de gimnasio',a?vs(m&&m.gym,a.gym,0,'',null):'')
+      +tile('reloj',C_PI,m&&m.uaSem!=null?n0(m.uaSem):'—','UA por jugador y semana',a?vs(m&&m.uaSem,a.uaSem,0,'',null):'')
+      +tile('balon',C_VI,m&&m.rpe!=null?fmt(m.rpe,1):'—','esfuerzo medio (RPE) de las sesiones',a?vs(m&&m.rpe,a.rpe,1,'',null):'')+'</div>';
+  if(m&&m.niv){const t=m.niv[0]+m.niv[1]+m.niv[2];if(t)p2+='<div class="bim-niv"><span>Intensidad que salió</span><span class="bim-nb">'+[0,1,2].map(i=>m.niv[i]?'<i style="flex:'+m.niv[i]+';background:'+LV[i][1]+'"></i>':'').join('')+'</span><small>'+['bajas','medias','altas'].map((w,i)=>m.niv[i]+' '+w).join(' · ')+'</small></div>';}
+  const SVP={ok:'bien',warn:'regular',bad:'mal'};
+  const gk=(aro,t,s)=>'<div class="bv-g">'+aro+'<div><b>'+t+'</b><span>'+s+'</span></div></div>';
+  const rec=m&&m.rec!=null?Math.round(m.rec):null;
+  p2+=sec('Cómo ha estado el equipo','Con el grupo es entrenar con el grupo, sesión a sesión. Cómo se levantan, de su parte de cada mañana.')
+    +'<div class="bv-gs">'+gk(bieAro(D.disp!=null?D.disp/100:0,'var(--ok)',84,'<b>'+(D.disp!=null?fmt(D.disp,0)+'<span class="bv-pc"> %</span>':'—')+'</b>'),'Con el grupo','de las sesiones del equipo'+(D.dispAnt!=null&&D.disp!=null?'<br>'+vs(D.disp,D.dispAnt,0,' puntos',true):''))
+      +gk(bieAro(rec!=null?rec/100:0,rec!=null?'var(--'+recSev(rec)+')':'#d1d1d6',84,'<b>'+(rec!=null?rec:'—')+'</b>'),'Cómo se levantan','de 0 a 100'+(rec!=null?' · <em style="color:var(--'+recSev(rec)+'-text)">'+SVP[recSev(rec)]+'</em>':'')+(a&&a.rec!=null&&rec!=null?'<br>'+vs(m.rec,a.rec,0,'',true):''))
+      +gk('<span class="bv-gn">'+bieIco('luna',C_VI)+'<b>'+(m&&m.sue!=null?fmt(m.sue,1):'—')+'</b></span>','Horas de sueño','de media por noche'+(a&&a.sue!=null&&m&&m.sue!=null?'<br>'+vs(m.sue,a.sue,1,' h',true):''))
+      +gk('<span class="bv-gn">'+bieIco('cruz',C_PI)+'<b>'+(m?m.les:0)+'</b></span>',m&&m.les===1?'Lesión nueva':'Lesiones nuevas',(m&&m.mol?'y '+m.mol+(m.mol===1?' molestia':' molestias'):'sin molestias nuevas')+(a?'<br><em class="bim-vs">'+a.les+' en '+nomA+'</em>':''))+'</div>';
+  if(D.faltas.length){const PCL={mod:'readaptación o modificado',fis:'lesión o enfermedad',sel:'con la selección',otro:'otro motivo'},PCC={ent:'var(--ok)',mod:'#0ea5a4',fis:'#c2410c',sel:'#5aa9e6',otro:'#7c9cbf'};
+    p2+=sec('Quién no ha estado con el grupo','Las sesiones del equipo de este mes: en verde, las que entrenó con el grupo; en color, por qué no.')
+      +'<div class="bim-fal">'+D.faltas.slice(0,8).map(o=>{const mot=['mod','fis','sel','otro'].filter(c=>o.c[c]).map(c=>PCL[c]+' '+o.c[c]).join(' · ');
+        return '<div class="bim-fr">'+cara(o.n)+'<span class="bim-nm"><b>'+E(corto(o.n))+'</b><small>'+E(mot)+'</small></span><span class="bim-fb">'+['ent','mod','fis','sel','otro'].map(c=>o.c[c]?'<i style="flex:'+o.c[c]+';background:'+PCC[c]+'"></i>':'').join('')+'</span><b class="bim-fp">'+fmt(o.c.ent/o.t*100,0)+' %</b></div>';}).join('')+'</div>'
+      +(D.faltas.length>8?'<p class="bv-pie">Y '+(D.faltas.length-8)+' más.</p>':'');}
+  p2+='<p class="bv-pie">Cada cifra es la del mes'+(D.enCurso?' hasta hoy (el mes está en curso)':'')+'. La flecha compara con '+nomA+'; en verde o rojo sólo donde se sabe qué lado es mejor.</p>';
+  const pags=[{tit:nom+' · los partidos',sub:'El mes en una hoja · Handball AI',cuerpo:p1},{tit:nom+' · el trabajo y el equipo',sub:'El mes en una hoja',cuerpo:p2}];
+  const tot=pags.length;
+  return '<div class="bmit-bar"><b>El mes en una hoja</b><span class="bim-nav"><button type="button" class="btn ghost" data-bim="-1" aria-label="Mes anterior">‹</button><span>'+E(nom)+'</span><button type="button" class="btn ghost" data-bim="1" aria-label="Mes siguiente"'+(bimMesSig(k)>bimMesK(dkey(new Date()))?' disabled':'')+'>›</button></span>'
+    +'<button type="button" class="btn ghost" data-bim="png"><span class="bil-lg">Exportar imagen</span><span class="bil-co">Imagen</span></button><button type="button" class="btn" data-bmit="print"><span class="bil-lg">Imprimir o guardar en PDF</span><span class="bil-co">PDF</span></button><button type="button" class="btn ghost" data-bmit="x">Cerrar</button></div>'
+    +'<div class="bmit-pages" id="bim-doc">'+pags.map((p,i)=>'<section class="bmit-p bie bv bim">'+hd(p.tit,p.sub)
+      +'<div class="bmit-c"><div class="bie-in">'+p.cuerpo+'</div></div><div class="bmit-ft"><span>BM Nava · El mes en una hoja · '+E(nom)+'</span><span>'+(i+1)+' / '+tot+'</span></div></section>').join('')+'</div>';
+}
+async function bmInformeMes(k){
+  for(let i=0;i<40&&window.__RD_CALC;i++)await new Promise(r=>setTimeout(r,150));
+  BIM.k=k||BIM.k||bimDefecto();
+  let H;try{H=bimHTML(BIM.k);}catch(err){console.error('bmnava · el mes en una hoja',err);toast('No he podido montar el informe del mes');return;}
+  let v=document.getElementById('bmit');if(!v){v=document.createElement('div');v.id='bmit';v.setAttribute('role','dialog');document.body.appendChild(v);}
+  v.setAttribute('aria-label','El mes en una hoja');
+  v.innerHTML=H;v.classList.add('on');document.documentElement.classList.add('bmit-on');
+  const pg=v.querySelector('.bmit-pages');if(pg)pg.style.zoom='';
+  const ajusta=()=>v.querySelectorAll('.bmit-p.bim>.bmit-c').forEach(c=>{const i=c.querySelector(':scope>.bie-in');if(!i)return;
+    for(let t=0;t<3&&i.getBoundingClientRect().height>c.clientHeight+.5;t++){const z=Math.max(.8,(+i.style.zoom||1)*c.clientHeight/i.getBoundingClientRect().height*.99);i.style.zoom=z.toFixed(3);}});
+  ajusta();
+  try{Promise.all([...v.querySelectorAll('img')].map(im=>im.complete?null:(im.decode?im.decode().catch(()=>{}):null)).concat(document.fonts&&document.fonts.ready?[document.fonts.ready]:[])).then(()=>{ajusta();try{bmItAjusta();}catch(e){}});}catch(e){}
+  bmItAjusta();
+}
+function bimPNG(){const v=document.getElementById('bmit');const pg=v&&v.querySelector('.bmit-pages');const z=pg?pg.style.zoom:'';if(pg)pg.style.zoom='';
+  const r=exportNodePNG('bim-doc','mes_'+(BIM.k||'')+'.png',{bg:'#e9e9ee'});const vuelve=()=>{if(pg)pg.style.zoom=z;};if(r&&r.then)r.then(vuelve,vuelve);else vuelve();}
+document.addEventListener('click',ev=>{const b=ev.target&&ev.target.closest&&ev.target.closest('#bmit [data-bim]');if(!b||b.disabled)return;
+  const c=b.dataset.bim;if(c==='png'){bimPNG();return;}
+  const k=c==='-1'?bimMesAnt(BIM.k):bimMesSig(BIM.k);if(k<bimMesK(TEMP_INICIO)||k>bimMesK(dkey(new Date())))return;bmInformeMes(k);});
+window.bmInformeMes=bmInformeMes;window.bimDatos=bimDatos;
 function haiPinta(){const box=document.getElementById('hai-box');if(!box)return;
   if(window.__RD_CALC){setTimeout(haiPinta,600);return;}
   const E=bmEsc,P=haiPartidos();
@@ -71390,6 +71596,7 @@ function hoyInformes(hoy){
   if(wd<=2&&V.sem!==lunAnt)out.push({k:'sem',v:lunAnt,t:'Informe de la semana pasada',s:(+lunAnt.slice(8))+'/'+(+lunAnt.slice(5,7))+' – '+(+dkSumaDias(lunAnt,6).slice(8))+'/'+(+dkSumaDias(lunAnt,6).slice(5,7)),b:'Abrir'});
   try{let ult='',jug=new Set();Object.keys(STATE.testHist||{}).forEach(n=>{if(!STATE.players[n])return;(STATE.testHist[n]||[]).forEach(h=>{if(!h||!h.real)return;const f=String(h.date||'').slice(0,10);if(!Object.keys(h.vals||{}).length)return;if(f>ult){ult=f;jug=new Set([n]);}else if(f===ult)jug.add(n);});});
     if(ult&&ult>=dkSumaDias(hoy,-7)&&ult<=hoy&&V.val!==ult)out.push({k:'val',v:ult,t:'Valoración del '+(+ult.slice(8))+'/'+(+ult.slice(5,7)),s:jug.size+(jug.size===1?' jugador':' jugadores')+' · sus cartas e informes',b:'Ver',jug:[...jug]});}catch(e){}
+  try{const mk=bimMesAnt(hoy.slice(0,7));if(+hoy.slice(8)<=5&&V.mes!==mk)out.push({k:'mes',v:mk,t:'El mes en una hoja · '+CAL_MES[+mk.slice(5,7)-1].toLowerCase(),s:'Los partidos, lo mejor de Handball AI y el equipo',b:'Abrir'});}catch(e){}
   try{const pd=calPartidosDks().filter(x=>x<hoy&&x>=dkSumaDias(hoy,-7)).pop();
     if(pd&&V.par!==pd){const ev=((STATE.calendar||{})[pd]||[]).find(evEsPartido)||{};out.push({k:'par',v:pd,t:'Informe del partido'+(evRival(ev)?' · '+evRival(ev):''),s:bmciTit(pd),b:'Abrir'});}}catch(e){}
   return out;
@@ -71451,6 +71658,7 @@ document.addEventListener('click',e=>{
     if(k==='sem'){hoyInfMarca('sem',val);try{bmInformeSemana(dkToDate(val));}catch(err){}}
     else if(k==='par'){hoyInfMarca('par',val);try{bmInformePartido(val);}catch(err){}}
     else if(k==='val'){hoyInfMarca('val',val);hoyValHoja(val);}
+    else if(k==='mes'){hoyInfMarca('mes',val);try{bmInformeMes(val);}catch(err){}}
     setTimeout(()=>{try{bmHoyTarjeta();}catch(err){}},400);return;}
 });
 /* v976 · la hoja de a quién mirar: el motivo y su plan de hoy, que se cambia aquí
@@ -71818,8 +72026,8 @@ window.pcapElegir=pcapElegir;window.pcapLeer=pcapLeer;window.pcapImagen=pcapImag
    ============================================================ */
 (function(){
 'use strict';
-/*BUILD:2026-12-01.5*/
-const VER_ACTUAL='2026-12-01.5';
+/*BUILD:2026-12-01.6*/
+const VER_ACTUAL='2026-12-01.6';
 window.__BUILD=VER_ACTUAL;
 /* v791 · La marca de ESTE archivo, leída de su propio texto. El 17/11/2026 se
    subió la versión cambiando VER_ACTUAL y no la marca de arriba: el servidor
@@ -72525,6 +72733,63 @@ html[data-theme="dark"]{--gf-pot:#d35a9c;--gf-inf:#4a7bea;--gf-sup:#40d6c3;--gf-
 .vj-t .vj-de{display:block;font-size:11px;color:var(--muted)}
 .vj-t .vj-n{text-align:right;white-space:nowrap}
 .pv-viaje{display:block;font-size:12.5px;color:var(--muted);margin-top:2px}
+/* v992 · cómo se levantan los que más jugaron */
+.cps-g--rec{margin-top:18px}
+.cps-f--r{align-items:flex-start}
+.cps-md{color:var(--muted2)!important}
+.cps-r{display:flex;flex-direction:column;align-items:flex-end;gap:1px;white-space:nowrap;font-variant-numeric:tabular-nums;padding-top:2px}
+.cps-r b{font-size:15px;font-weight:700;display:inline-flex;align-items:center;gap:6px}
+.cps-r i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:1px}
+.cps-r small{font-size:11.5px;color:var(--muted)}
+.cps-r--n{font-size:12px;color:var(--muted2);flex-direction:row}
+/* v993 · la semana antes de cada partido */
+.pre-t{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+.pre-t th{font-size:11px;font-weight:600;color:var(--muted);text-align:left;padding:4px 8px;white-space:nowrap}
+.pre-t td{padding:7px 8px;border-top:.5px solid var(--hair);vertical-align:middle}
+.pre-p{display:flex;align-items:center;gap:8px;min-width:170px}
+.pre-p span{display:flex;flex-direction:column}.pre-p b{font-weight:600;white-space:nowrap}.pre-p small,.pre-t td small{font-size:11.5px;color:var(--muted)}
+.pre-res b{display:block;font-weight:700}.pre-res small{display:block}
+.pre-c{min-width:200px}
+.pre-b{position:relative;display:inline-block;vertical-align:middle;width:120px;height:10px;border-radius:5px;background:var(--panel2);margin-right:8px;overflow:visible}
+.pre-b i{position:absolute;left:0;top:0;bottom:0;border-radius:5px;background:var(--c-data,var(--accent))}
+.pre-b u{position:absolute;top:-3px;bottom:-3px;width:2px;margin-left:-1px;background:var(--txt);border-radius:1px}
+.pre-v{display:inline-flex;flex-direction:column;vertical-align:middle;font-weight:600}
+.pre-rd{display:inline-flex;align-items:center;gap:6px}.pre-rd i{width:9px;height:9px;border-radius:50%}.pre-rd b{font-weight:700}
+.pre-vj{display:inline-flex;flex-direction:column;font-weight:600}
+.pre-n{display:inline-flex;align-items:center;gap:4px;font-weight:600}.pre-n small{color:var(--muted);font-weight:500}
+.pre-sin{color:var(--muted2);font-size:12px}
+/* v994 · el mes en una hoja (documento: fijado a claro por .bmit-p) */
+.bim-nav{display:inline-flex;align-items:center;gap:6px;font-weight:600}
+.bim-ps{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:8px}
+.bim-p{display:flex;flex-direction:column;align-items:center;text-align:center;gap:2px;background:var(--panel2);border-radius:14px;padding:12px 8px}
+.bim-p img{width:40px;height:40px;object-fit:contain;margin-bottom:4px}.bim-noesc{height:44px}
+.bim-p>b{font-size:13px;font-weight:600;line-height:1.2}.bim-p>span{font-size:11px;color:var(--muted)}
+.bim-res{font-size:22px;font-weight:700;margin-top:4px;font-variant-numeric:tabular-nums}.bim-p>small{font-size:11px;color:var(--muted)}
+.bim-p em{font-style:normal;font-size:11.5px;color:var(--txt);margin-top:6px;display:inline-flex;align-items:center;gap:5px}
+.bim-av{width:26px;height:26px;border-radius:50%;overflow:hidden;flex:none;background:#e5e5ea;display:inline-flex;align-items:center;justify-content:center}
+.bim-av img{width:100%;height:100%;object-fit:cover;margin:0!important}.bim-av i{font-style:normal;font-size:11px;font-weight:600;color:#6e6e73}
+.bim-top{display:flex;flex-direction:column;gap:6px}
+.bim-tr{display:grid;grid-template-columns:18px 26px minmax(0,1.3fr) minmax(0,1fr) 92px;gap:10px;align-items:center}
+.bim-pos{font-size:12px;font-weight:700;color:var(--muted);text-align:right}
+.bim-nm{display:flex;flex-direction:column;min-width:0}.bim-nm b{font-size:13px;font-weight:600}.bim-nm small{font-size:11px;color:var(--muted)}
+.bim-bar{height:10px;border-radius:5px;background:var(--panel2);overflow:hidden}.bim-bar i{display:block;height:100%;border-radius:5px;background:#6e56cf}
+.bim-pt{display:flex;flex-direction:column;align-items:flex-end}.bim-pt b{font-size:16px;font-weight:700}.bim-pt small{font-size:10.5px;color:var(--muted)}
+.bim-dest{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin:14px 0 4px}
+.bim-dest>div{display:flex;gap:10px;align-items:flex-start;background:var(--panel2);border-radius:12px;padding:10px}
+.bim-dest span{display:flex;flex-direction:column;font-size:12px;color:var(--txt)}.bim-dest span b{font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.03em;margin-bottom:2px}
+.bim-min{display:grid;grid-template-columns:1fr 1fr;gap:5px 22px}
+.bim-mr{display:grid;grid-template-columns:96px minmax(0,1fr) 44px;gap:8px;align-items:center;font-size:12px}
+.bim-mr span:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.bim-mr b{text-align:right;font-variant-numeric:tabular-nums}
+.bim-mb{height:8px;border-radius:4px;background:var(--panel2);overflow:hidden}.bim-mb i{display:block;height:100%;background:#3056c4;border-radius:4px}
+.bim-vs{display:block;font-style:normal;font-size:11px;color:var(--muted);margin-top:3px}
+.bim-niv{display:grid;grid-template-columns:150px minmax(0,1fr) auto;gap:10px;align-items:center;font-size:12px;margin:10px 0 4px}
+.bim-nb{display:flex;height:12px;border-radius:6px;overflow:hidden;gap:2px}.bim-nb i{display:block}
+.bim-niv small{color:var(--muted)}
+.bim-r1{font-style:normal;font-size:11px;color:var(--muted);margin-top:4px;display:inline-flex;align-items:center;gap:5px}.bim-r1 u{display:inline-block;width:8px;height:8px;border-radius:50%;text-decoration:none}
+.bim-fal{display:grid;grid-template-columns:1fr 1fr;gap:8px 22px}
+.bim-fr{display:grid;grid-template-columns:26px minmax(0,1fr) 110px 40px;gap:8px;align-items:center}
+.bim-fb{display:flex;height:10px;border-radius:5px;overflow:hidden;gap:1px;background:var(--panel2)}.bim-fb i{display:block}
+.bim-fp{font-size:12.5px;text-align:right;font-variant-numeric:tabular-nums}
 /* v991 · compensatorio después del partido */
 #comp-box .cps-nav{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:500;color:var(--txt)}
 #comp-box .cps-nav>span{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
