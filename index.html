@@ -7580,6 +7580,8 @@ html[data-theme="dark"] .cua-zl-mas{color:var(--acc-seg,var(--accent))}
       </div>
       <!-- v969 · el rendimiento en pista, de Handball AI -->
       <div id="hai-box"></div>
+      <!-- v988 · después del partido, en casa y fuera -->
+      <div class="panel" id="viaje-box"></div>
       <div class="panel" id="pt-semana"></div>
       <div class="panel" id="pt-perfiles"></div>
       <div class="panel" id="pt-estimador"></div>
@@ -23977,12 +23979,19 @@ function bmPreviaPartido(dk){
   const acwHtml=acw.length?'<div class="pv-acw">'+acw.slice(0,8).map(x=>'<button type="button" class="pv-ac" onclick="bmHojaCierra(\'bmh-previa\');openPlayer(\''+q(x.n)+'\')"><span>'+esc(corto(x.n))+'</span><b style="color:'+colTexto('var(--'+acwrClass(x.v)+')')+'">'+fmt(x.v,2)+'</b></button>').join('')+'</div>'+(acw.length>8?'<p class="pv-pie">y '+(acw.length-8)+' más. Están todos en Cargas.</p>':'')
     :'<p class="pv-nada">Todos los que pueden jugar tienen el ACWR entre 0,8 y 1,3.</p>';
   const sec=(t,n,body)=>'<section class="pv-sec"><h3>'+t+(n!=null?'<em>'+n+'</em>':'')+'</h3>'+body+'</section>';
+  /* v988 · dónde se juega, el viaje y lo que ha pasado otras veces después */
+  const pvViaje=(()=>{const o={cab:'',nota:''};try{const e=((STATE.calendar||{})[dk]||[]).find(evEsPartido),sd=evSedeDe(e,dk);
+    const t=[PARTIDO_SEDE[sd.s]||'',sd.s!=='casa'&&evViajeH(e)?fmtH(evViajeH(e))+' h de viaje':'',e&&PARTIDO_VUELTA[e.vuelta]?'vuelta '+PARTIDO_VUELTA[e.vuelta].toLowerCase():''].filter(Boolean);
+    if(t.length)o.cab='<span class="pv-viaje">'+esc(t.join(' · '))+'</span>';
+    const V=viajeDatos(),g=sd.s==='casa'?V.casa:(sd.s==='fuera'?V.fuera:null);
+    if(g&&g.n>=VIAJE_MIN&&g.md[1].rec!=null)o.nota='<p class="pv-vnota">Tras jugar '+(sd.s==='casa'?'en casa':'fuera')+' ('+g.n+' partidos), al día siguiente se han levantado <b>'+viajeVal('rec',g.md[1].rec)+'</b> frente a lo suyo; dos días después, '+viajeVal('rec',g.md[2].rec)+'.</p>';}catch(x){}return o;})();
   const html='<div class="pv">'
     +'<div class="pv-hero">'+(escRival(riv)?'<div class="pv-vs"><img src="escudo.png" alt="BM Nava" width="56" height="56"><span>vs</span>'+escRivalHTML(riv,56)+'</div>':'')+'<small>'+esc([comp,WD[d.getDay()]+' '+fc(dk),hora].filter(Boolean).join(' · '))+'</small>'
-      +'<b>'+(riv?esc(riv):'Partido')+'</b>'+(cuando?'<span class="pv-cuando">'+cuando+'</span>':'')+'</div>'
+      +'<b>'+(riv?esc(riv):'Partido')+'</b>'+(cuando?'<span class="pv-cuando">'+cuando+'</span>':'')+pvViaje.cab+'</div>'
     +'<div class="pv-kpis"><div><b style="color:var(--ok-text)">'+dispo.length+'</b><small>Disponibles</small></div>'
       +'<div><b style="color:'+(duda.length?'var(--warn-text)':'var(--muted)')+'">'+duda.length+'</b><small>En duda</small></div>'
       +'<div><b style="color:'+(fuera.length?'var(--bad-text)':'var(--muted)')+'">'+fuera.length+'</b><small>Fuera</small></div></div>'
+    +pvViaje.nota
     +(fuera.length?sec('Fuera ese día',fuera.length,'<div class="pv-pills">'+fuera.map(pill).join('')+'</div>'):'')
     +(duda.length?sec('En duda',duda.length,'<div class="pv-pills">'+duda.map(pill).join('')+'</div>'):'')
     +sec('Por línea',null,lineas+'<p class="pv-pie">El aro y la cifra son el readiness de hoy; el punto ámbar, que está en duda.</p>')
@@ -49837,6 +49846,9 @@ const PARTIDO_NIVEL={superior:'Superior',similar:'Similar',inferior:'Inferior'};
    de Polar queda SIN DATO — ni medido ni estimado. */
 const PARTIDO_ORIGEN={medido:'Medido con pulsómetro',estimado:'Sin pulsómetro · estimado'};
 const PARTIDO_DEF={competicion:'liga',nivelRival:'similar',origenHR:'estimado',calent:0};
+/* v988 · dónde se jugó y el viaje (§6.48) */
+const PARTIDO_SEDE={casa:'En casa',fuera:'Fuera',neutral:'Campo neutral'};
+const PARTIDO_VUELTA={noche:'La misma noche',dia:'Al día siguiente'};
 /* v269 · CALENTAMIENTO DE PARTIDO
    Los minutos que se apuntan en un partido son los JUGADOS: son el denominador
    de la tasa de Z4/Z5 del perfil de partido, y meter ahí el calentamiento la
@@ -52334,6 +52346,9 @@ function calDayBody(dk){
            <label>Competición<select id="cal-comp">${Object.keys(PARTIDO_COMP).map(k=>`<option value="${k}"${(ed?evComp(ed):PARTIDO_DEF.competicion)===k?' selected':''}>${PARTIDO_COMP[k]}</option>`).join('')}</select></label>
            <label>Nivel del rival<select id="cal-nivel">${Object.keys(PARTIDO_NIVEL).map(k=>`<option value="${k}"${(ed?evNivel(ed):PARTIDO_DEF.nivelRival)===k?' selected':''}>${PARTIDO_NIVEL[k]}</option>`).join('')}</select></label>
            <label>Calentamiento (min)<input type="number" id="cal-calent" min="0" step="5" placeholder="0" value="${ed?(evCalent(ed)||''):''}"></label>
+           <label>Casa o fuera<select id="cal-sede"><option value="">—</option>${Object.keys(PARTIDO_SEDE).map(k=>`<option value="${k}"${ed&&ed.sede===k?' selected':''}>${PARTIDO_SEDE[k]}</option>`).join('')}</select></label>
+           <label>Viaje (horas, ida)<input type="text" id="cal-viaje" inputmode="decimal" placeholder="0" value="${ed&&+ed.viaje>0?String(ed.viaje).replace('.',','):''}"></label>
+           <label>Vuelta<select id="cal-vuelta"><option value="">—</option>${Object.keys(PARTIDO_VUELTA).map(k=>`<option value="${k}"${ed&&ed.vuelta===k?' selected':''}>${PARTIDO_VUELTA[k]}</option>`).join('')}</select></label>
            <label>Frecuencia cardíaca<select id="cal-orighr">${Object.keys(PARTIDO_ORIGEN).map(k=>`<option value="${k}"${(ed?evOrigenHR(ed):PARTIDO_DEF.origenHR)===k?' selected':''}>${PARTIDO_ORIGEN[k]}</option>`).join('')}</select></label>
          </div>
          <p class="small muted" style="margin:8px 0 0">Los <b>minutos jugados</b> de cada jugador se ponen en la ficha del día. El <b>calentamiento</b> se suma aparte a la carga de todo el equipo y <b>no</b> entra en la tasa de Z4/Z5 del perfil de partido.</p>
@@ -52482,7 +52497,10 @@ function calSaveEvent(){const dk=CAL_CUR;if(!dk)return;try{calLoad();}catch(e){}
     data.nivelRival=g('cal-nivel')||PARTIDO_DEF.nivelRival;
     data.origenHR=g('cal-orighr')||PARTIDO_DEF.origenHR;
     data.calent=Math.max(0,+(g('cal-calent')||0)||0);
-  }else{data.rival=null;data.competicion=null;data.nivelRival=null;data.origenHR=null;data.calent=null;}
+    /* v988 · casa o fuera, el viaje y la vuelta */
+    if(document.getElementById('cal-sede')){const sd=g('cal-sede'),vj=parseFloat(String(g('cal-viaje')||'').replace(',','.')),vu=g('cal-vuelta');
+      data.sede=PARTIDO_SEDE[sd]?sd:null;data.viaje=(sd!=='casa'&&vj>0)?Math.round(vj*10)/10:null;data.vuelta=PARTIDO_VUELTA[vu]?vu:null;}
+  }else{data.rival=null;data.competicion=null;data.nivelRival=null;data.origenHR=null;data.calent=null;data.sede=null;data.viaje=null;data.vuelta=null;}
   if(window.qdCalReadPlan)qdCalReadPlan(data);try{if(window.calTagsLee){const _t=calTagsLee();if(_t!==undefined)data.tags=_t;}}catch(e){}STATE.calendar[dk]=STATE.calendar[dk]||[];
   /* v241 · guardar por el formulario completo significa programarla: se retira
      la marca de "sin programar". */
@@ -53391,6 +53409,7 @@ function ptEsc(v){return String(v==null?'':v).replace(/</g,'&lt;').replace(/"/g,
 function ptFecha(dk){const a=String(dk).split('-');return a.length===3?a[2]+'/'+a[1]:dk;}
 function renderPartidos(){
   try{if(window.haiPinta)haiPinta();}catch(e){console.error('bmnava · Handball AI',e);}
+  try{if(window.viajePinta)viajePinta();}catch(e){console.error('bmnava · viaje',e);}
   const cal=ptPartidosCal(true);
   /* selector de partido medido */
   const sel=document.getElementById('pt-dk');
@@ -70612,6 +70631,118 @@ function haiGrupo(n){const p=STATE.players[n];let g='';try{g=posGroup(p&&p.pos);
 function haiOrdenJug(ns){const G=JL_GR.map(x=>x[0]);return ns.slice().sort((a,b)=>{const ga=G.indexOf(haiGrupo(a)),gb=G.indexOf(haiGrupo(b));return (ga<0?9:ga)-(gb<0?9:gb)||a.localeCompare(b,'es');});}
 
 /* ─── las vistas: Cargas › Perfil de partido ─── */
+/* ═══ v988 · Partidos fuera y viaje ═══
+   Daniel, 1/12/2026, de seis propuestas: «la 6, es la mejor». Cada partido
+   lleva si se jugó en casa o fuera, las horas de viaje (la ida) y si se volvió
+   la misma noche o al día siguiente, y se mira cómo se levantan después.
+   · Casa o fuera: lo escrito en el calendario; si no hay nada y el partido
+     está importado de Handball AI, lo que dice su acta (`m.local`).
+   · Las horas de viaje NO se inventan: las pone el cuerpo técnico. Sin horas,
+     el partido cuenta como fuera pero no se coloca en el eje de horas.
+   · Quién cuenta: los que tienen minutos en ese partido (`lbDur`, que ya toma
+     los de Handball AI); si nadie los tiene, los que no estaban fuera.
+   · Cómo se levantan: al día siguiente (MD+1) y dos días después (MD+2),
+     cada uno contra SU media de la temporada (desde TEMP_INICIO): la
+     recuperación declarada del Resumen (`recPct(twVal)`), la fatiga, el
+     dolor muscular, el sueño y las horas de sueño. Cada partido pesa igual.
+   · Menos de VIAJE_MIN partidos en un grupo: se dan los recuentos y se calla
+     la comparación (la regla de `calRefMD`). Describe, no demuestra causa. */
+const VIAJE_MIN=3;
+const VIAJE_IT=[['rec','Recuperación','pts',1],['fatiga','Fatiga','',-1],['doms','Dolor muscular','',-1],['sueno','Sueño (calidad)','',-1],['horas','Horas de sueño','h',1]];
+const VJ={memo:null,k:null,t:null};
+function evSedeDe(e,dk){if(e&&PARTIDO_SEDE[e.sede])return {s:e.sede,de:'calendario'};
+  try{const o=haiIdx()[dk];if(o&&o.m&&typeof o.m.local==='boolean')return {s:o.m.local?'casa':'fuera',de:'Handball AI'};}catch(x){}return {s:'',de:''};}
+function evViajeH(e){const v=e&&+e.viaje;return v>0?Math.round(v*10)/10:null;}
+function fmtH(v){return String(Math.round(v*10)/10).replace('.',',');}
+function viajeNormal(){const W={};(STATE.wellness||[]).forEach(w=>{if(!w||!w.dk||w.dk<TEMP_INICIO)return;(W[w.name]=W[w.name]||{})[w.dk]=w;});
+  const med={};Object.keys(W).forEach(n=>{const v=Object.values(W[n]);const mm=f=>{const a=v.map(f).filter(x=>x!=null&&isFinite(x));return a.length?a.reduce((p,q)=>p+q,0)/a.length:null;};
+    med[n]={rec:mm(w=>recPct(twVal(w))),fatiga:mm(w=>+w.fatiga||null),doms:mm(w=>+w.doms||null),sueno:mm(w=>+w.sueno||null),horas:mm(w=>w.horas_sueno>0?+w.horas_sueno:null)};});
+  return {W,med};}
+function viajeDatos(){
+  const k=(window.BM_DV||0)+'|'+dkey(new Date())+'|'+Object.keys(STATE.calendar||{}).length;
+  if(VJ.memo&&VJ.k===k)return VJ.memo;
+  const hoy=dkey(new Date()),N=viajeNormal(),todos=[];
+  calPartidosDks().filter(dk=>dk>=TEMP_INICIO).forEach(dk=>{
+    const e=((STATE.calendar||{})[dk]||[]).find(evEsPartido),sd=evSedeDe(e,dk);
+    const P={dk,e,rival:evRival(e),comp:e&&e.competicion,sede:sd.s,sedeDe:sd.de,viaje:sd.s==='casa'?0:evViajeH(e),vuelta:e&&PARTIDO_VUELTA[e.vuelta]?e.vuelta:'',pasado:dkSumaDias(dk,1)<=hoy,md:{}};
+    if(P.pasado){
+      let jug=Object.keys(STATE.players||{}).filter(n=>{try{return (lbDur(dk,n,'pista')||0)>0;}catch(x){return false;}});P.porMin=!!jug.length;
+      if(!jug.length)jug=Object.keys(STATE.players||{}).filter(n=>{try{const ev=effectiveStatus(n,dk);return !(ev&&ev.status&&NOAV_ST.indexOf(ev.status)>=0);}catch(x){return true;}});
+      P.jug=jug.length;
+      [1,2].forEach(kd=>{const d=dkSumaDias(dk,kd),acc={};VIAJE_IT.forEach(it=>acc[it[0]]=[]);
+        jug.forEach(n=>{const w=N.W[n]&&N.W[n][d],m=N.med[n];if(!w||!m)return;
+          const v={rec:recPct(twVal(w)),fatiga:+w.fatiga||null,doms:+w.doms||null,sueno:+w.sueno||null,horas:w.horas_sueno>0?+w.horas_sueno:null};
+          VIAJE_IT.forEach(([c])=>{if(v[c]!=null&&m[c]!=null)acc[c].push(v[c]-m[c]);});});
+        const o={n:acc.rec.length};VIAJE_IT.forEach(([c])=>{o[c]=acc[c].length?acc[c].reduce((p,q)=>p+q,0)/acc[c].length:null;});P.md[kd]=o;});
+    }
+    todos.push(P);});
+  const grupo=s=>{const ps=todos.filter(p=>p.pasado&&p.sede===s&&p.md[1]&&p.md[1].n>=VIAJE_MIN);const g={n:ps.length,md:{}};
+    [1,2].forEach(kd=>{g.md[kd]={};VIAJE_IT.forEach(([c])=>{const a=ps.map(p=>p.md[kd]&&p.md[kd][c]).filter(x=>x!=null);g.md[kd][c]=a.length?a.reduce((p,q)=>p+q,0)/a.length:null;});});return g;};
+  VJ.memo={todos,casa:grupo('casa'),fuera:grupo('fuera')};VJ.k=k;return VJ.memo;
+}
+function viajeTitular(V){if(V.casa.n<VIAJE_MIN||V.fuera.n<VIAJE_MIN)return 'Todavía hay pocos partidos con casa o fuera marcado para comparar: '+V.casa.n+' en casa y '+V.fuera.n+' fuera (hacen falta '+VIAJE_MIN+' de cada).';
+  const a=V.casa.md[1].rec,b=V.fuera.md[1].rec,a2=V.casa.md[2].rec,b2=V.fuera.md[2].rec,f=x=>fmt(Math.abs(x),0);
+  const pts=x=>{const n=Math.round(Math.abs(x));return n+(n===1?' punto':' puntos');};
+  const dif=b-a;let t='Al día siguiente de jugar fuera se levantan '+(Math.abs(dif)<1?'igual que tras jugar en casa':(pts(dif)+(dif<0?' peor':' mejor')+' que tras jugar en casa'));
+  t+=' ('+V.fuera.n+' partidos fuera y '+V.casa.n+' en casa). Dos días después, '+(Math.abs(b2-a2)<1?'igual':(pts(b2-a2)+(b2-a2<0?' peor':' mejor')))+'.';return t;}
+function viajeVal(c,v){if(v==null)return '—';const s=v>0?'+':(v<0?'−':''),a=Math.abs(v);return s+(c==='rec'?fmt(a,0)+' pts':(c==='horas'?fmt(a,1)+' h':fmt(a,1)));}
+function viajePinta(){const box=document.getElementById('viaje-box');if(!box)return;
+  if(window.__RD_CALC){clearTimeout(VJ.t);VJ.t=setTimeout(viajePinta,700);return;}
+  try{calLoad();}catch(e){}
+  const E=bmEsc,V=viajeDatos(),pas=V.todos.filter(p=>p.pasado),fut=V.todos.filter(p=>!p.pasado);
+  const conH=pas.filter(p=>p.sede&&p.md[1]&&p.md[1].n>=VIAJE_MIN);
+  /* ① la nube: horas de viaje (casa = 0) contra cómo se levantan al día siguiente */
+  const fuera=conH.filter(p=>p.sede!=='casa'),sinH=fuera.filter(p=>p.viaje==null),hMax=Math.max(1,...conH.map(p=>p.viaje||0));
+  /* la escala de arriba abajo va de lo peor a lo mejor que ha habido, con la raya de «su normal» donde caiga */
+  const vs=conH.map(p=>p.md[1].rec||0),yLo=Math.min(-5,Math.min(...vs)*1.15),yHi=Math.max(5,Math.max(...vs)*1.15),xCol=sinH.length?1:0;
+  const X0=20,X1=100-6-(xCol?16:0);
+  /* los de casa, en su columna, repartidos para que no se monten */
+  const casaO=conH.filter(p=>p.sede==='casa').sort((a,b)=>(a.md[1].rec||0)-(b.md[1].rec||0)),cx={};casaO.forEach((p,i)=>cx[p.dk]=[5,10,15][i%3]);
+  const xpos=p=>p.sede==='casa'?cx[p.dk]:(p.viaje==null?94:(X0+(p.viaje/hMax)*(X1-X0)));
+  const ypos=v=>6+(yHi-v)/(yHi-yLo)*88;
+  const pts=conH.map(p=>{const esc=escRival(p.rival)?escRivalHTML(p.rival,22,'vj-esc'):'';
+    return '<button type="button" class="vj-p vj-'+(p.sede==='casa'?'c':'f')+'" style="left:'+xpos(p).toFixed(1)+'%;top:'+ypos(p.md[1].rec).toFixed(1)+'%" title="'+E((p.rival||'Partido')+' · '+gymFechaCorta(p.dk)+' · '+(PARTIDO_SEDE[p.sede]||'')+(p.viaje?' · '+fmtH(p.viaje)+' h de viaje':'')+' · al día siguiente, '+viajeVal('rec',p.md[1].rec)+' frente a lo suyo')+'" onclick="calOpenDay&&calOpenDay(\''+p.dk+'\')">'+(esc||'<i></i>')+'</button>';}).join('');
+  const nube='<div class="vj-nube"><div class="vj-ej0" style="top:'+ypos(0).toFixed(1)+'%"><span>su normal</span></div>'
+    +'<span class="vj-yl vj-yl1">se levantan mejor</span><span class="vj-yl vj-yl2">se levantan peor</span>'+pts
+    +'<div class="vj-x"><span style="left:10%">en casa</span><span style="left:'+X0+'%">0 h</span><span style="left:'+X1.toFixed(1)+'%">'+fmtH(hMax)+' h de viaje</span>'+(xCol?'<span style="left:94%">fuera, sin horas</span>':'')+'</div></div>';
+  /* ② casa contra fuera, al día siguiente y a los dos días */
+  const barra=(c,v,mx,cl)=>{if(v==null)return '<span class="vj-b"></span>';const w=Math.min(50,Math.abs(v)/mx*50);return '<span class="vj-b"><i class="vj-b0"></i><i class="'+cl+'" style="'+(v>=0?'left:50%':'right:50%')+';width:'+w.toFixed(1)+'%"></i></span>';};
+  const comp=[1,2].map(kd=>'<div class="vj-cmp"><div class="gw-sub">'+(kd===1?'Al día siguiente':'Dos días después')+'</div>'+VIAJE_IT.map(([c,lab,u,bueno])=>{
+    const a=V.casa.md[kd][c],b=V.fuera.md[kd][c],mx=Math.max(c==='rec'?10:(c==='horas'?1:.6),Math.abs(a||0),Math.abs(b||0));
+    const pal=v=>v==null||Math.abs(v)<(c==='rec'?1:.05)?'':((v*bueno)>0?' · mejor':' · peor');
+    return '<div class="vj-r"><span class="vj-l">'+E(lab)+'</span>'
+      +'<span class="vj-g">'+barra(c,a,mx,'vj-bc')+'<small>'+viajeVal(c,a)+pal(a)+'</small></span>'
+      +'<span class="vj-g">'+barra(c,b,mx,'vj-bf')+'<small>'+viajeVal(c,b)+pal(b)+'</small></span></div>';}).join('')+'</div>').join('');
+  /* ③ los partidos: se marca aquí casa o fuera, las horas y la vuelta */
+  const sel=(p,campo,opc,cur)=>'<select data-vj="'+p.dk+'" data-c="'+campo+'" aria-label="'+(campo==='sede'?'Casa o fuera':'Vuelta')+'"><option value="">—</option>'+Object.keys(opc).map(k=>'<option value="'+k+'"'+(cur===k?' selected':'')+'>'+opc[k]+'</option>').join('')+'</select>';
+  const fila=p=>{const ed=(p.e&&p.e.sede)||'';const md1=p.md[1],md2=p.md[2];
+    return '<tr><td>'+gymFechaCorta(p.dk)+'</td><td class="vj-riv">'+(escRival(p.rival)?escRivalHTML(p.rival,18):'')+'<span>'+E(p.rival||'Partido')+'</span></td>'
+      +'<td>'+sel(p,'sede',PARTIDO_SEDE,ed||'')+(!ed&&p.sedeDe==='Handball AI'?'<small class="vj-de">'+E(PARTIDO_SEDE[p.sede])+' · Handball AI</small>':'')+'</td>'
+      +'<td><input type="text" inputmode="decimal" data-vj="'+p.dk+'" data-c="viaje" value="'+(p.e&&evViajeH(p.e)!=null?fmtH(evViajeH(p.e)):'')+'"'+(p.sede==='casa'?' disabled':'')+' aria-label="Horas de viaje"></td>'
+      +'<td>'+sel(p,'vuelta',PARTIDO_VUELTA,p.vuelta)+'</td>'
+      +'<td class="vj-n">'+(p.pasado&&md1?viajeVal('rec',md1.rec)+(md1.n<VIAJE_MIN?' <small>('+md1.n+')</small>':''):'')+'</td>'
+      +'<td class="vj-n">'+(p.pasado&&md2?viajeVal('rec',md2.rec):'')+'</td></tr>';};
+  const sinSede=pas.filter(p=>!p.sede).length,sinHoras=pas.filter(p=>p.sede&&p.sede!=='casa'&&p.viaje==null).length;
+  const tabla='<div class="wrap-x"><table class="vj-t"><thead><tr><th>Día</th><th>Rival</th><th>Casa o fuera</th><th>Horas de viaje (ida)</th><th>Vuelta</th><th title="Recuperación declarada al día siguiente, frente a la media de cada uno">MD+1</th><th title="Dos días después">MD+2</th></tr></thead><tbody>'
+    +(fut.length?'<tr class="vj-g"><td colspan="7">Próximos</td></tr>'+fut.map(fila).join(''):'')+'<tr class="vj-g"><td colspan="7">Jugados</td></tr>'+pas.slice().reverse().map(fila).join('')+'</tbody></table></div>';
+  box.innerHTML='<h2>Después del partido · en casa y fuera <span class="r muted">cómo se levantan al día siguiente, frente a lo suyo</span></h2>'
+    +'<p class="gw-tit">'+E(viajeTitular(V))+'</p>'
+    +(conH.length?'<div class="vj-top"><div><div class="gw-sub">Cada partido · horas de viaje y cómo se levantan al día siguiente</div>'+nube
+      +'<div class="vj-ley"><span><i class="vj-lc"></i>En casa</span><span><i class="vj-lf"></i>Fuera</span></div></div>'
+      +'<div><div class="vj-cab"><span></span><b><i class="vj-lc"></i>En casa · '+V.casa.n+'</b><b><i class="vj-lf"></i>Fuera · '+V.fuera.n+'</b></div>'+comp+'</div></div>':'')
+    +'<p class="gw-n">Cada jugador contra su propia media de la temporada; cuentan los que jugaron minutos en ese partido. La recuperación es la del Resumen (0–100); la fatiga, el dolor muscular y el sueño van del 1 al 5 (más alto, peor). Cada partido pesa lo mismo. <b>Describe lo que ha pasado, no demuestra que sea por el viaje</b>: el rival y los minutos también cuentan.</p>'
+    +'<div class="gw-sub" style="margin-top:16px">Los partidos · márcalos aquí</div>'
+    +((sinSede||sinHoras)?'<p class="gw-n">'+[sinSede?sinSede+(sinSede===1?' partido jugado sin casa o fuera':' partidos jugados sin casa o fuera'):'',sinHoras?sinHoras+(sinHoras===1?' partido fuera sin horas de viaje':' partidos fuera sin horas de viaje'):''].filter(Boolean).join(' y ')+'.</p>':'')
+    +tabla;
+}
+/* lo que se cambia en la tabla va al calendario, a su partido */
+document.addEventListener('change',ev=>{const t=ev.target;if(!t||!t.closest||!t.closest('#viaje-box')||!t.dataset||!t.dataset.vj)return;
+  try{calLoad();}catch(e){}const dk=t.dataset.vj,c=t.dataset.c,e=((STATE.calendar||{})[dk]||[]).find(evEsPartido);if(!e)return;
+  if(c==='viaje'){const v=parseFloat(String(t.value).replace(',','.'));if(v>0)e.viaje=Math.round(v*10)/10;else delete e.viaje;}
+  else if(t.value)e[c]=t.value;else delete e[c];
+  if(c==='sede'&&t.value==='casa'){delete e.viaje;}
+  e.upd=Date.now();const ok=calPersist();VJ.memo=null;if(ok===false)toast('No se ha podido guardar');viajePinta();});
+window.viajePinta=viajePinta;window.viajeDatos=viajeDatos;
 function haiPinta(){const box=document.getElementById('hai-box');if(!box)return;
   if(window.__RD_CALC){setTimeout(haiPinta,600);return;}
   const E=bmEsc,P=haiPartidos();
@@ -71407,8 +71538,8 @@ window.pcapElegir=pcapElegir;window.pcapLeer=pcapLeer;window.pcapImagen=pcapImag
    ============================================================ */
 (function(){
 'use strict';
-/*BUILD:2026-12-01.1*/
-const VER_ACTUAL='2026-12-01.1';
+/*BUILD:2026-12-01.2*/
+const VER_ACTUAL='2026-12-01.2';
 window.__BUILD=VER_ACTUAL;
 /* v791 · La marca de ESTE archivo, leída de su propio texto. El 17/11/2026 se
    subió la versión cambiando VER_ACTUAL y no la marca de arriba: el servidor
@@ -72034,6 +72165,51 @@ html[data-theme="dark"]{--gf-pot:#d35a9c;--gf-inf:#4a7bea;--gf-sup:#40d6c3;--gf-
   .gf-dl{grid-template-columns:72px minmax(0,1fr)}
   .gf-dl em{grid-column:2}
   .gf-det>summary{min-height:44px;display:flex;align-items:center}
+}
+/* v988 · Después del partido, en casa y fuera */
+#viaje-box .vj-top{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:24px;align-items:start}
+.vj-nube{position:relative;height:250px;margin:6px 8px 26px;border-radius:10px;background:var(--panel2)}
+.vj-ej0{position:absolute;left:0;right:0;height:0;border-top:1px dashed var(--muted2)}
+.vj-ej0 span{position:absolute;right:6px;top:-16px;font-size:11px;color:var(--muted)}
+.vj-yl{position:absolute;left:8px;font-size:11px;color:var(--muted)}.vj-yl1{top:6px}.vj-yl2{bottom:6px}
+.vj-p{position:absolute;width:30px;height:30px;margin:-15px 0 0 -15px;border-radius:50%;border:2.5px solid;background:var(--panel);display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer;z-index:1}
+.vj-p.vj-c{border-color:var(--accent)}.vj-p.vj-f{border-color:var(--cmp-b)}
+.vj-p i{display:block;width:10px;height:10px;border-radius:50%;background:currentColor}
+.vj-p.vj-c i{color:var(--accent)}.vj-p.vj-f i{color:var(--cmp-b)}
+.vj-p img,.vj-p .vj-esc{width:20px!important;height:20px!important;object-fit:contain}
+.vj-x{position:absolute;left:0;right:0;bottom:-22px;height:16px}
+.vj-x span{position:absolute;transform:translateX(-50%);font-size:11px;color:var(--muted);white-space:nowrap}
+.vj-ley,.vj-cab{display:flex;gap:16px;font-size:12px;color:var(--muted);align-items:center}
+.vj-ley i,.vj-cab i{display:inline-block;width:10px;height:10px;border-radius:50%;border:2.5px solid;margin-right:5px;vertical-align:-1px}
+.vj-lc{border-color:var(--accent)!important}.vj-lf{border-color:var(--cmp-b)!important}
+.vj-cab{display:grid;grid-template-columns:120px minmax(0,1fr) minmax(0,1fr);gap:10px;margin-bottom:6px}
+.vj-cab b{font-size:12.5px;color:var(--txt);font-weight:600}
+.vj-cmp{margin-bottom:12px}
+.vj-r{display:grid;grid-template-columns:120px minmax(0,1fr) minmax(0,1fr);gap:10px;align-items:center;min-height:30px;border-top:.5px solid var(--hair)}
+.vj-l{font-size:12.5px}
+.vj-g{display:flex;flex-direction:column;gap:2px;min-width:0}
+.vj-g small{font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.vj-b{position:relative;height:8px;display:block}
+.vj-b i{position:absolute;top:0;bottom:0;border-radius:2px}
+.vj-b .vj-b0{left:50%;width:1px;top:-3px;bottom:-3px;background:var(--muted2);border-radius:0}
+.vj-b .vj-bc{background:var(--accent)}.vj-b .vj-bf{background:var(--cmp-b)}
+.vj-t{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+.vj-t th{font-size:11px;font-weight:600;color:var(--muted);text-align:left;padding:4px 6px;white-space:nowrap}
+.vj-t td{padding:5px 6px;border-top:.5px solid var(--hair);vertical-align:middle}
+.vj-t .vj-g td{font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);padding-top:12px;border-top:none}
+.vj-t .vj-riv{display:flex;align-items:center;gap:6px;white-space:nowrap}
+.vj-t select,.vj-t input{font:inherit;font-size:12.5px;padding:3px 6px;border-radius:6px;border:.5px solid var(--hair);background:var(--panel);color:var(--txt);width:auto;max-width:150px}
+.vj-t input{width:64px}
+.vj-t .vj-de{display:block;font-size:11px;color:var(--muted)}
+.vj-t .vj-n{text-align:right;white-space:nowrap}
+.pv-viaje{display:block;font-size:12.5px;color:var(--muted);margin-top:2px}
+.pv-vnota{font-size:12.5px;color:var(--muted);margin:10px 0 0}
+.pv-vnota b{color:var(--txt)}
+@media(max-width:760px),(max-height:500px) and (orientation:landscape) and (pointer:coarse){
+  #viaje-box .vj-top{grid-template-columns:minmax(0,1fr)}
+  .vj-cab,.vj-r{grid-template-columns:96px minmax(0,1fr) minmax(0,1fr)}
+  .vj-p{width:36px;height:36px;margin:-18px 0 0 -18px}
+  .vj-t select,.vj-t input{min-height:44px;font-size:16px}
 }
 /* v978 · el mensaje de cobro, discreto: no compite con «cobrar» */
 .nuc-msg{border:none;background:none;color:var(--acc-seg,var(--accent));font:inherit;font-size:12.5px;font-weight:600;padding:4px 6px;cursor:pointer;align-self:center;white-space:nowrap}

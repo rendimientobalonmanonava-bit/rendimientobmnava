@@ -2220,6 +2220,18 @@ Daniel, 30/11/2026: *«quiero que el recordatorio vaya por privado, sin tener qu
 | Quién falta lo decide el servidor | La función `recordatorios` (carpeta `servidor-avisos/`, **fuera de GitHub**: `5-recordatorios.sql`, `6-funcion-recordatorios.ts`) lee el plan de `bmnava_state` y **las hojas en vivo** (quién ha mandado el parte o el RPE hoy, con la regla de nombres de §5.1), cruza con `bmnava_telefonos` y con lo ya mandado (`bmnava_rec_enviados`, un recordatorio por tipo, jugador y día) y contesta la lista de mensajes que tocan a esa hora. Tablas sin políticas: sólo las lee la función. La protege una clave que crea la base de datos (`bmnava_rec_config.clave`) y que va en el atajo. `?diag=1` (sin clave) da sólo recuentos; `?prueba=1` manda un mensaje al teléfono de prueba |
 | Los textos | En `bmnava_rec_config` (`texto_well` con `{nombre}` y `{cuando}`, `texto_rpe`); se cambian en Supabase sin tocar código |
 
+#### 6.48 Partidos fuera y viaje (v988)
+
+Daniel, 1/12/2026, de seis propuestas: *«la 6, es la mejor»*. Cada partido lleva si se jugó en casa o fuera, las horas de viaje (la ida) y la vuelta, y se mira cómo se levantan después.
+
+| Elemento | Regla |
+|---|---|
+| Los datos | Campos nuevos del partido en el calendario: `sede` (`PARTIDO_SEDE`: casa · fuera · campo neutral), `viaje` (horas, la ida) y `vuelta` (`PARTIDO_VUELTA`: la misma noche · al día siguiente). Se ponen en el formulario del partido o en la tabla del panel, que escribe en el mismo evento (`calPersist`). Las horas van en un campo de texto con teclado decimal y admiten coma. **Las horas de viaje no se inventan**: las pone el cuerpo técnico |
+| Casa o fuera sin escribirlo | `evSedeDe(e,dk)`: lo escrito en el calendario y, si no hay nada y el partido está importado de Handball AI, lo que dice su acta (`m.local`). La tabla lo enseña como «Fuera · Handball AI» hasta que se elija |
+| Cómo se mide | `viajeDatos()`: cuentan los que jugaron minutos (`lbDur`, que ya toma los de Handball AI); si nadie los tiene, los que no estaban fuera. Al día siguiente (MD+1) y a los dos días (MD+2), cada uno contra **su media de la temporada** desde `TEMP_INICIO`: la recuperación del Resumen (`recPct(twVal)`), la fatiga, el dolor muscular, el sueño y las horas de sueño. Cada partido pesa igual. Un partido con menos de `VIAJE_MIN`=3 partes al día siguiente no entra. Menos de 3 partidos en casa o fuera: se dan los recuentos y se calla la comparación |
+| Dónde se ve | Cargas › Partido, debajo de Handball AI (`#viaje-box`): el titular; cada partido como su escudo sobre las horas de viaje (los de casa en su columna, los de fuera sin horas aparte) contra cómo se levantan al día siguiente; casa contra fuera ítem a ítem en MD+1 y MD+2; y la tabla de los partidos (próximos y jugados) para marcarlos. Colores de identidad: casa en el color de acción y fuera en `--cmp-b`, la pareja ya validada de Comparar (v801). En la **previa** del partido sale «Fuera · 6 h de viaje · vuelta la misma noche» y lo que ha pasado otras veces al día siguiente |
+| Lo que NO dice | Describe, no demuestra que sea por el viaje: el rival y los minutos también cuentan. *Primera lectura con los 11 partidos de liga (casa o fuera, de las actas): al día siguiente se levantan unos 10 puntos por debajo de lo suyo tanto en casa como fuera, y a los dos días ya están en su normal* |
+
 ---
 
 ## 7. Flujo de trabajo
@@ -2253,6 +2265,7 @@ Español neutro, técnico, directo. **Sin adulación.** Daniel especifica requis
 - **La monotonía de la tabla semanal del Calendario en el ORDENADOR** sigue saliendo de `calWeekSummary`, que se salta los días libres (11,58 contra 2,02 del Dashboard en la semana del 26/10). En el móvil ya usa la del Dashboard (v630); en el ordenador no se ha tocado porque Daniel pidió no cambiar nada ahí. Falta que decida si se iguala
 
 **Trabajo pendiente:**
+- **Lo de la v988** (§6.48): que Daniel ponga las horas de viaje de los partidos fuera y casa o fuera de los amistosos, la copa y los próximos.
 - **Lo de la v987** (§6.47), **en espera** desde el 1/12/2026: la función y las tablas están escritas en `servidor-avisos/` (5 y 6) y la app ya deja el plan, pero falta subirlas a Supabase. La cuenta con la que entró Daniel no tiene el proyecto (`…bhwqc`): tiene que entrar él con la que lo creó (Claude no escribe contraseñas). Después: meter los teléfonos y el de prueba, preparar el atajo, y que Daniel pegue la clave y cree las 63 automatizaciones (cada 15 min, 8:00–23:30). Que el calendario lleve la hora de cada sesión: hoy los partidos no la tienen.
 - **Lo de la v985–v986** (§6.11.4 y §6.11.5): que Daniel mire el Gimnasio con color con sus datos en su Mac y en el iPhone.
 - **Lo de la v984** (§6.11.3): que Daniel mire el Gimnasio nuevo con sus datos y diga si el reparto por patrón le cuadra (las reglas de `GYM_PAT_RE` se pueden afinar con sus nombres) y qué son EXR y CCC, para rotularlos.
