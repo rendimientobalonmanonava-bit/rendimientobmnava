@@ -2238,6 +2238,17 @@ Daniel, 1/12/2026, de seis propuestas: *«la 6, es la mejor»*. Cada partido lle
 | Comprobado | Con 14 partidos inventados en memoria (las hojas, reales): la hoja, el guardado, el formulario del calendario y la previa, a 1.440 y 375 px, en Chrome y en el motor de Safari, sin errores ni desbordes; la copia de prueba se dejó como estaba |
 | v990 · La duración, de Google Maps | Daniel, 1/12/2026: *«pon tú las horas de duración del viaje; siempre partimos desde Nava de la Asunción y el pabellón de cada equipo lo tenemos en ASOBAL publicado»*. `VJ_GMAPS`: por código de club (el de los escudos), el pabellón de su ficha en asobal.es y la ruta más rápida de Google Maps **en coche** desde Nava de la Asunción, consultada el 1/12/2026 (`VJ_GMAPS_FECHA`): León 2 h 13 · Valladolid 58 min · Barcelona 7 h 23 · Irun 4 h 28 · Ciudad Real 3 h 30 · Cangas 5 h 02 · Cuenca 3 h 17 · Alicante 5 h 30 · Granollers 7 h 32 · Logroño 3 h 21 · Puente Genil 6 h 01 · Puerto de Sagunto 5 h 28 · Sevilla 5 h 49 · Torrelavega 2 h 54 · Aranda 1 h 36. **No se corrige para el autobús**: no hay con qué, y se dice. Vale sólo para un partido **fuera** contra un equipo de la lista (un campo neutral no es su pabellón) y sólo cuando no hay salida y llegada ni horas puestas (`vjIdaH`, que dice de dónde sale). Se ve como «≈ 4 h 28 min · Google Maps» en la tabla y en la previa, y entra en el eje de horas de viaje. En la hoja, con la ruta escrita arriba, **poner la hora de salida propone la llegada** (salida + duración) si la llegada está vacía; se cambia si fue otra. Si el club cambia de pabellón o entra otro equipo, hay que volver a consultar |
 
+#### 6.49 Compensatorio después del partido (v991)
+
+Daniel, 1/12/2026, de cinco propuestas: *«vamos con la 3»*. Cargas › Perfil de partido, arriba (`#comp-box`, `compPinta`), y una línea en la tarjeta «Hoy» el día después y el siguiente (`compHoy`).
+
+| Elemento | Regla |
+|---|---|
+| Los minutos | En un partido importado de Handball AI, los de su acta, y quien no está en el acta **no fue convocado**. Si no está importado, sólo los apuntados a cada jugador (`nombre::pista`), **nunca** los del equipo (`__pista`), que se los pondrían a quien no jugó (la regla de la v825). **No usa `lbDur`**: con el partido importado y el jugador fuera del acta, `lbDur` cae a los minutos del equipo. Sin minutos por jugador, el partido no sale |
+| «Jugó poco» | **Menos de 15 minutos** (`COMP_POCO`), porteros incluidos: el corte de «participación baja» que la app ya tenía en Cuadrantes, **elegido por Daniel** el 1/12/2026. Se descartó la mediana de los que juegan: por definición deja siempre media plantilla debajo (7 por partido, con gente de 25–26′). *Con sus partidos de noviembre: 4 en Aranda, 3 contra Puente Genil, 1 en el Barça* |
+| Qué enseña | No jugaron (convocado o no convocado) y jugaron poco, cada uno con sus minutos, sus posesiones en ataque (Handball AI) y su **ACWR al acabar el día del partido** (`acwrDiario`, el de la ficha, sólo si es fiable; color de `acwrClass`). Quien hoy no puede entrenar lo dice. Los que jugaron 15′ o más, plegados; los que estaban fuera ese día, en una línea. ‹ › para ir a otro partido. «Copiar / Enviar la lista» con el texto hecho (sólo nombres y minutos) |
+| Lo que NO hace | No decide quién hace el compensatorio ni lo apunta en el calendario: lo señala |
+
 ---
 
 ## 7. Flujo de trabajo
@@ -2271,6 +2282,7 @@ Español neutro, técnico, directo. **Sin adulación.** Daniel especifica requis
 - **La monotonía de la tabla semanal del Calendario en el ORDENADOR** sigue saliendo de `calWeekSummary`, que se salta los días libres (11,58 contra 2,02 del Dashboard en la semana del 26/10). En el móvil ya usa la del Dashboard (v630); en el ordenador no se ha tocado porque Daniel pidió no cambiar nada ahí. Falta que decida si se iguala
 
 **Trabajo pendiente:**
+- **Lo de la v991** (§6.49): que Daniel mire el compensatorio el día después del próximo partido, con sus minutos de Handball AI.
 - **Lo de la v988–v990** (§6.48): que Daniel dé las horas de salida de la ida y de la vuelta de los partidos fuera (la duración ya la pone Google Maps), y casa o fuera de los amistosos, la copa y los próximos.
 - **Lo de la v987** (§6.47), **en espera** desde el 1/12/2026: la función y las tablas están escritas en `servidor-avisos/` (5 y 6) y la app ya deja el plan, pero falta subirlas a Supabase. La cuenta con la que entró Daniel no tiene el proyecto (`…bhwqc`): tiene que entrar él con la que lo creó (Claude no escribe contraseñas). Después: meter los teléfonos y el de prueba, preparar el atajo, y que Daniel pegue la clave y cree las 63 automatizaciones (cada 15 min, 8:00–23:30). Que el calendario lleve la hora de cada sesión: hoy los partidos no la tienen.
 - **Lo de la v985–v986** (§6.11.4 y §6.11.5): que Daniel mire el Gimnasio con color con sus datos en su Mac y en el iPhone.

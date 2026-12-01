@@ -7578,6 +7578,8 @@ html[data-theme="dark"] .cua-zl-mas{color:var(--acc-seg,var(--accent))}
         <div><h2 style="margin:0">Perfil de partido <span class="tag" id="pt-badge">sin datos</span></h2>
           <div class="small muted">Tiempo en Z4 y Z5 por minuto jugado, medido en amistosos · sirve para estimar la exigencia en liga</div></div>
       </div>
+      <!-- v991 · quién necesita compensatorio después del partido -->
+      <div class="panel" id="comp-box"></div>
       <!-- v969 · el rendimiento en pista, de Handball AI -->
       <div id="hai-box"></div>
       <!-- v988 · después del partido, en casa y fuera -->
@@ -53412,6 +53414,7 @@ window.ptAuditoria=function(){
 function ptEsc(v){return String(v==null?'':v).replace(/</g,'&lt;').replace(/"/g,'&quot;');}
 function ptFecha(dk){const a=String(dk).split('-');return a.length===3?a[2]+'/'+a[1]:dk;}
 function renderPartidos(){
+  try{if(window.compPinta)compPinta();}catch(e){console.error('bmnava · compensatorio',e);}
   try{if(window.haiPinta)haiPinta();}catch(e){console.error('bmnava · Handball AI',e);}
   try{if(window.viajePinta)viajePinta();}catch(e){console.error('bmnava · viaje',e);}
   const cal=ptPartidosCal(true);
@@ -70921,6 +70924,102 @@ function vjResumenForm(e,dk){const iT=vjIdaTxt(e,dk),vT=vjVtaTxt(e,dk);return (i
 document.addEventListener('input',ev=>{const t=ev.target;if(t&&t.closest&&t.closest('#bmh-viaje [data-vf]'))vjfRecalc(t.dataset.vf);});
 document.addEventListener('change',ev=>{const t=ev.target;if(t&&t.closest&&t.closest('#bmh-viaje [data-vf]'))vjfRecalc(t.dataset.vf);});
 window.viajePinta=viajePinta;window.viajeDatos=viajeDatos;window.vjEditar=vjEditar;window.vjResumenForm=vjResumenForm;
+/* ═══ v991 · Quién necesita compensatorio después del partido ═══
+   Daniel, 1/12/2026 (propuesta 3): con los minutos de Handball AI, quién jugó
+   poco y cómo va su carga, para decidir el compensatorio del día siguiente.
+   · Los minutos: en un partido importado de Handball AI, los de su acta —y
+     quien no está en el acta no fue convocado—. Si no está importado, sólo los
+     apuntados a cada jugador (`nombre::pista`), NUNCA los del equipo
+     (`__pista`): ésos se los pondrían a quien no jugó (la regla de la v825).
+     Sin minutos por jugador, el partido no se juzga y se dice.
+   · «Jugó poco» es menos de COMP_POCO=15 minutos, porteros incluidos: el corte
+     de «participación baja» que la app ya tenía en Cuadrantes, ELEGIDO por
+     Daniel el 1/12/2026. Se descartó la mediana de los que juegan: por
+     definición deja siempre media plantilla debajo (7 por partido, con gente de
+     25–26′).
+   · Las posesiones (las de ataque con él en pista, Handball AI) van al lado:
+     quien sólo entra en ataque o en defensa juega más de lo que dicen sus
+     minutos (Daniel, 29/11/2026).
+   · La carga: su ACWR al acabar el día del partido, el de la ficha
+     (`acwrDiario`), con la banda de siempre, sólo si es fiable.
+   · Quien estaba fuera ese día no entra; quien hoy no puede entrenar, se dice.
+   · La app señala; quién hace el compensatorio lo decide el cuerpo técnico. */
+const CPS={dk:null,memo:null,k:null};
+const COMP_POCO=15;
+function compMinutos(dk){
+  const ps=Object.keys(STATE.players||{}),o={};
+  let hai=null;try{hai=haiIdx()[dk]||null;}catch(e){}
+  if(hai&&Object.keys(hai.j||{}).length){
+    ps.forEach(n=>{const r=hai.j[n];o[n]={min:r&&+r.min>0?+r.min:0,acta:!!r,posn:r?(+r.posn||0):null};});
+    return {j:o,de:'hai',m:hai.m||{}};}
+  const m=(window.sessDurGet?sessDurGet():(STATE.sessDur||{}))[dk]||{};let hay=false;
+  ps.forEach(n=>{const v=m[n+'::pista'];if(v!=null&&v!==''){o[n]={min:+v||0,acta:null,posn:null};hay=true;}});
+  if(!hay)return null;
+  ps.forEach(n=>{if(!o[n])o[n]={min:0,acta:null,posn:null,sinApunte:true};});
+  return {j:o,de:'escrito',m:{}};
+}
+/* los partidos jugados con minutos por jugador, del más reciente al más viejo */
+function compPartidos(){const hoy=dkey(new Date()),s=new Set();
+  try{calPartidosDks().forEach(dk=>{if(dk>=TEMP_INICIO&&dk<=hoy)s.add(dk);});}catch(e){}
+  try{haiPartidos().forEach(o=>{if(o.dk>=TEMP_INICIO&&o.dk<=hoy)s.add(o.dk);});}catch(e){}
+  return [...s].sort().reverse().filter(dk=>compMinutos(dk));}
+function compDatos(dk){
+  const k=(window.BM_DV||0)+'|'+dk+'|'+dkey(new Date());if(CPS.memo&&CPS.k===k)return CPS.memo;
+  const M=compMinutos(dk);if(!M)return null;
+  const hoy=dkey(new Date()),fin=new Date(dkToDate(dk).getTime()+86399000);
+  const gk=n=>{try{return posGroup((STATE.players[n]||{}).pos)==='Portero';}catch(x){return false;}};
+  const est=(n,d)=>{try{const ev=effectiveStatus(n,d);return ev&&ev.status&&NOAV_ST.indexOf(ev.status)>=0?ev.status:null;}catch(x){return null;}};
+  const F=Object.keys(M.j).map(n=>{const x=M.j[n];let ac=null;
+    try{const a=acwrDiario(n,fin)(fin);if(a&&a.rel&&isFinite(a.ratio)&&a.acute>0)ac=a.ratio;}catch(err){}
+    return {n,gk:gk(n),min:x.min,acta:x.acta,posn:x.posn,sinApunte:!!x.sinApunte,fuera:est(n,dk),hoy:est(n,hoy),ac};});
+  F.forEach(f=>{if(f.fuera){f.g='fuera';return;}f.g=f.min<=0?'nojugo':(f.min<COMP_POCO?'poco':'jugo');});
+  const ord=(a,b)=>(a.min-b.min)||a.n.localeCompare(b.n,'es');
+  const e=((STATE.calendar||{})[dk]||[]).find(evEsPartido);
+  CPS.memo={dk,de:M.de,m:M.m,rival:(e&&evRival(e))||(M.m&&M.m.rival)||'',
+    nojugo:F.filter(f=>f.g==='nojugo').sort(ord),poco:F.filter(f=>f.g==='poco').sort(ord),
+    jugo:F.filter(f=>f.g==='jugo').sort((a,b)=>b.min-a.min),fuera:F.filter(f=>f.g==='fuera').sort(ord)};
+  CPS.k=k;return CPS.memo;
+}
+function compFecha(dk){const d=dkToDate(dk);return ['dom','lun','mar','mié','jue','vie','sáb'][d.getDay()]+' '+d.getDate()+'/'+(d.getMonth()+1);}
+function compMinTxt(m){return Math.round(m)+'′';}
+function compTexto(D){const nom=f=>cvCorto(f.n)+' ('+(f.min>0?compMinTxt(f.min):'no jugó')+')';
+  const l=D.nojugo.concat(D.poco).filter(f=>!f.hoy);
+  return 'Compensatorio tras el partido'+(D.rival?' contra '+D.rival:'')+' ('+compFecha(D.dk)+'): '+(l.length?l.map(nom).join(', ')+'.':'nadie.');}
+function compPinta(){const box=document.getElementById('comp-box');if(!box)return;
+  if(window.__RD_CALC){setTimeout(compPinta,700);return;}
+  try{calLoad();}catch(e){}
+  const E=bmEsc,L=compPartidos();
+  if(!L.length){box.innerHTML='<h2>Compensatorio · después del partido</h2><p class="gw-n">Todavía no hay partidos jugados con minutos por jugador: importa el PDF de Handball AI o apunta los minutos de cada uno en el día del partido.</p>';return;}
+  if(!CPS.dk||L.indexOf(CPS.dk)<0)CPS.dk=L[0];
+  const i=L.indexOf(CPS.dk),D=compDatos(CPS.dk);if(!D){box.innerHTML='';return;}
+  const cara=f=>{const ph=(window.photoFor&&photoFor(f.n))||'';return '<span class="cps-av">'+(ph?'<img src="'+ph+'" alt="" loading="lazy">':'<i>'+E(String(f.n).charAt(0))+'</i>')+'</span>';};
+  const acw=f=>f.ac==null?'<span class="cps-ac cps-ac--n">ACWR —</span>':'<span class="cps-ac" style="color:'+colTexto('var(--'+acwrClass(+fmt(f.ac,2).replace(',','.'))+')')+'">ACWR '+fmt(f.ac,2)+'</span>';
+  const sub=f=>{const t=[];
+    if(f.min<=0)t.push(D.de==='hai'?(f.acta?'convocado, no jugó':'no convocado'):(f.sinApunte?'sin minutos apuntados':'no jugó'));
+    else t.push(compMinTxt(f.min)+(f.posn!=null&&D.de==='hai'?' · '+f.posn+(f.posn===1?' posesión':' posesiones')+' en ataque':''));
+    if(f.gk)t.push('portero');
+    if(f.hoy)t.push('hoy: '+String((PHYSTAT[f.hoy]||{}).lab||f.hoy).toLowerCase());
+    return t.join(' · ');};
+  const fila=f=>'<button type="button" class="cps-f'+(f.hoy?' cps-f--hoy':'')+'" onclick="openPlayer(\''+String(f.n).replace(/'/g,"\\'")+'\')">'+cara(f)+'<span class="cps-tx"><b>'+E(f.n)+'</b><small>'+E(sub(f))+'</small></span>'+acw(f)+'</button>';
+  const grupo=(tit,expl,l)=>l.length?'<div class="cps-g"><div class="gw-sub">'+tit+' · '+l.length+'</div>'+(expl?'<p class="cps-ex">'+expl+'</p>':'')+'<div class="cps-l">'+l.map(fila).join('')+'</div></div>':'';
+  const cand=D.nojugo.length+D.poco.length;
+  box.innerHTML='<h2>Compensatorio · después del partido <span class="r cps-nav"><button type="button" class="iconbtn" data-cps="-1"'+(i>=L.length-1?' disabled':'')+' aria-label="Partido anterior">‹</button><span>'+(escRival(D.rival)?escRivalHTML(D.rival,18):'')+E((D.rival||'Partido')+' · '+compFecha(D.dk))+'</span><button type="button" class="iconbtn" data-cps="1"'+(i<=0?' disabled':'')+' aria-label="Partido siguiente">›</button></span></h2>'
+    +'<p class="gw-tit">'+(cand?cand+(cand===1?' jugador jugó':' jugadores jugaron')+' menos de '+COMP_POCO+' minutos o nada'+(D.m&&D.m.gf!=null?' en el '+D.m.gf+'-'+D.m.gc:'')+'.':'Todos los disponibles jugaron '+COMP_POCO+' minutos o más.')+'</p>'
+    +grupo('No jugaron','',D.nojugo)
+    +grupo('Jugaron poco','Menos de '+COMP_POCO+' minutos.',D.poco)
+    +(cand?'<p class="cps-acc"><button type="button" class="btn ghost" data-cps-txt>'+(esMovil()?'Enviar':'Copiar')+' la lista</button></p>':'')
+    +(D.jugo.length?'<details class="cps-det"><summary>Jugaron '+COMP_POCO+' minutos o más · '+D.jugo.length+'</summary><div class="cps-l">'+D.jugo.map(fila).join('')+'</div></details>':'')
+    +(D.fuera.length?'<p class="gw-n">Fuera ese día (no entran): '+D.fuera.map(f=>E(cvCorto(f.n))+' ('+E(String((PHYSTAT[f.fuera]||{}).lab||f.fuera).toLowerCase())+')').join(', ')+'.</p>':'')
+    +'<p class="gw-n">Minutos '+(D.de==='hai'?'del acta de Handball AI':'apuntados en el día del partido')+'. El ACWR es el de su ficha al acabar el día del partido: por debajo de 0,8, también le falta carga. La app los señala; el compensatorio lo decidís vosotros.</p>';
+}
+document.addEventListener('click',e=>{const t=e.target;if(!t||!t.closest)return;
+  const b=t.closest('#comp-box [data-cps]');if(b){const L=compPartidos(),i=L.indexOf(CPS.dk),j=i-(+b.dataset.cps);if(L[j]){CPS.dk=L[j];compPinta();}return;}
+  if(t.closest('#comp-box [data-cps-txt]')){const D=compDatos(CPS.dk);if(D)bmCompartirTexto(compTexto(D));}});
+/* para la tarjeta «Hoy»: el día después (o dos) del último partido con minutos */
+function compHoy(hoy){const L=compPartidos();const dk=L[0];if(!dk)return null;
+  const d=dkRango(dk,hoy).length-1;if(d<1||d>2)return null;
+  const D=compDatos(dk);if(!D)return null;const l=D.nojugo.concat(D.poco).filter(f=>!f.hoy);return l.length?{D,l,d}:null;}
+window.compPinta=compPinta;window.compDatos=compDatos;window.compHoy=compHoy;
 function haiPinta(){const box=document.getElementById('hai-box');if(!box)return;
   if(window.__RD_CALC){setTimeout(haiPinta,600);return;}
   const E=bmEsc,P=haiPartidos();
@@ -71308,6 +71407,7 @@ function hoyDatos(){
   D.ayer=ayer;
   D.sen=(D.refHoy&&D.hayPlan)?hoySenalados(hoy):[];
   D.inf=hoyInformes(hoy);
+  try{D.comp=window.compHoy?compHoy(hoy):null;}catch(e){D.comp=null;}
   return D;
 }
 function hoyHTML(D){
@@ -71323,6 +71423,7 @@ function hoyHTML(D){
   if(D.rpe.length)h+=fila('var(--warn)','RPE de ayer: faltan '+D.rpe.length,nom(D.rpe),bt(rec+' recordatorio','data-brec="rpe" data-dk="'+D.ayer+'"'));
   if(D.sen.length)h+=fila('var(--bad)','Antes de la sesión, mirar a '+D.sen.length,D.sen.slice(0,3).map(x=>esc(cvCorto(x.n))+' ('+x.m.map(m=>m.t).join(' · ')+')').join(' · ')+(D.sen.length>3?' y '+(D.sen.length-3)+' más':''),bt('Ver','data-hoy="sen"'));
   D.inf.forEach(x=>{h+=fila('var(--accent)',esc(x.t),esc(x.s),bt(x.b,'data-hoy="inf" data-k="'+x.k+'" data-v="'+x.v+'"'));});
+  if(D.comp)h+=fila('var(--accent)','Compensatorio tras el partido de '+(D.comp.d===1?'ayer':'anteayer')+': '+D.comp.l.length,nom(D.comp.l.map(f=>f.n)),bt('Ver','data-hoy="comp"'));
   return h;
 }
 function hoyPila(){let p=document.getElementById('bm-pila');if(!p){p=document.createElement('div');p.id='bm-pila';document.body.appendChild(p);}return p;}
@@ -71345,6 +71446,7 @@ document.addEventListener('click',e=>{
   const v=b.dataset.hoy;
   if(v==='parte'){go('parte');setTimeout(()=>{try{exportParte();}catch(err){}},500);return;}
   if(v==='sen'){hoySenHoja();return;}
+  if(v==='comp'){try{go('carga');cargasTab('partidos');}catch(err){}setTimeout(()=>{const x=document.getElementById('comp-box');if(x)x.scrollIntoView({block:'start'});},400);return;}
   if(v==='inf'){const k=b.dataset.k,val=b.dataset.v;
     if(k==='sem'){hoyInfMarca('sem',val);try{bmInformeSemana(dkToDate(val));}catch(err){}}
     else if(k==='par'){hoyInfMarca('par',val);try{bmInformePartido(val);}catch(err){}}
@@ -71716,8 +71818,8 @@ window.pcapElegir=pcapElegir;window.pcapLeer=pcapLeer;window.pcapImagen=pcapImag
    ============================================================ */
 (function(){
 'use strict';
-/*BUILD:2026-12-01.4*/
-const VER_ACTUAL='2026-12-01.4';
+/*BUILD:2026-12-01.5*/
+const VER_ACTUAL='2026-12-01.5';
 window.__BUILD=VER_ACTUAL;
 /* v791 · La marca de ESTE archivo, leída de su propio texto. El 17/11/2026 se
    subió la versión cambiando VER_ACTUAL y no la marca de arriba: el servidor
@@ -72423,6 +72525,23 @@ html[data-theme="dark"]{--gf-pot:#d35a9c;--gf-inf:#4a7bea;--gf-sup:#40d6c3;--gf-
 .vj-t .vj-de{display:block;font-size:11px;color:var(--muted)}
 .vj-t .vj-n{text-align:right;white-space:nowrap}
 .pv-viaje{display:block;font-size:12.5px;color:var(--muted);margin-top:2px}
+/* v991 · compensatorio después del partido */
+#comp-box .cps-nav{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:500;color:var(--txt)}
+#comp-box .cps-nav>span{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.cps-g{margin-top:12px}
+.cps-ex{margin:-2px 0 6px;font-size:12px;color:var(--muted)}
+.cps-l{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:6px 14px}
+.cps-f{display:flex;align-items:center;gap:10px;border:none;background:none;padding:6px 4px;border-radius:10px;font:inherit;color:var(--txt);text-align:left;cursor:pointer;min-width:0}
+.cps-f:hover{background:var(--panel2)}
+.cps-av{width:34px;height:34px;border-radius:50%;overflow:hidden;flex:none;background:var(--panel2);display:flex;align-items:center;justify-content:center}
+.cps-av img{width:100%;height:100%;object-fit:cover}.cps-av i{font-style:normal;font-weight:600;color:var(--muted)}
+.cps-tx{flex:1;min-width:0;display:flex;flex-direction:column}
+.cps-tx b{font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cps-tx small{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.cps-f--hoy .cps-tx b{color:var(--muted)}
+.cps-ac{font-size:12.5px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}.cps-ac--n{color:var(--muted2);font-weight:500}
+.cps-acc{margin:12px 0 0}
+.cps-det{margin-top:12px}.cps-det>summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--acc-seg,var(--accent));padding:6px 0}
 .pv-vnota{font-size:12.5px;color:var(--muted);margin:10px 0 0}
 .pv-vnota b{color:var(--txt)}
 @media(max-width:760px),(max-height:500px) and (orientation:landscape) and (pointer:coarse){
@@ -72444,6 +72563,10 @@ html[data-theme="dark"]{--gf-pot:#d35a9c;--gf-inf:#4a7bea;--gf-sup:#40d6c3;--gf-
   .vjf select,.vjf input{min-height:44px;font-size:16px}
   .vjf-r{grid-template-columns:58px minmax(0,1fr) 106px}
   .vjf-acc .btn{min-height:44px}
+  .cps-f{min-height:44px}
+  #comp-box .cps-nav .iconbtn{min-width:44px;min-height:44px}
+  #comp-box h2{flex-wrap:wrap}
+  .cps-det>summary,.cps-acc .btn{min-height:44px}
   .cal-vj-b{min-height:44px}
 }
 /* v978 · el mensaje de cobro, discreto: no compite con «cobrar» */
