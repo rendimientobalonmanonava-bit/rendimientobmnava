@@ -2249,6 +2249,18 @@ Daniel, 1/12/2026, de cinco propuestas: *«vamos con la 3»*. Cargas › Perfil 
 | Qué enseña | No jugaron (convocado o no convocado) y jugaron poco, cada uno con sus minutos, sus posesiones en ataque (Handball AI) y su **ACWR al acabar el día del partido** (`acwrDiario`, el de la ficha, sólo si es fiable; color de `acwrClass`). Quien hoy no puede entrenar lo dice. Los que jugaron 15′ o más, plegados; los que estaban fuera ese día, en una línea. ‹ › para ir a otro partido. «Copiar / Enviar la lista» con el texto hecho (sólo nombres y minutos) |
 | Lo que NO hace | No decide quién hace el compensatorio ni lo apunta en el calendario: lo señala |
 
+#### 6.50 Después del partido, la semana previa y el mes en una hoja (v992–v994)
+
+Daniel, 1/12/2026, de cinco propuestas más: *«me gusta la 7, la 9 y la 10, dale caña»*.
+
+| Elemento | Regla |
+|---|---|
+| v992 · Cómo se levantan los que más jugaron | En el mismo bloque que el compensatorio (§6.49), que pasa a llamarse «Después del partido · compensatorio y recuperación»: los que jugaron 15′ o más, de más a menos minutos, cada uno con **el parte del día siguiente**: la recuperación del Resumen (0–100, con el punto de `recSev`) y su diferencia con **su media de la temporada** (la de «en casa y fuera», `viajeNormal`), y debajo el dolor muscular y las horas de sueño contra lo suyo. El titular cuenta cuántos de los que respondieron se levantaron por debajo de 75 (el corte de `recSev`). Si el día siguiente aún no ha llegado, lo dice |
+| v993 · La semana antes de cada partido | Cargas › Perfil de partido (`#pre-box`, `prePinta`). Por cada partido de Handball AI, del equipo: la carga de los 7 días anteriores (la del Dashboard, `cgSerieEquipo`: la media por jugador de cada día, sumada), el readiness medio de esa mañana de los que respondieron (`haiFis`, con 3 como mínimo), el viaje de ida (`vjIdaH`, con la hora de salida si está), y del acta, resultado, eficacia y pérdidas. **La referencia de cada columna es la mediana de los partidos**: la raya de la carga y las flechas ▲▼ (en las pérdidas ▲ es peor). Ganados contra perdidos sólo con `VIAJE_MIN` de cada; si no, se dice. Describe, no demuestra causa |
+| v994 · El mes en una hoja | `bmInformeMes(k)`: dos hojas A4 en el visor de los documentos, con el estilo del informe del entrenador, desde el menú «⋯», la búsqueda y la tarjeta «Hoy» (los cinco primeros días del mes, el del mes pasado). Hoja 1: los partidos (escudo, resultado, el mejor de Handball AI y cómo se levantaron al día siguiente), los seis que más rindieron (puntuación y por 10 posesiones, sólo con `HAI_POS_MIN` posesiones por partido jugado de media), máximo goleador, el que más rinde por lo que juega, porteros y los minutos de cada uno. Hoja 2: sesiones de pista y gimnasio, UA por jugador y semana, RPE, intensidad que salió (`bieMeses`), con el grupo (`partDatos`, v965), cómo se levantan, horas de sueño, lesiones nuevas, y **quién no ha estado con el grupo y por qué** (las categorías de Disponibilidad). **Todo contra el mes anterior**: la flecha da la dirección y el color sólo donde se sabe qué lado es mejor (bajar va en gris, como en la carta). ‹ › para cambiar de mes; «Exportar imagen» y PDF. Abre en el mes en curso si ya tiene partidos jugados; si no, en el anterior |
+| Un número de cuatro cifras | `toLocaleString('es-ES')` **no pone el punto de miles por debajo de 10.000** (3470 en vez de 3.470). `preMiles` lo pone siempre |
+| Comprobado | Con tus datos reales, cargados en memoria en tu app sin guardar nada (el código se leyó de una rama de prueba, borrada después): noviembre, el último partido y la tabla de los 11 partidos de Handball AI, a 1.440 y a 375 px, sin desbordes, toques de 44 px |
+
 ---
 
 ## 7. Flujo de trabajo
@@ -2282,6 +2294,7 @@ Español neutro, técnico, directo. **Sin adulación.** Daniel especifica requis
 - **La monotonía de la tabla semanal del Calendario en el ORDENADOR** sigue saliendo de `calWeekSummary`, que se salta los días libres (11,58 contra 2,02 del Dashboard en la semana del 26/10). En el móvil ya usa la del Dashboard (v630); en el ordenador no se ha tocado porque Daniel pidió no cambiar nada ahí. Falta que decida si se iguala
 
 **Trabajo pendiente:**
+- **Lo de la v992–v994** (§6.50): que Daniel mire el informe del mes de noviembre y la semana antes de cada partido con sus datos, y diga si les falta algo.
 - **Lo de la v991** (§6.49): que Daniel mire el compensatorio el día después del próximo partido, con sus minutos de Handball AI.
 - **Lo de la v988–v990** (§6.48): que Daniel dé las horas de salida de la ida y de la vuelta de los partidos fuera (la duración ya la pone Google Maps), y casa o fuera de los amistosos, la copa y los próximos.
 - **Lo de la v987** (§6.47), **en espera** desde el 1/12/2026: la función y las tablas están escritas en `servidor-avisos/` (5 y 6) y la app ya deja el plan, pero falta subirlas a Supabase. La cuenta con la que entró Daniel no tiene el proyecto (`…bhwqc`): tiene que entrar él con la que lo creó (Claude no escribe contraseñas). Después: meter los teléfonos y el de prueba, preparar el atajo, y que Daniel pegue la clave y cree las 63 automatizaciones (cada 15 min, 8:00–23:30). Que el calendario lleve la hora de cada sesión: hoy los partidos no la tienen.
