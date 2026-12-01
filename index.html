@@ -23315,6 +23315,74 @@ function bmFaltaWell(dk){
     return true;
   }).sort((a,b)=>a.localeCompare(b,'es'));
 }
+/* ═══ v987 · Recordatorios por WhatsApp: el plan de cada día ═══
+   Daniel, 30/11/2026: recordatorio por privado a quien no ha rellenado el
+   wellness o el RPE, desde su WhatsApp personal y sin tocar nada. Lo manda su
+   iPhone (Atajos) y quién falta lo decide la función `recordatorios` de su
+   Supabase, que lee las hojas EN VIVO. Lo que esa función no puede calcular
+   —las horas de las sesiones, quién está con la selección o fuera, el plan
+   individual— lo deja escrito aquí la app, con sus propias reglas, en
+   `bmnava_recplan` (se sincroniza como cualquier dato del equipo):
+   · Wellness: 3 h antes del partido; si no hay partido, 60 min antes del
+     primer entreno de pista; si no hay entreno, a las 15:00. Si la sesión de
+     pista no tiene hora en el calendario, a las 10:00 (antes de casi cualquier
+     entreno). Esperados: los
+     que cuentan para el parte (`playerGroupEligibility`) menos la selección.
+   · RPE: 3 h después del inicio de la ÚLTIMA sesión del día (pista, gimnasio
+     o partido). Esperados: los que no están fuera (`NOAV_ST`) ni tienen el
+     plan individual en «no entrena» — la regla de `bmFaltaRPE`.
+   Del día de hoy y los siete siguientes, para que valga aunque nadie abra la
+   app ese día. Sólo se escribe si cambia. */
+const RECP_LS='bmnava_recplan';
+function recHm(min){min=Math.max(0,Math.min(23*60+45,Math.round(min)));return String(Math.floor(min/60)).padStart(2,'0')+':'+String(min%60).padStart(2,'0');}
+function recMin(t){const m=/^(\d{1,2}):(\d{2})/.exec(String(t||''));return m?(+m[1])*60+(+m[2]):null;}
+function recPlanDia(dk){
+  const evs=((STATE.calendar||{})[dk]||[]).filter(e=>e&&!evSP(e)&&evBloque(e));
+  const conHora=evs.filter(e=>recMin(e.time)!=null);
+  const par=conHora.filter(evEsPartido).sort((a,b)=>recMin(a.time)-recMin(b.time))[0];
+  const pista=conHora.filter(e=>evBloque(e)==='pista'&&!evEsPartido(e)).sort((a,b)=>recMin(a.time)-recMin(b.time))[0];
+  let well,wPor;
+  if(par){well=recHm(recMin(par.time)-180);wPor='partido '+par.time;}
+  else if(pista){well=recHm(recMin(pista.time)-60);wPor='entreno '+pista.time;}
+  else if(evs.some(e=>evBloque(e)==='pista')){well='10:00';wPor='sesión de pista sin hora';}
+  else{well='15:00';wPor='sin entreno';}
+  let rpe=null,rPor='';
+  if(conHora.length){const u=conHora.slice().sort((a,b)=>recMin(b.time)-recMin(a.time))[0];rpe=recHm(recMin(u.time)+180);rPor=(evEsPartido(u)?'partido ':(evBloque(u)==='gym'?'gimnasio ':'entreno '))+u.time;}
+  else if(evs.length){rpe='21:00';rPor='sesión sin hora';}
+  const ns=Object.keys(STATE.players||{});
+  const wEsp=ns.filter(n=>{try{if(!playerGroupEligibility(n,dk).eligible)return false;}catch(e){}try{if(conLaSeleccion(n,dk))return false;}catch(e){}return true;});
+  const rEsp=rpe?ns.filter(n=>{try{const ev=effectiveStatus(n,dk);if(ev&&ev.status&&NOAV_ST.indexOf(ev.status)>=0)return false;}catch(e){}try{if(calAjDe(dk,n)==='no')return false;}catch(e){}return true;}):[];
+  return {well,wPor,rpe,rPor,wEsp:wEsp.sort(),rEsp:rEsp.sort()};
+}
+function recPlanCalcula(){
+  const dias={};const d0=new Date();
+  for(let i=0;i<=7;i++){const d=new Date(d0);d.setDate(d0.getDate()+i);const dk=dkey(d);dias[dk]=recPlanDia(dk);}
+  const vu=el=>{try{return (document.getElementById(el)||{}).value||'';}catch(e){return '';}};
+  return {v:1,fuentes:{well:(vu('url-wellness').trim()||CONFIG.sources.wellness||''),rpe:(vu('url-rpe').trim()||CONFIG.sources.rpe||'')},
+    jugadores:Object.keys(STATE.players||{}).sort(),dias};
+}
+let RECP_T=null;
+function recPlanGuarda(){
+  try{
+    if(STATE.mode!=='live'||window.__RD_CALC||!Object.keys(STATE.players||{}).length)return false;
+    if(typeof BAJA_SALIDA_I==='number'&&BAJA_SALIDA_I>=0)return false;
+    try{calLoad();}catch(e){}
+    const p=recPlanCalcula(),txt=JSON.stringify(p);
+    let antes=null;try{const a=JSON.parse(localStorage.getItem(RECP_LS)||'null');if(a){delete a.upd;antes=JSON.stringify(a);}}catch(e){}
+    if(antes===txt)return false;
+    p.upd=new Date().toISOString();
+    localStorage.setItem(RECP_LS,JSON.stringify(p));return true;
+  }catch(e){console.warn('bmnava · plan de recordatorios',e);return false;}
+}
+function recPlanPronto(){clearTimeout(RECP_T);RECP_T=setTimeout(recPlanGuarda,4000);}
+window.recPlanGuarda=recPlanGuarda;window.recPlanDia=recPlanDia;
+/* Se recalcula tras cada pintado general y cada cambio del calendario o del
+   plan individual. Los envoltorios se ponen al cargar: renderAll y calPersist
+   viven en bloques que se leen después de éste. */
+function recPlanEngancha(){['renderAll','calPersist','calAjSet'].forEach(fn=>{const f=window[fn];if(typeof f!=='function'||f.__recp)return;
+  const w=function(){const r=f.apply(this,arguments);try{recPlanPronto();}catch(e){}return r;};w.__recp=1;try{Object.keys(f).forEach(k=>{try{w[k]=f[k];}catch(_){}});}catch(e){}window[fn]=w;});}
+if(document.readyState==='complete')setTimeout(recPlanEngancha,0);else window.addEventListener('load',()=>setTimeout(recPlanEngancha,0));
+setInterval(()=>{try{if(!document.hidden)recPlanGuarda();}catch(e){}},10*60*1000);
 function bmFaltanDatos(){
   try{calLoad();}catch(e){}
   const hoy=dkey(new Date());
@@ -71339,8 +71407,8 @@ window.pcapElegir=pcapElegir;window.pcapLeer=pcapLeer;window.pcapImagen=pcapImag
    ============================================================ */
 (function(){
 'use strict';
-/*BUILD:2026-11-30.11*/
-const VER_ACTUAL='2026-11-30.11';
+/*BUILD:2026-12-01.1*/
+const VER_ACTUAL='2026-12-01.1';
 window.__BUILD=VER_ACTUAL;
 /* v791 · La marca de ESTE archivo, leída de su propio texto. El 17/11/2026 se
    subió la versión cambiando VER_ACTUAL y no la marca de arriba: el servidor
