@@ -70673,6 +70673,24 @@ const VJ_DIAS=[[-2,'2 días antes'],[-1,'día antes'],[0,'partido'],[1,'día sig
 const VJ_DIAZ={'-2':'dos días antes','-1':'el día antes','0':'día del partido','1':'el día siguiente','2':'dos días después'};
 const VJ_VT={noche:'Llegan antes de medianoche',madr:'Llegan después de medianoche',duerme:'Duermen fuera'};
 const VJ_EJES=[['llega','Llegada a casa'],['sale','Salida de la ida'],['horas','Horas de viaje (ida)']];
+/* v990 · Daniel, 1/12/2026: «pon tú las horas de duración del viaje; siempre
+   salimos de Nava de la Asunción y el pabellón de cada equipo está publicado
+   en ASOBAL». El pabellón de cada club es el de su ficha en asobal.es; la
+   duración y los kilómetros, la ruta más rápida de Google Maps en COCHE desde
+   Nava de la Asunción, consultada el VJ_GMAPS_FECHA. El autobús suele tardar
+   algo más y no se corrige: no hay con qué. Vale sólo para un partido FUERA
+   contra un equipo de esta lista (un campo neutral no es su pabellón), y sólo
+   cuando no hay ni salida y llegada ni horas puestas a mano. */
+const VJ_GMAPS_FECHA='2026-12-01';
+const VJ_GMAPS={ADE:{min:133,km:236,pab:'Palacio de los Deportes de León'},ATV:{min:58,km:68,pab:'Polideportivo Huerta del Rey (Valladolid)'},
+  BAR:{min:443,km:678,pab:'Palau Blaugrana (Barcelona)'},BID:{min:268,km:420,pab:'Pabellón Artaleku (Irun)'},
+  CAS:{min:210,km:346,pab:'Quijote Arena (Ciudad Real)'},CNG:{min:302,km:517,pab:'Pabellón O Gatañal (Cangas)'},
+  CQN:{min:197,km:311,pab:'Pabellón El Sargal (Cuenca)'},EON:{min:330,km:568,pab:'Pabellón Pitiu Rochel (Alicante)'},
+  GRA:{min:452,km:695,pab:"Palau d'Esports de Granollers"},LOG:{min:201,km:322,pab:'Palacio de los Deportes de La Rioja (Logroño)'},
+  PGE:{min:361,km:601,pab:'Pabellón Alcalde Miguel Salas (Puente Genil)'},PSG:{min:328,km:524,pab:'Pabellón Port de Sagunt (Puerto de Sagunto)'},
+  SEV:{min:349,km:588,pab:'Centro Deportivo Amate (Sevilla)'},TLV:{min:174,km:286,pab:'Pabellón Vicente Trueba (Torrelavega)'},
+  VDA:{min:96,km:119,pab:'Pabellón Santiago Manguán (Aranda de Duero)'}};
+function vjGm(e,dk){try{if(!e||evSedeDe(e,dk).s!=='fuera')return null;const k=escRival(evRival(e));return k&&VJ_GMAPS[k]||null;}catch(x){return null;}}
 function evSedeDe(e,dk){if(e&&PARTIDO_SEDE[e.sede])return {s:e.sede,de:'calendario'};
   try{const o=haiIdx()[dk];if(o&&o.m&&typeof o.m.local==='boolean')return {s:o.m.local?'casa':'fuera',de:'Handball AI'};}catch(x){}return {s:'',de:''};}
 /* un tramo, en minutos desde las 00:00 del día del partido */
@@ -70696,8 +70714,10 @@ function vjTramoTxt(dk,t){const v=vjTramo(t);if(!v)return '';
   const a=v.s!=null?vjWd(dk,vjDia(dk,v.s))+' '+vjHm(v.s):'¿?';
   const b=v.l!=null?((v.s==null||vjDia(dk,v.l)!==vjDia(dk,v.s))?vjWd(dk,vjDia(dk,v.l))+' ':'')+vjHm(v.l):'¿?';
   return a+' → '+b+(v.h!=null?' · '+fmtDur(v.h):'');}
-function vjIdaTxt(e,dk){const t=vjTramoTxt(dk,e&&e.ida);if(t)return t;const h=e&&+e.viaje;return h>0?fmtH(h)+' h':'';}
-function vjVtaTxt(e,dk){const t=vjTramoTxt(dk,e&&e.vta);if(t)return t;return e&&PARTIDO_VUELTA[e.vuelta]?PARTIDO_VUELTA[e.vuelta].toLowerCase():'';}
+function vjIdaTxt(e,dk){const t=vjTramoTxt(dk,e&&e.ida);if(t)return t;const h=e&&+e.viaje;if(h>0)return fmtH(h)+' h';const g=vjGm(e,dk);return g?'≈ '+fmtDur(g.min/60)+' · Google Maps':'';}
+function vjVtaTxt(e,dk){const t=vjTramoTxt(dk,e&&e.vta);if(t)return t;if(e&&PARTIDO_VUELTA[e.vuelta])return PARTIDO_VUELTA[e.vuelta].toLowerCase();const g=vjGm(e,dk);return g?'≈ '+fmtDur(g.min/60)+' · Google Maps':'';}
+/* la duración de la ida y de dónde sale: la puesta (horas o salida y llegada) o la de Google Maps */
+function vjIdaH(e,dk){const h=evViajeH(e);if(h!=null)return {h,de:'puesta'};const g=vjGm(e,dk);return g?{h:vjR1(g.min/60),de:'gmaps'}:{h:null,de:''};}
 function viajeNormal(){const W={};(STATE.wellness||[]).forEach(w=>{if(!w||!w.dk||w.dk<TEMP_INICIO)return;(W[w.name]=W[w.name]||{})[w.dk]=w;});
   const med={};Object.keys(W).forEach(n=>{const v=Object.values(W[n]);const mm=f=>{const a=v.map(f).filter(x=>x!=null&&isFinite(x));return a.length?a.reduce((p,q)=>p+q,0)/a.length:null;};
     med[n]={rec:mm(w=>recPct(twVal(w))),fatiga:mm(w=>+w.fatiga||null),doms:mm(w=>+w.doms||null),sueno:mm(w=>+w.sueno||null),horas:mm(w=>w.horas_sueno>0?+w.horas_sueno:null)};});
@@ -70709,7 +70729,7 @@ function viajeDatos(){
   calPartidosDks().filter(dk=>dk>=TEMP_INICIO).forEach(dk=>{
     const e=((STATE.calendar||{})[dk]||[]).find(evEsPartido),sd=evSedeDe(e,dk),casa=sd.s==='casa';
     const ida=casa?null:vjTramo(e&&e.ida),vta=casa?null:vjTramo(e&&e.vta);
-    const P={dk,e,rival:evRival(e),comp:e&&e.competicion,sede:sd.s,sedeDe:sd.de,viaje:casa?0:evViajeH(e),vtaH:casa?0:evVtaH(e),
+    const P={dk,e,rival:evRival(e),comp:e&&e.competicion,sede:sd.s,sedeDe:sd.de,viaje:casa?0:vjIdaH(e,dk).h,viajeDe:casa?'':vjIdaH(e,dk).de,vtaH:casa?0:evVtaH(e),
       sale:ida?ida.s:null,llega:vta?vta.l:null,vtipo:casa?'':vjVtipo(e),
       vuelta:e&&PARTIDO_VUELTA[e.vuelta]?e.vuelta:'',pasado:dkSumaDias(dk,1)<=hoy,md:{}};
     if(P.pasado){
@@ -70780,7 +70800,7 @@ function viajePinta(){const box=document.getElementById('viaje-box');if(!box)ret
     +'<div class="vj-x"><span style="left:10%">en casa</span>'+(X?X.ticks.map(t=>'<span style="left:'+xv(t.v).toFixed(1)+'%">'+E(t.t)+'</span>').join(''):'')+(xCol?'<span style="left:94%">fuera, sin dato</span>':'')+'</div>'
     +(X&&X.dias.length?'<div class="vj-xd">'+X.dias.map(d=>'<span style="left:'+xv(d.v).toFixed(1)+'%">'+E(d.t)+'</span>').join('')+'</div>':'')+'</div>';
   const ejes='<div class="vj-ejes" role="group" aria-label="Qué se pone en el eje">'+VJ_EJES.map(([k,l])=>'<button type="button" data-vj-eje="'+k+'" aria-pressed="'+(k===eje)+'"'+(k===eje?' class="on"':'')+'>'+E(l)+'</button>').join('')+'</div>';
-  const ejeNota=eje==='llega'?'La llegada a casa de la vuelta, respecto al día del partido.':eje==='sale'?'La salida de la ida, respecto al día del partido: cuanto más a la izquierda, antes se levantan.':'La duración de la ida.';
+  const ejeNota=eje==='llega'?'La llegada a casa de la vuelta, respecto al día del partido.':eje==='sale'?'La salida de la ida, respecto al día del partido: cuanto más a la izquierda, antes se levantan.':'La duración de la ida: la vuestra si está puesta; si no, la de Google Maps en coche desde Nava.';
   /* ② casa contra fuera, al día siguiente y a los dos días */
   const barra=(c,v,mx,cl)=>{if(v==null)return '<span class="vj-b"></span>';const w=Math.min(50,Math.abs(v)/mx*50);return '<span class="vj-b"><i class="vj-b0"></i><i class="'+cl+'" style="'+(v>=0?'left:50%':'right:50%')+';width:'+w.toFixed(1)+'%"></i></span>';};
   const comp=[1,2].map(kd=>'<div class="vj-cmp"><div class="gw-sub">'+(kd===1?'Al día siguiente':'Dos días después')+'</div>'+VIAJE_IT.map(([c,lab,u,bueno])=>{
@@ -70806,7 +70826,7 @@ function viajePinta(){const box=document.getElementById('viaje-box');if(!box)ret
   const sel=(p,opc,cur)=>'<select data-vj="'+p.dk+'" data-c="sede" aria-label="Casa o fuera"><option value="">—</option>'+Object.keys(opc).map(k=>'<option value="'+k+'"'+(cur===k?' selected':'')+'>'+opc[k]+'</option>').join('')+'</select>';
   const fila=p=>{const ed=(p.e&&p.e.sede)||'';const md1=p.md[1],md2=p.md[2],iT=vjIdaTxt(p.e,p.dk),vT=vjVtaTxt(p.e,p.dk);
     const vj=p.sede==='casa'?'<span class="vj-nada">—</span>'
-      :'<button type="button" class="vj-ed" data-vje="'+p.dk+'">'+((iT||vT)?'<span><b>Ida</b> '+E(iT||'—')+'</span><span><b>Vuelta</b> '+E(vT||'—')+'</span>':'<span class="vj-pon">Poner salida y llegada</span>')+'</button>';
+      :'<button type="button" class="vj-ed" data-vje="'+p.dk+'">'+((iT||vT)?'<span><b>Ida</b> '+E(iT||'—')+'</span><span><b>Vuelta</b> '+E(vT||'—')+'</span>'+(!vjTramo(p.e&&p.e.ida)&&!vjTramo(p.e&&p.e.vta)?'<span class="vj-pon">Poner salida y llegada</span>':''):'<span class="vj-pon">Poner salida y llegada</span>')+'</button>';
     return '<tr><td>'+gymFechaCorta(p.dk)+(p.e&&p.e.time?'<small class="vj-de">'+E(p.e.time)+'</small>':'')+'</td><td class="vj-riv">'+(escRival(p.rival)?escRivalHTML(p.rival,18):'')+'<span>'+E(p.rival||'Partido')+'</span></td>'
       +'<td>'+sel(p,PARTIDO_SEDE,ed||'')+(!ed&&p.sedeDe==='Handball AI'?'<small class="vj-de">'+E(PARTIDO_SEDE[p.sede])+' · Handball AI</small>':'')+'</td>'
       +'<td class="vj-vjc">'+vj+'</td>'
@@ -70823,7 +70843,7 @@ function viajePinta(){const box=document.getElementById('viaje-box');if(!box)ret
     +vtBloque
     +'<p class="gw-n">Cada jugador contra su propia media de la temporada; cuentan los que jugaron minutos en ese partido. La recuperación es la del Resumen (0–100); la fatiga, el dolor muscular y el sueño van del 1 al 5 (más alto, peor). Cada partido pesa lo mismo. <b>Describe lo que ha pasado, no demuestra que sea por el viaje</b>: el rival y los minutos también cuentan.</p>'
     +'<div class="gw-sub" style="margin-top:16px">Los partidos · márcalos aquí</div>'
-    +((sinSede||sinViaje)?'<p class="gw-n">'+[sinSede?sinSede+(sinSede===1?' partido jugado sin casa o fuera':' partidos jugados sin casa o fuera'):'',sinViaje?sinViaje+(sinViaje===1?' partido fuera sin la salida y la llegada':' partidos fuera sin la salida y la llegada'):''].filter(Boolean).join(' y ')+'.</p>':'')
+    +((sinSede||sinViaje)?'<p class="gw-n">'+[sinSede?sinSede+(sinSede===1?' partido jugado sin casa o fuera':' partidos jugados sin casa o fuera'):'',sinViaje?sinViaje+(sinViaje===1?' partido fuera sin la salida y la llegada':' partidos fuera sin la salida y la llegada'):''].filter(Boolean).join(' y ')+'.'+(sinViaje?' Mientras, la duración es la de Google Maps en coche desde Nava de la Asunción ('+gymFechaCorta(VJ_GMAPS_FECHA)+'); el autobús suele tardar algo más.':'')+'</p>':'')
     +tabla;
 }
 /* casa o fuera, desde la tabla, va al calendario, a su partido. Poner «en casa»
@@ -70853,7 +70873,8 @@ function vjEditar(dk,id){
   const h='<div class="vjf" data-dk="'+E(dk)+'" data-id="'+E(e.id||'')+'">'
     +'<p class="vjf-cab">'+E((PARTIDO_COMP[e.competicion]?PARTIDO_COMP[e.competicion]+' · ':'')+'Partido el '+vjWd(dk,0)+' '+gymFechaCorta(dk)+(e.time?' a las '+e.time:''))+'</p>'
     +'<label class="vjf-sede">Casa o fuera<select data-vf="sede"><option value="">—</option>'+Object.keys(PARTIDO_SEDE).map(k=>'<option value="'+k+'"'+((e.sede||sd.s)===k?' selected':'')+'>'+PARTIDO_SEDE[k]+'</option>').join('')+'</select></label>'
-    +'<div class="vjf-tramos">'+tramo('ida','Ida',e.ida,0,0)+tramo('vta','Vuelta',e.vta,0,0)+ant+'</div>'
+    +'<div class="vjf-tramos">'+(()=>{const k=escRival(riv),g=k&&VJ_GMAPS[k];return g?'<p class="vjf-gm" data-gm="'+g.min+'">Desde Nava de la Asunción hasta el '+E(g.pab)+': <b>'+fmtDur(g.min/60)+'</b> en coche, '+g.km+' km, según Google Maps. Pon la hora de salida y la llegada se propone sola; cámbiala si fue otra.</p>':'';})()
+      +tramo('ida','Ida',e.ida,0,0)+tramo('vta','Vuelta',e.vta,0,0)+ant+'</div>'
     +'<p class="vjf-casa">En casa no hay viaje.</p>'
     +'<div class="vjf-acc"><button type="button" class="btn ghost" data-vf-no>Cancelar</button><button type="button" class="btn" data-vf-ok>Guardar</button></div></div>';
   bmHoja({id:'viaje',titulo:'Viaje · '+(riv||'Partido'),html:h,clase:'bm-vjh'});
@@ -70863,6 +70884,11 @@ function vjfLee(){const f=document.querySelector('#bmh-viaje .vjf');if(!f)return
   const tr=k=>({sd:+g(k+'.sd')||0,sh:g(k+'.sh'),ld:+g(k+'.ld')||0,lh:g(k+'.lh')});
   return {f,dk:f.dataset.dk,id:f.dataset.id,sede:g('sede'),ida:tr('ida'),vta:tr('vta')};}
 function vjfRecalc(cambio){const L=vjfLee();if(!L)return;const f=L.f;
+  /* v990 · con la salida puesta y la llegada vacía, se propone la de Google Maps */
+  const gmEl=f.querySelector('[data-gm]'),gm=gmEl?+gmEl.dataset.gm:0;
+  f.classList.toggle('vjf--nf',L.sede!=='fuera');
+  if(gm&&L.sede==='fuera')['ida','vta'].forEach(k=>{const t=L[k];if(cambio===k+'.sh'&&/^\d{1,2}:\d{2}$/.test(t.sh)&&!t.lh){const m=vjMin(t.sd,t.sh)+gm,d=Math.floor(m/1440);
+    if(d<=2){const sd=f.querySelector('[data-vf="'+k+'.ld"]'),sh=f.querySelector('[data-vf="'+k+'.lh"]');if(sd&&sh){sd.value=String(d);sh.value=vjHm(m);t.ld=d;t.lh=vjHm(m);}}}});
   /* una llegada antes de la salida, el mismo día, es la madrugada siguiente */
   ['ida','vta'].forEach(k=>{const t=L[k];if(cambio&&(cambio===k+'.sh'||cambio===k+'.lh')&&/\d/.test(t.sh)&&/\d/.test(t.lh)&&t.ld===t.sd&&vjMin(0,t.lh)<vjMin(0,t.sh)&&t.sd<2){
     const s=f.querySelector('[data-vf="'+k+'.ld"]');if(s){s.value=String(t.sd+1);t.ld=t.sd+1;}}});
@@ -71690,8 +71716,8 @@ window.pcapElegir=pcapElegir;window.pcapLeer=pcapLeer;window.pcapImagen=pcapImag
    ============================================================ */
 (function(){
 'use strict';
-/*BUILD:2026-12-01.3*/
-const VER_ACTUAL='2026-12-01.3';
+/*BUILD:2026-12-01.4*/
+const VER_ACTUAL='2026-12-01.4';
 window.__BUILD=VER_ACTUAL;
 /* v791 · La marca de ESTE archivo, leída de su propio texto. El 17/11/2026 se
    subió la versión cambiando VER_ACTUAL y no la marca de arriba: el servidor
@@ -72385,6 +72411,8 @@ html[data-theme="dark"]{--gf-pot:#d35a9c;--gf-inf:#4a7bea;--gf-sup:#40d6c3;--gf-
 .vjf-d:empty{display:none}
 .vjf-d.mal{color:var(--warn-text)}
 .vjf-ant{margin:0;font-size:var(--fs-sm);color:var(--muted)}
+.vjf-gm{margin:0;font-size:var(--fs-sm);color:var(--muted);line-height:1.4}
+.vjf--nf .vjf-gm{display:none}.vjf-gm b{color:var(--txt);font-weight:600}
 .vjf-casa{display:none;margin:0;font-size:var(--fs-sm);color:var(--muted)}
 .vjf--casa .vjf-tramos{display:none}.vjf--casa .vjf-casa{display:block}
 .vjf-acc{display:flex;justify-content:flex-end;gap:8px}
