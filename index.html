@@ -72089,7 +72089,8 @@ function entDatos(){
   juegan.forEach(n=>{const p=STATE.players[n]||{};
     if(!(p.last&&p.last.dk===dk&&p.readiness!=null&&isFinite(p.readiness))){lleg.sin.push({n});return;}
     const rd=Math.round(p.readiness),sv=recSev(rd),por=[];
-    Object.keys(ENT_POR).forEach(k=>{const z=p.z&&p.z[k];if(z&&z.alertSev)por.push(ENT_POR[k]);});
+    const al=k=>!!(p.z&&p.z[k]&&p.z[k].alertSev);
+    Object.keys(ENT_POR).forEach(k=>{if(!al(k))return;if(k==='sueno'&&al('horas_sueno')){por.push('ha dormido menos y peor de lo normal');return;}if(k==='horas_sueno'&&al('sueno'))return;por.push(ENT_POR[k]);});
     if(p.last.dolor&&p.last.zona)por.push('le duele: '+String(p.last.zona).toLowerCase());
     lleg[sv].push({n,rd,por});});
   /* qué hacer: los grupos del cuadrante, sólo con el parte de ese día */
@@ -72114,8 +72115,8 @@ function entDatos(){
   const sem=dias.map(x=>{const E=((STATE.calendar||{})[x]||[]).filter(e=>e&&!evSP(e)&&e.type!=='evento');const pt=E.find(evEsPartido);
     const pl=calDayPlan(x);const tr=E.filter(e=>e.type!=='descanso'&&e.type!=='partido');
     return {dk:x,partido:pt?{riv:evRival(pt)}:null,n:tr.length,min:tr.reduce((a,e)=>a+(+evDur(e)||0),0),int:tr.length?tr.reduce((a,e)=>Math.max(a,evIntens(e)),0):0,
-      libre:!E.length||E.every(e=>e.type==='descanso'),pl};});
-  let dev=null;try{const A=calSemA4Efectos(dias.filter(x=>x<=dk));if(A&&A.ua&&A.ua.n)dev=Object.assign({n:A.ua.n},calDev(A.ua.p,A.ua.r));}catch(e){}
+      libre:!!E.length&&E.every(e=>e.type==='descanso'),pl};});
+  let dev=null;try{const A=calSemA4Efectos(dias.filter(x=>x<=dk));if(A&&A.ua&&A.ua.n&&A.ua.plan>0)dev=Object.assign({n:A.ua.n},calDev(A.ua.plan,A.ua.real));}catch(e){}
   return {dk,hoyK,esHoy,fuera,sel,cuid,disp,juegan,lleg,hacer,avisos,ses,descanso,prox,comp,sem,dev,total:ps.length};
 }
 function entPinta(){
@@ -72181,7 +72182,7 @@ function entPinta(){
   const sw=D.sem.map(s=>{const cls='ent-d'+(s.dk===D.hoyK?' hoy':'')+(s.dk===D.dk?' ver':'');
     let cu='';if(s.partido)cu=(escRival(s.partido.riv)?escRivalHTML(s.partido.riv,26):'<i class="ent-px-i">⚽</i>')+'<em>Partido</em>';
     else if(s.n)cu='<i class="ent-dot" style="background:'+((CAL_INT[s.int]||{}).col||'var(--muted)')+'"></i><em>'+ENT_INT[s.int]+'</em><small>'+s.min+' min</small>';
-    else cu='<em class="ent-libre">'+(s.libre?'libre':'—')+'</em>';
+    else cu='<em class="ent-libre">'+(s.libre?'libre':'sin plan')+'</em>';
     const d=dkToDate(s.dk);return '<button type="button" class="'+cls+'" onclick="calOpenDay(\''+s.dk+'\')"><span class="ent-dw">'+['D','L','M','X','J','V','S'][d.getDay()]+'</span><span class="ent-dn">'+d.getDate()+'</span>'+cu+'</button>';}).join('');
   let dv='';if(D.dev){const pc=Math.abs(D.dev.pct);dv='<p class="ent-dev"><i style="background:'+D.dev.col+'"></i>'+(D.dev.tier==='ok'?'Lo entrenado hasta ahora va <b>según lo previsto</b>.':'Lo entrenado hasta ahora va <b>un '+pc+' % '+(D.dev.pct>0?'por encima':'por debajo')+'</b> de lo previsto.')+'</p>';}
   h+='<div class="panel ent-b"><h2>La semana</h2><div class="ent-sem">'+sw+'</div>'+dv+'<p class="ent-ge">El color es la intensidad programada en el calendario: verde suave, ámbar media, rojo dura. Toca un día para verlo.</p></div>';
@@ -72218,8 +72219,8 @@ window.entPinta=entPinta;window.entDatos=entDatos;
    ============================================================ */
 (function(){
 'use strict';
-/*BUILD:2026-12-01.10*/
-const VER_ACTUAL='2026-12-01.10';
+/*BUILD:2026-12-01.11*/
+const VER_ACTUAL='2026-12-01.11';
 window.__BUILD=VER_ACTUAL;
 /* v791 · La marca de ESTE archivo, leída de su propio texto. El 17/11/2026 se
    subió la versión cambiando VER_ACTUAL y no la marca de arriba: el servidor
@@ -72978,7 +72979,7 @@ html[data-theme="dark"]{--gf-pot:#d35a9c;--gf-inf:#4a7bea;--gf-sup:#40d6c3;--gf-
 .ent-gh b{font-size:var(--fs-body);font-weight:700;color:var(--txt)}
 .ent-ge{margin:0 0 10px;font-size:var(--fs-sm);line-height:1.45;color:var(--muted)}
 .ent-l{display:flex;flex-wrap:wrap;gap:8px}
-.ent-p{display:flex;align-items:center;gap:10px;min-height:44px;max-width:100%;padding:5px 14px 5px 5px;border-radius:999px;border:0;background:var(--panel2);color:var(--txt);font:inherit;text-align:left;cursor:pointer}
+.ent-p{display:flex;align-items:center;gap:10px;min-height:44px;max-width:100%;padding:5px 14px 5px 5px;border-radius:22px;border:0;background:var(--panel2);color:var(--txt);font:inherit;text-align:left;cursor:pointer}
 .ent-p .ent-av,.ent-c .ent-av{width:36px;height:36px;font-size:12px;font-weight:700;color:var(--muted);background:var(--panel);border:2px solid var(--c,var(--line));box-sizing:border-box}
 .ent-pt{min-width:0;display:flex;flex-direction:column}
 .ent-pt b{font-size:var(--fs-body);font-weight:600;line-height:1.2}
@@ -73003,8 +73004,8 @@ html[data-theme="dark"]{--gf-pot:#d35a9c;--gf-inf:#4a7bea;--gf-sup:#40d6c3;--gf-
 .ent-d small{font-size:10.5px;color:var(--muted);font-variant-numeric:tabular-nums}
 .ent-d .ent-libre{color:var(--muted)}
 .ent-d .ent-dot{width:12px;height:12px;margin:3px 0 1px}
-.ent-dev{display:flex;align-items:center;gap:8px;margin:0 0 8px;font-size:var(--fs-body);color:var(--txt)}
-.ent-dev i{width:10px;height:10px;border-radius:50%;flex:none}
+.ent-dev{margin:0 0 8px;font-size:var(--fs-body);line-height:1.45;color:var(--txt)}
+.ent-dev i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px;vertical-align:0}
 .ent-pie{margin:0;font-size:var(--fs-sm);line-height:1.5;color:var(--muted);max-width:74ch}
 @media(max-width:760px),(max-height:500px) and (orientation:landscape) and (pointer:coarse){
   #ent-body{gap:12px}
