@@ -18337,7 +18337,7 @@ function ctTabla(){
       const ev=(cal[dk]||[]).find(evEsPartido);
       let plan=null;const fut=dk>hoy;
       if(fut&&w===wHoy){try{const p=calPlanUA(dk);if(p>0)plan=p;}catch(e){}}
-      return {dk,ua:d&&d.ua>0?d.ua:null,reg:!!(d&&!d.vacio),m,par:m&&m.md===0?(evRival(ev)||'Partido'):null,plan,fut};});
+      return {dk,ua:d&&d.ua>0?d.ua:null,reg:!!(d&&!d.vacio),m,par:m&&m.md===0?(evRival(ev)||'Partido'):null,ev,plan,fut};});
     const reg=dias.some(x=>x.reg||x.ua);
     if(!ya&&!reg)continue;   // las semanas de antes del primer registro no son un parón: son vacaciones
     ya=true;
@@ -18354,7 +18354,21 @@ function ctCelda(x){
   const tg=window.ctTagDia?ctTagDia(x.dk):'';
   const dia='<i class="ctw-d">'+dd.getDate()+'</i>';
   if(x.par){
-    return '<button type="button" class="ctw-c par'+tg+'" data-ctd="'+x.dk+'" title="'+E(fe+' · Partido · '+x.par+(x.ua?' · '+n0(x.ua)+' UA en el cuestionario':''))+'">'+dia+'<i class="ctw-md">Partido</i><b>'+E(x.par)+'</b></button>';}
+    /* v1001 · Daniel, 2/12/2026: el día de partido salía en blanco y sin escudo. Lleva
+       el escudo del rival (`escRivalHTML`, el de toda la app), el fondo del color de
+       acción —el del partido— muy suave, y arriba si fue en casa o fuera
+       (`evSedeDe`: calendario o acta de Handball AI) con el marcador del acta. Sin
+       semáforo, igual que antes: la carga del cuestionario no describe un partido (v480) */
+    const nom=String(x.par).replace(/^\s*vs\.?\s+/i,'');
+    const esc=window.escRivalHTML?escRivalHTML(nom,30,'ctw-pe'):'';
+    let m=null;try{const o=haiIdx()[x.dk];m=o&&o.m||null;}catch(e){}
+    let sd='';try{if(typeof evSedeDe==='function'){const q=evSedeDe(x.ev,x.dk);sd=q&&q.s?({casa:'Casa',fuera:'Fuera',neutral:'Neutral'})[q.s]||'':'';}}catch(e){}
+    const mar=m&&m.gf!=null&&m.gc!=null?m.gf+'–'+m.gc:'';
+    const res=mar?(m.gf>m.gc?'Ganado ':m.gf<m.gc?'Perdido ':'Empate ')+mar:'';
+    /* abajo, el escudo con el marcador (o el rival si aún no hay acta) y el nombre
+       detrás, que sólo se ve si la casilla es ancha (consulta de contenedor) */
+    const pie='<span class="ctw-pr">'+esc+(mar?'<b>'+mar+'</b><em>'+E(nom)+'</em>':'<b class="nom">'+E(nom)+'</b>')+'</span>';
+    return '<button type="button" class="ctw-c par'+(esc?' esc':'')+tg+'" data-ctd="'+x.dk+'" title="'+E(fe+' · Partido · '+nom+(sd?' · '+sd:'')+(res?' · '+res:'')+(x.ua?' · '+n0(x.ua)+' UA en el cuestionario':''))+'">'+dia+'<i class="ctw-md">'+E(sd||'Partido')+'</i>'+pie+'</button>';}
   if(x.ua){const nv=nivelUA(x.ua);
     return '<button type="button" class="ctw-c v n'+nv+tg+'" data-ctd="'+x.dk+'" title="'+E(fe+(md?' · '+md:'')+' · '+n0(x.ua)+' UA · carga '+LV[nv][0].toLowerCase())+'">'+dia+(md?'<i class="ctw-md">'+md+'</i>':'')+'<b>'+nc(x.ua)+'</b></button>';}
   if(x.fut&&x.plan){const nv=nivelUA(x.plan);
@@ -63432,12 +63446,18 @@ button.ctw-c:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .ctw-c.v.n1{--ctc:var(--warn)}.ctw-c.v.n2{--ctc:var(--bad)}
 .ctw-c.fut{--ctc:var(--ok);background:color-mix(in srgb,var(--ctc) 28%,var(--panel2));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ctc) 70%,var(--panel2))}
 .ctw-c.fut.n1{--ctc:var(--warn)}.ctw-c.fut.n2{--ctc:var(--bad)}
-.ctw-c.par{background:var(--panel2);box-shadow:inset 0 0 0 2px var(--accent)}
+.ctw-c.par{background:color-mix(in srgb,var(--accent) 11%,var(--panel2));box-shadow:inset 0 0 0 2px var(--accent)}
+.ctw-c.par{container-type:inline-size}
+.ctw-pr{display:flex;align-items:center;gap:6px;min-width:0;margin-top:2px}
+.ctw-pe{width:24px;height:24px;flex:none;object-fit:contain;pointer-events:none}
+.ctw-pr b{flex:none;font-size:var(--fs-h2);font-weight:650;font-variant-numeric:tabular-nums;line-height:1.15;white-space:nowrap;color:var(--txt)}
+.ctw-pr b.nom{flex:0 1 auto;min-width:0;font-size:var(--fs-body);font-weight:600;overflow:hidden;text-overflow:ellipsis}
+.ctw-pr em{flex:0 1 auto;min-width:0;font-style:normal;font-size:var(--fs-sm);font-weight:500;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@container (max-width:134px){.ctw-pr em{display:none}}
 .ctw-d{position:absolute;top:4px;right:7px;font-style:normal;font-size:var(--fs-xs);color:var(--muted);font-variant-numeric:tabular-nums}
 .ctw-md{font-style:normal;font-size:var(--fs-xs);font-weight:600;color:var(--muted);line-height:1.2}
 .ctw-c>b{font-size:var(--fs-h2);font-weight:650;font-variant-numeric:tabular-nums;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--txt)}
 .ctw-c.v .ctw-d,.ctw-c.v .ctw-md,.ctw-c.v>b{color:#0d1117}
-.ctw-c.par>b{font-size:var(--fs-body);font-weight:600}
 .ctw-c.par .ctw-md{color:var(--acc-seg,var(--accent))}
 .ctw-c.fut small{font-size:var(--fs-xs);color:var(--txt);line-height:1.1}
 .ctw-c.fut .ctw-d,.ctw-c.fut .ctw-md{color:var(--txt)}
@@ -63458,7 +63478,7 @@ button.ctw-c:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .ctw-mk{position:absolute;top:-4px;bottom:-4px;width:2px;margin-left:-1px;background:var(--txt);border-radius:1px}
 .ctw-lc{display:inline-block;width:14px;height:12px;border-radius:3px;--ctc:var(--ok);background:color-mix(in srgb,var(--ctc) 80%,var(--panel2))}
 .ctw-lc.n1{--ctc:var(--warn)}.ctw-lc.n2{--ctc:var(--bad)}
-.ctw-lc.par{background:var(--panel2);box-shadow:inset 0 0 0 2px var(--accent)}
+.ctw-lc.par{background:color-mix(in srgb,var(--accent) 11%,var(--panel2));box-shadow:inset 0 0 0 2px var(--accent)}
 .ctw-lc.fut{background:color-mix(in srgb,var(--warn) 28%,var(--panel2));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--warn) 70%,var(--panel2))}
 .ctw-lm{display:inline-block;width:2px;height:14px;background:var(--txt);border-radius:1px}
 .ctw-lb{display:inline-block;width:14px;height:10px;background:color-mix(in srgb,var(--txt) 12%,transparent);border-left:1px solid var(--muted);border-right:1px solid var(--muted)}
@@ -63477,8 +63497,11 @@ button.ctw-c:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
   .ctw-nl{display:none}.ctw-ns{display:inline}
   .ctw-c{padding:2px 1px}
   .ctw-md,.ctw-d,.ctw-c.fut small{display:none}
-  .ctw-c.par>b{font-size:0}
-  .ctw-c.par>b::after{content:"P";font-size:12px;color:var(--acc-seg,var(--accent))}
+  .ctw-pr{justify-content:center;margin:0}
+  .ctw-pe{width:20px;height:20px}
+  .ctw-c.par.esc .ctw-pr b,.ctw-pr em{display:none}
+  .ctw-c.par:not(.esc) .ctw-pr b{font-size:0}
+  .ctw-c.par:not(.esc) .ctw-pr b::after{content:"P";font-size:12px;color:var(--acc-seg,var(--accent))}
   .ctw-t{padding:0 0 0 4px;gap:3px}
   .ctw-tn{flex-direction:column;gap:0;align-items:flex-end}
   .ctw-tn b{font-size:11.5px}
@@ -72390,8 +72413,8 @@ window.entPinta=entPinta;window.entDatos=entDatos;
    ============================================================ */
 (function(){
 'use strict';
-/*BUILD:2026-12-02.6*/
-const VER_ACTUAL='2026-12-02.6';
+/*BUILD:2026-12-02.7*/
+const VER_ACTUAL='2026-12-02.7';
 window.__BUILD=VER_ACTUAL;
 /* v791 · La marca de ESTE archivo, leída de su propio texto. El 17/11/2026 se
    subió la versión cambiando VER_ACTUAL y no la marca de arriba: el servidor
