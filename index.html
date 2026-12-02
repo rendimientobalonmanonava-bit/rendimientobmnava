@@ -72063,12 +72063,36 @@ window.pcapElegir=pcapElegir;window.pcapLeer=pcapLeer;window.pcapImagen=pcapImag
    · Describe el día que se está viendo (REF), como el Resumen; el próximo
      partido va por el reloj (§2.1). */
 let ENT_PINTA_T=null;
+/* v998 · Daniel, 2/12/2026: *«al final no dejas de ser el entrenador y manda él…
+   que no sean como una orden, sino que sea más sugerencia o ayuda»* y *«lo veo
+   poco gráfico… podemos meter un cuadrante súper sencillito, pero dar algo más de
+   información»*. Los textos pasan a sugerencias («le vendría bien», «quizá
+   preguntarle», «la decisión es tuya») y entran cuatro dibujos, ninguno con una
+   cifra ni un umbral nuevos:
+   · dos anillos arriba: con quién cuenta (los mismos cuatro grupos de debajo) y
+     cómo se han levantado (los mismos tres de `recSev`), con los partes que van;
+   · el cuadrante en palabras del informe del entrenador (v963), con las caras:
+     los grupos de `cuaDatos` y los mismos cortes, sólo quien puede entrenar y tiene
+     el parte de ese día —los mismos que la lista de sugerencias de al lado—;
+   · los últimos 14 días: cuántos se levantaron bien, regular y mal cada día (la
+     serie de readiness por jugador, v803), sin los que estaban fuera o con su
+     selección; el día que se ve, con las cifras del anillo;
+   · en la semana, lo programado y lo hecho de cada día en barras sin cifras, en
+     la unidad del calendario (`calDayPlan().planUA` contra `calRealMap`, lo mismo
+     que la frase de debajo y la lámina A4). El partido no lleva barras (v480). */
 const ENT_POR={fatiga:'más cansado de lo normal',doms:'más dolor muscular de lo normal',sueno:'ha dormido peor de lo normal',
   horas_sueno:'ha dormido menos horas de lo normal',stress:'más estrés de lo normal',mood:'con el ánimo más bajo de lo normal'};
 const ENT_ST={baja:'De baja',noentto:'No entrena',enfermo:'Enfermo',dolor:'Entrena con dolor',trat:'En tratamiento con la fisio',
   modif:'Entrenamiento adaptado',readapt:'Vuelve de lesión: trabaja aparte'};
 const ENT_CUID=['dolor','trat','modif','readapt'];
 const ENT_INT={1:'suave',2:'media',3:'dura'};
+/* las zonas del cuadrante, en palabras y como sugerencia (los grupos de `cuaDatos`) */
+const ENT_CQ={
+  mas:{t:'Puede con más',s:'poca carga para lo suyo y está bien',c:'var(--accent)',ct:'var(--acc-seg,var(--accent))',f:'var(--ent-z-mas)'},
+  bien:{t:'Bien',s:'su carga de siempre y está bien',c:'var(--ok)',ct:'var(--ok-text)',f:'var(--ent-z-ok)'},
+  alta:{t:'Mucha carga, la lleva bien',s:'por si quieres vigilarlo',c:'var(--warn)',ct:'var(--warn-text)',f:'var(--ent-z-warn)'},
+  mirar:{t:'Se levanta peor',s:'no parece la carga: quizá preguntarle',c:'var(--warn)',ct:'var(--warn-text)',f:'var(--ent-z-warn)'},
+  bajar:{t:'Le vendría bien bajar la carga',s:'mucha carga y se levanta peor',c:'var(--bad)',ct:'var(--bad-text)',f:'var(--ent-z-bad)'}};
 function entFecha(dk,larga){const d=dkToDate(dk);const WD=['domingo','lunes','martes','miércoles','jueves','viernes','sábado'],M=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
   return larga?WD[d.getDay()]+' '+d.getDate()+' de '+M[d.getMonth()]:WD[d.getDay()].slice(0,3)+' '+d.getDate()+'/'+(d.getMonth()+1);}
 function entDatos(){
@@ -72093,12 +72117,25 @@ function entDatos(){
     Object.keys(ENT_POR).forEach(k=>{if(!al(k))return;if(k==='sueno'&&al('horas_sueno')){por.push('ha dormido menos y peor de lo normal');return;}if(k==='horas_sueno'&&al('sueno'))return;por.push(ENT_POR[k]);});
     if(p.last.dolor&&p.last.zona)por.push('le duele: '+String(p.last.zona).toLowerCase());
     lleg[sv].push({n,rd,por});});
-  /* qué hacer: los grupos del cuadrante, sólo con el parte de ese día */
+  /* sugerencias: los grupos del cuadrante, sólo con el parte de ese día */
   const hacer={bajar:[],mirar:[],alta:[],mas:[],bien:0};
-  try{const C=cuaDatos(),vistos=new Set();C.P.forEach(x=>{if(!x.hoy||juegan.indexOf(x.n)<0)return;vistos.add(x.n);if(x.g==='bien'){hacer.bien++;return;}if(hacer[x.g])hacer[x.g].push(x);});
-    /* sin carga calculable no hay grupo del cuadrante: quien se levanta peor (por debajo de 75) sigue siendo alguien a quien preguntar */
-    lleg.warn.concat(lleg.bad).forEach(x=>{if(!vistos.has(x.n))hacer.mirar.push({n:x.n});});}catch(e){}
+  const cq={P:[],sinParte:[],sinCarga:[]};
+  try{const C=cuaDatos(),vistos=new Set();C.P.forEach(x=>{if(!x.hoy||juegan.indexOf(x.n)<0)return;vistos.add(x.n);cq.P.push(x);if(x.g==='bien'){hacer.bien++;return;}if(hacer[x.g])hacer[x.g].push(x);});
+    /* sin carga calculable no hay grupo del cuadrante: quien se levanta peor (por debajo de 75) sigue siendo alguien a quien quizá preguntar */
+    lleg.warn.concat(lleg.bad).forEach(x=>{if(!vistos.has(x.n))hacer.mirar.push({n:x.n});});
+    juegan.forEach(n=>{if(vistos.has(n))return;const p=STATE.players[n]||{};(p.last&&p.last.dk===dk?cq.sinCarga:cq.sinParte).push({n});});}catch(e){}
   const avisos=[];Object.keys(ojo).forEach(n=>{if(!STATE.players[n])return;ojo[n].forEach(e=>{let t='Aviso';try{t=ojoLab(e);}catch(x){}avisos.push({n,t,nota:e.nota||e.txt||''});});});
+  /* los últimos 14 días: cuántos se levantaron bien, regular y mal (la serie de readiness por jugador, v803) */
+  let d14=null;
+  try{const S=teamReadinessSerieCache(14);
+    if(S&&S.length&&S[0].por){
+      d14=S.filter(d=>d.dk<dk).map(d=>{const c={dk:d.dk,ok:0,warn:0,bad:0};
+        Object.keys(d.por).forEach(n=>{const x=d.por[n];if(!x||!x[1]||!STATE.players[n])return;
+          try{if(typeof conLaSeleccion==='function'&&conLaSeleccion(n,d.dk))return;const e=effectiveStatus(n,d.dk);if(e&&e.status&&NOAV_ST.indexOf(e.status)>=0)return;}catch(er){}
+          c[recSev(x[0])]++;});return c;}).slice(-13);
+      /* el día que se ve, con las mismas cifras que el anillo */
+      d14.push({dk,ok:lleg.ok.length,warn:lleg.warn.length,bad:lleg.bad.length});}
+    else{d14='calc';try{teamReadinessSerieAsync(14);}catch(e){}}}catch(e){d14=null;}
   /* lo de hoy en el calendario */
   const evs=((STATE.calendar||{})[dk]||[]).filter(e=>e&&!evSP(e)&&e.type!=='evento');
   const ses=evs.filter(e=>e.type!=='descanso').map(e=>({hora:(e.time||'').trim(),tit:e.type==='partido'?('Partido'+(evRival(e)?' contra '+evRival(e):'')):((e.title||'').trim()||(CAL_TYPES[e.type]||{}).lab||'Sesión'),
@@ -72110,14 +72147,105 @@ function entDatos(){
     prox={dk:sig,riv:evRival(ev),hora:(ev.time||'').trim(),falta,sede};}}catch(e){}
   /* después del último partido: el compensatorio, el día siguiente y el otro */
   let comp=null;try{const L=compPartidos();const ul=L.find(x=>x<dk);if(ul){const dd=dkRango(ul,dk).length-1;if(dd>=1&&dd<=2){const D=compDatos(ul);if(D)comp={D,dd};}}}catch(e){}
-  /* la semana: de lunes a domingo */
+  /* la semana: de lunes a domingo, con lo programado y lo hecho de cada día */
   const d0=dkToDate(dk),lun=dkSumaDias(dk,-((d0.getDay()+6)%7)),dias=dkRango(lun,dkSumaDias(lun,6));
+  let realMap={};try{realMap=calRealMap()||{};}catch(e){}
   const sem=dias.map(x=>{const E=((STATE.calendar||{})[x]||[]).filter(e=>e&&!evSP(e)&&e.type!=='evento');const pt=E.find(evEsPartido);
     const pl=calDayPlan(x);const tr=E.filter(e=>e.type!=='descanso'&&e.type!=='partido');
+    const rv=x<=hoyK&&realMap[x]!=null&&isFinite(realMap[x])?realMap[x]:null;
     return {dk:x,partido:pt?{riv:evRival(pt)}:null,n:tr.length,min:tr.reduce((a,e)=>a+(+evDur(e)||0),0),int:tr.length?tr.reduce((a,e)=>Math.max(a,evIntens(e)),0):0,
-      libre:!!E.length&&E.every(e=>e.type==='descanso'),pl};});
+      libre:!!E.length&&E.every(e=>e.type==='descanso'),pl,plan:pt?0:(pl.n&&pl.planUA>0?pl.planUA:0),real:pt?null:rv};});
   let dev=null;try{const A=calSemA4Efectos(dias.filter(x=>x<=dk));if(A&&A.ua&&A.ua.n&&A.ua.plan>0)dev=Object.assign({n:A.ua.n},calDev(A.ua.plan,A.ua.real));}catch(e){}
-  return {dk,hoyK,esHoy,fuera,sel,cuid,disp,juegan,lleg,hacer,avisos,ses,descanso,prox,comp,sem,dev,total:ps.length};
+  return {dk,hoyK,esHoy,fuera,sel,cuid,disp,juegan,lleg,hacer,cq,d14,avisos,ses,descanso,prox,comp,sem,dev,total:ps.length};
+}
+/* un anillo partido en tramos (el aro tipo WHOOP de la app), con la cifra dentro */
+function entAro(segs,tot,big,small,lab,aria,sub){
+  const r=34,C=2*Math.PI*r,vivos=segs.filter(s=>s[1]>0).length,gap=vivos>1?2.2:0;let off=0,arcs='';
+  if(tot>0)segs.forEach(([col,v])=>{if(!v)return;const len=v/tot*C,l=Math.max(0,len-gap);
+    arcs+='<circle cx="40" cy="40" r="34" fill="none" stroke="'+col+'" stroke-width="8" stroke-dasharray="'+l.toFixed(2)+' '+(C-l).toFixed(2)+'" stroke-dashoffset="'+(-off).toFixed(2)+'"/>';off+=len;});
+  return '<div class="ent-aro" role="img" aria-label="'+bmEsc(aria)+'"><span class="ent-aro-g"><svg viewBox="0 0 80 80" aria-hidden="true"><circle class="ent-aro-t" cx="40" cy="40" r="34" fill="none" stroke-width="8"/><g transform="rotate(-90 40 40)">'+arcs+'</g></svg>'
+    +'<span class="ent-aro-c"><b>'+big+'</b>'+(small?'<small>'+small+'</small>':'')+'</span></span><span class="ent-aro-l"><b>'+lab+'</b>'+(sub?'<small>'+sub+'</small>':'')+'</span></div>';
+}
+/* el cuadrante en palabras (v963, «plano con caras»), medido al ancho que tenga en pantalla */
+function entCqMide(t,font){const c=entCqMide.c||(entCqMide.c=document.createElement('canvas').getContext('2d'));
+  c.font=font+" -apple-system,BlinkMacSystemFont,'Inter',system-ui,sans-serif";return c.measureText(t).width;}
+function entCqParte(t,font,mw){const w=String(t).split(' '),L=[];let cur='';
+  w.forEach(x=>{const n=cur?cur+' '+x:x;if(cur&&entCqMide(n,font)>mw){L.push(cur);cur=x;}else cur=n;});if(cur)L.push(cur);return L;}
+function entCqPinta(el){
+  const P=el.__cq;if(!P)return;
+  const W=Math.round(el.clientWidth);if(W<120)return;
+  const movil=W<520,H0=movil?Math.max(330,Math.round(W*1.08)):Math.max(320,Math.min(430,Math.round(W*.6)));
+  const firma=W+'|'+P.map(x=>x.n+x.g+x.a+x.r).join(',');
+  if(el.__cqF===firma&&el.childElementCount)return;
+  el.__cqF=firma;
+  const L=CONFIG.load,E=bmEsc;
+  const as=P.map(x=>x.a),rs=P.map(x=>x.r);
+  const x0=Math.min(L.acwrYellowLo-.15,as.length?Math.floor((Math.min(...as)-.06)*20)/20:9),x1=Math.max(L.acwrRedHi,as.length?Math.ceil((Math.max(...as)+.08)*20)/20:0);
+  const y0=Math.min(60,rs.length?Math.floor((Math.min(...rs)-6)/5)*5:99),y1=Math.min(100,Math.max(90,rs.length?Math.ceil((Math.max(...rs)+5)/5)*5:0));
+  /* por tramos, como en el informe: «menos» 0–22 %, «lo suyo» 22–70 %, «más» 70–100 % del ancho; «está bien», el 60 % de arriba.
+     Sin cifras en los ejes, lo que se lee es la zona: si la de arriba o la del centro se llenan, ganan un poco de sitio */
+  const tramo=(T,v)=>{v=Math.max(T[0][0],Math.min(T[T.length-1][0],v));for(let i=1;i<T.length;i++){const a=T[i-1],b=T[i];if(v<=b[0]||i===T.length-1){const k=b[0]>a[0]?(v-a[0])/(b[0]-a[0]):0;return a[1]+k*(b[1]-a[1]);}}return T[0][1];};
+  /* la letra se lee de la pantalla (el móvil puede llevarla más grande): los rótulos se parten con la que se pinta */
+  el.classList.toggle('ent-cq--s',movil);
+  el.innerHTML='<div class="ent-cql" style="visibility:hidden"><b>Mm</b><small>Mm</small></div><span class="ent-cqp" style="visibility:hidden"><em>Mm</em></span>';
+  const cs=x=>{const c=getComputedStyle(x);return {f:c.fontWeight+' '+c.fontSize,lh:parseFloat(c.lineHeight)||parseFloat(c.fontSize)*1.25};};
+  const pb=cs(el.querySelector('.ent-cql b')),psm=cs(el.querySelector('.ent-cql small')),pem=cs(el.querySelector('.ent-cqp em'));
+  const FN=pb.f,FS=psm.f,LN=pb.lh,LS=psm.lh;
+  const cu=k=>P.filter(x=>x.g===k).length;
+  const FC=movil?30:36,FNm=pem.f,NH=pem.lh;
+  const corto=n=>{try{return cvCorto(n);}catch(e){return String(n).split(' ')[0];}};
+  const up=FC/2+4,dn=FC/2+NH+5;
+  const choca=(A,B)=>A.l<B.r&&A.r>B.l&&A.t<B.b&&A.b>B.t;
+  /* coloca las caras con un alto dado; si alguna no cabe en su zona, el plano crece y se vuelve a probar:
+     una cara fuera de su zona diría algo falso */
+  const coloca=(H,cx,sy)=>{
+    const FX=[[x0,0],[L.acwrYellowLo,cx[0]],[L.acwrYellowHi,cx[1]],[x1,1]],FY=[[y0,1],[75,sy],[y1,0]];
+    const X=v=>tramo(FX,v)*W,Y=v=>tramo(FY,v)*H;
+    const xl=cx[0]*W,xh=cx[1]*W,y75=sy*H;
+    const Z={mas:[0,0,xl,y75],bien:[xl,0,xh-xl,y75],alta:[xh,0,W-xh,y75],mirar:[0,y75,xh,H-y75],bajar:[xh,y75,W-xh,H-y75]};
+    const LB={};Object.keys(Z).forEach(k=>{const z=Z[k],mw=Math.max(52,z[2]-16),G=ENT_CQ[k];
+      const nl=entCqParte(G.t+' · '+cu(k),FN,mw),sl=movil&&z[2]<130?[]:entCqParte(G.s,FS,mw);
+      const w=Math.max(...nl.map(t=>entCqMide(t,FN)),...sl.map(t=>entCqMide(t,FS)).concat([0]))+2,h=nl.length*LN+sl.length*LS;
+      const der=k==='alta'||k==='bajar',abajo=k==='mirar'||k==='bajar';
+      LB[k]={nl,sl,l:der?z[0]+z[2]-8-w:z[0]+8,t:abajo?z[1]+z[3]-7-h:z[1]+7,w,h,der};});
+    const pts=P.map(x=>{const nm=corto(x.n);return {x,nm,px0:X(x.a),py0:Y(x.r),w:Math.max(FC+4,entCqMide(nm,FNm)+8)};});
+    const BX=(px,py,w)=>({l:px-w/2-2,r:px+w/2+2,t:py-up,b:py+dn});
+    const OB=Object.keys(LB).map(k=>{const o=LB[k];return {l:o.l-3,r:o.l+o.w+3,t:o.t-3,b:o.t+o.h+3};});
+    const dentro=(px,py,w)=>px-w/2>=2&&px+w/2<=W-2&&py-up>=2&&py+dn<=H-2;
+    const suyo=(o,x,y)=>{const z=Z[o.x.g],A=BX(x,y,o.w);return A.l>=z[0]+3&&A.r<=z[0]+z[2]-3&&A.t>=z[1]+3&&A.b<=z[1]+z[3]-3;};
+    const puestas=[];let ok=true;
+    /* cada una en el primer hueco libre más cerca de su sitio y dentro de su zona (regla de la v958) */
+    pts.slice().sort((a,b)=>Math.hypot(a.px0-W/2,a.py0-H/2)-Math.hypot(b.px0-W/2,b.py0-H/2)).forEach(o=>{
+      let best=null;
+      for(const exig of [true,false]){for(let d=0;d<=110&&!best;d++){const r=d*4,N=d===0?1:Math.max(8,Math.round(2*Math.PI*r/10));
+          for(let k=0;k<N;k++){const an=k/N*2*Math.PI,x=o.px0+Math.cos(an)*r,y=o.py0+Math.sin(an)*r*.8;
+            if(!dentro(x,y,o.w)||(exig&&!suyo(o,x,y)))continue;const A=BX(x,y,o.w);
+            if(puestas.some(B=>choca(A,B))||OB.some(B=>choca(A,B)))continue;best=[x,y];break;}}
+        if(best)break;if(exig)ok=false;}
+      o.px=best?best[0]:o.px0;o.py=best?best[1]:o.py0;puestas.push(BX(o.px,o.py,o.w));});
+    return {ok,H,Z,LB,pts,xl,xh,y75};
+  };
+  let R=null;
+  busca:for(let H=H0;H<=H0+420;H+=30)for(const cx of [[.22,.70],[.18,.74]])for(const sy of [.60,.66,.72]){R=coloca(H,cx,sy);if(R.ok)break busca;}
+  const {H,Z,LB,pts,xl,xh,y75}=R;
+  const f1=v=>v.toFixed(1),q=n=>String(n).replace(/\\/g,'\\\\').replace(/'/g,"\\'");
+  let h='';
+  Object.keys(Z).forEach(k=>{const z=Z[k];h+='<i class="ent-cqz" style="left:'+f1(z[0])+'px;top:'+f1(z[1])+'px;width:'+f1(z[2])+'px;height:'+f1(z[3])+'px;background:'+ENT_CQ[k].f+'"></i>';});
+  h+='<i class="ent-cqv" style="left:'+f1(xl)+'px;top:0;height:'+f1(y75)+'px"></i><i class="ent-cqv" style="left:'+f1(xh)+'px;top:0;height:'+H+'px"></i><i class="ent-cqh" style="top:'+f1(y75)+'px"></i>';
+  Object.keys(LB).forEach(k=>{const o=LB[k],G=ENT_CQ[k];
+    h+='<div class="ent-cql" style="left:'+f1(o.l)+'px;top:'+f1(o.t)+'px;width:'+f1(o.w)+'px;text-align:'+(o.der?'right':'left')+'"><b style="color:'+G.ct+'">'+o.nl.map(E).join('<br>')+'</b>'+(o.sl.length?'<small>'+o.sl.map(E).join('<br>')+'</small>':'')+'</div>';});
+  pts.forEach(o=>{const x=o.x,G=ENT_CQ[x.g];
+    h+='<button type="button" class="ent-cqp'+(x.prio?' ent-cqp--prio':'')+'" style="left:'+f1(o.px)+'px;top:'+f1(o.py)+'px;--c:'+G.c+'" onclick="openPlayer(\''+q(x.n)+'\')" aria-label="'+E(x.n+' · '+G.t)+'">'+bmjCara(x.n,'ent-cqa')+'<em>'+E(o.nm)+'</em></button>';});
+  if(!P.length)h+='<p class="ent-cqvac">Cuando lleguen los partes de la mañana, aquí verás dónde está cada uno.</p>';
+  el.style.height=H+'px';el.style.setProperty('--fc',FC+'px');el.innerHTML=h;
+  /* los rótulos de debajo, al ancho de cada tramo */
+  const xs=el.parentNode&&el.parentNode.querySelectorAll('.ent-cqx>span');if(xs&&xs.length===3)[xl,xh-xl,W-xh].forEach((w,i)=>{xs[i].style.width=(w/W*100).toFixed(2)+'%';});
+  const ya=el.parentNode&&el.parentNode.querySelector('.ent-cqy>span');if(ya)ya.style.width=H+'px';
+}
+function entCqVigila(el){
+  if(!el||el.__cqRO||typeof ResizeObserver!=='function')return;
+  let t=null;el.__cqRO=new ResizeObserver(()=>{clearTimeout(t);t=setTimeout(()=>{try{entCqPinta(el);}catch(e){}},60);});
+  el.__cqRO.observe(el);
 }
 function entPinta(){
   const box=document.getElementById('ent-body');if(!box)return;
@@ -72131,68 +72259,99 @@ function entPinta(){
     +'<span class="ent-pt"><b>'+E(corto(x.n))+'</b>'+(sub?'<small>'+E(sub)+'</small>':'')+'</span></button>';
   const cara=x=>'<button type="button" class="ent-c" onclick="openPlayer(\''+q(x.n)+'\')" aria-label="'+E(x.n)+'">'+bmjCara(x.n,'ent-av')+'<span>'+E(corto(x.n))+'</span></button>';
   const grupo=(col,tit,expl,cont)=>'<div class="ent-g"><div class="ent-gh"><i style="background:'+col+'"></i><b>'+tit+'</b></div>'+(expl?'<p class="ent-ge">'+expl+'</p>':'')+cont+'</div>';
+  const L=D.lleg,con=L.ok.length+L.warn.length+L.bad.length;
   /* ─ la cabecera ─ */
-  const pueden=D.juegan.length,nBad=D.lleg.bad.length,nBajar=D.hacer.bajar.length;
+  const pueden=D.juegan.length,nBad=L.bad.length,nBajar=D.hacer.bajar.length;
   let frase='Cuentas con <b>'+pueden+' de '+D.total+'</b> jugadores'+(D.cuid.length?' ('+D.cuid.length+' con cuidado)':'')+'.';
   if(D.sel.length)frase+=' '+D.sel.length+(D.sel.length===1?' está':' están')+' con su selección.';
-  if(nBad)frase+=' '+(nBad===1?'Uno llega mal '+H:nBad+' llegan mal '+H)+': '+E(lista(D.lleg.bad))+'.';
-  else if(D.lleg.ok.length+D.lleg.warn.length)frase+=' Nadie llega mal '+H+'.';
-  if(nBajar)frase+=' A '+E(lista(D.hacer.bajar))+' conviene bajarle'+(nBajar>1?'s':'')+' la carga.';
+  if(nBad)frase+=' '+(nBad===1?'Uno se ha levantado mal '+H:nBad+' se han levantado mal '+H)+': '+E(lista(L.bad))+'.';
+  else if(con)frase+=' Nadie se ha levantado mal '+H+'.';
+  if(nBajar)frase+=' Si te encaja, a '+E(lista(D.hacer.bajar))+' le'+(nBajar>1?'s':'')+' vendría bien bajar un poco la carga.';
   const sesH=D.ses.length?D.ses.map(s=>'<li>'+(s.hora?'<span class="ent-h">'+E(s.hora)+'</span>':'')+'<b>'+E(s.tit)+'</b>'
       +(s.min?'<span>'+s.min+' min</span>':'')+(s.int?'<span class="ent-int"><i style="background:'+((CAL_INT[s.int]||{}).col||'var(--muted)')+'"></i>intensidad '+ENT_INT[s.int]+'</span>':'')+'</li>').join('')
     :'<li class="ent-nada">'+(D.descanso?'Día libre.':'No hay nada programado en el calendario.')+'</li>';
   let proxH='';if(D.prox){const P=D.prox,cu=P.falta===0?'hoy':P.falta===1?'mañana':'en '+P.falta+' días';
     proxH='<button type="button" class="ent-px" onclick="bmPreviaPartido(\''+P.dk+'\')">'+(escRival(P.riv)?escRivalHTML(P.riv,40):'<i class="ent-px-i">⚽</i>')
       +'<span><small>Próximo partido · '+cu+'</small><b>'+E(P.riv||'Partido')+'</b><em>'+E(entFecha(P.dk,true))+(P.hora?' · '+E(P.hora):'')+(P.sede==='fuera'?' · fuera':P.sede==='casa'?' · en casa':'')+'</em></span><i class="ent-ch" aria-hidden="true">›</i></button>';}
+  const aro1=entAro([['var(--ok)',D.disp.length],['var(--warn)',D.cuid.length],['var(--c-data,var(--accent))',D.sel.length],['var(--bad)',D.fuera.length]],D.total,
+    pueden,'de '+D.total,'pueden entrenar',pueden+' de '+D.total+' pueden entrenar: '+D.disp.length+' disponibles, '+D.cuid.length+' con cuidado, '+D.sel.length+' con su selección, '+D.fuera.length+' no pueden',
+    D.cuid.length?D.cuid.length+' con cuidado':'');
+  const aro2=con?entAro([['var(--ok)',L.ok.length],['var(--warn)',L.warn.length],['var(--bad)',L.bad.length]],con,L.ok.length,'de '+con,'se han levantado bien',
+      L.ok.length+' de '+con+' se han levantado bien, '+L.warn.length+' regular y '+L.bad.length+' mal',con+' de '+pueden+' partes')
+    :entAro([],1,'—','','se han levantado bien','todavía sin partes',D.esHoy?'aún sin partes':'sin partes');
   let h='<div class="panel ent-hero"><div class="ent-hero-t"><small>'+(D.esHoy?'Hoy, ':'')+E(entFecha(D.dk,true))+'</small><p class="ent-frase">'+frase+'</p>'
-    +'<div class="ent-ses"><span class="ent-lab">'+Hc+' toca</span><ul>'+sesH+'</ul></div></div>'+proxH+'</div>';
+    +'<div class="ent-hero-f"><div class="ent-aros">'+aro1+aro2+'</div>'
+    +'<div class="ent-ses"><span class="ent-lab">'+Hc+' toca</span><ul>'+sesH+'</ul></div></div></div>'+proxH+'</div>';
   /* ─ con quién cuentas ─ */
   const st=x=>{let s=ENT_ST[x.st]||((PHYSTAT[x.st]||{}).lab)||x.st;if(x.zona)s+=' · '+x.zona;return s;};
   let qc='';
   if(D.fuera.length)qc+=grupo('var(--bad)','No pueden '+(D.esHoy?'entrenar hoy':'entrenar')+' · '+D.fuera.length,'',
     '<div class="ent-l">'+D.fuera.map(x=>pill(x,'var(--bad)',st(x)+(x.vuelve?' · vuelve hacia el '+entFecha(x.vuelve):''))).join('')+'</div>');
-  if(D.cuid.length)qc+=grupo('var(--warn)','Entrenan con cuidado · '+D.cuid.length,'Pueden entrenar, pero no todo: pregunta a Virginia o a Daniel cuánto.',
+  if(D.cuid.length)qc+=grupo('var(--warn)','Entrenan con cuidado · '+D.cuid.length,'Pueden entrenar con alguna limitación. Si quieres saber hasta dónde, Virginia y Daniel te lo cuentan.',
     '<div class="ent-l">'+D.cuid.map(x=>pill(x,'var(--warn)',st(x))).join('')+'</div>');
   if(D.sel.length)qc+=grupo('var(--c-data,var(--accent))','Con su selección · '+D.sel.length,'',
     '<div class="ent-l">'+D.sel.map(x=>pill(x,'var(--c-data,var(--accent))','')).join('')+'</div>');
   qc+=grupo('var(--ok)','Disponibles · '+D.disp.length,'','<div class="ent-cs">'+D.disp.map(cara).join('')+'</div>');
-  h+='<div class="ent-rej"><div class="panel ent-b"><h2>¿Con quién cuentas?</h2>'+qc+'</div>';
+  h+='<div class="ent-rej"><div class="panel ent-b ent-ancho"><h2>¿Con quién cuentas?</h2>'+qc+'</div>';
   /* ─ cómo se levantan ─ */
-  let cl='';const L=D.lleg,con=L.ok.length+L.warn.length+L.bad.length;
+  let cl='';
   if(con){cl+='<div class="ent-bar" role="img" aria-label="'+L.ok.length+' bien, '+L.warn.length+' regular, '+L.bad.length+' mal">'
       +[['ok',L.ok.length],['warn',L.warn.length],['bad',L.bad.length]].filter(z=>z[1]).map(z=>'<i style="flex:'+z[1]+';background:var(--'+z[0]+')"></i>').join('')+'</div>'
       +'<div class="ent-ley"><span><i style="background:var(--ok)"></i>Bien · '+L.ok.length+'</span><span><i style="background:var(--warn)"></i>Regular · '+L.warn.length+'</span><span><i style="background:var(--bad)"></i>Mal · '+L.bad.length+'</span></div>';
-    if(L.bad.length)cl+=grupo('var(--bad)','Llegan mal','Se han levantado bastante peor de lo que es normal en ellos.','<div class="ent-l">'+L.bad.map(x=>pill(x,'var(--bad)',x.por.join(' · ')||'peor que otros días')).join('')+'</div>');
+    if(L.bad.length)cl+=grupo('var(--bad)','Se han levantado mal','Bastante peor de lo que es normal en ellos.','<div class="ent-l">'+L.bad.map(x=>pill(x,'var(--bad)',x.por.join(' · ')||'peor que otros días')).join('')+'</div>');
     if(L.warn.length)cl+=grupo('var(--warn)','Regular','Algo peor que otros días.','<div class="ent-l">'+L.warn.map(x=>pill(x,'var(--warn)',x.por.join(' · ')||'algo peor que otros días')).join('')+'</div>');
     if(L.ok.length)cl+=grupo('var(--ok)','Bien','','<div class="ent-cs">'+L.ok.map(cara).join('')+'</div>');}
   else cl+='<p class="ent-nada">'+(D.esHoy?'Todavía no ha llegado ningún parte de hoy.':'Ese día no hay partes.')+'</p>';
-  if(L.sin.length)cl+='<div class="ent-sin"><p>Sin parte '+(D.esHoy?'todavía':'ese día')+': '+E(lista(L.sin))+'.</p>'+(D.esHoy?'<button type="button" class="btn ghost" data-brec="well">Mandarles un recordatorio</button>':'')+'</div>';
-  h+='<div class="panel ent-b"><h2>¿Cómo se han levantado?</h2><p class="ent-ge">Lo que cada uno contesta por la mañana en el cuestionario, comparado con lo que es normal en él.</p>'+cl+'</div>';
-  /* ─ qué hacer ─ */
+  if(L.sin.length)cl+='<div class="ent-sin"><p>Sin parte '+(D.esHoy?'todavía':'ese día')+'</p><div class="ent-sin-c">'+L.sin.map(x=>'<span class="ent-cqc">'+bmjCara(x.n,'ent-av')+'<b>'+E(corto(x.n))+'</b></span>').join('')+'</div>'+(D.esHoy?'<button type="button" class="btn ghost" data-brec="well">Mandarles un recordatorio</button>':'')+'</div>';
+  /* los últimos 14 días, una columna por día, al lado de lo de hoy */
+  let cl14='';
+  if(D.d14==='calc')cl14+='<div class="ent-14"><b class="ent-sub">Los últimos días</b><p class="ent-ge">Calculando…</p></div>';
+  else if(Array.isArray(D.d14)&&D.d14.length>1){const mx=Math.max(1,...D.d14.map(d=>d.ok+d.warn+d.bad));
+    const col=d=>{const t=d.ok+d.warn+d.bad,dd=dkToDate(d.dk),ver=d.dk===D.dk;
+      const tip=entFecha(d.dk)+': '+(t?d.ok+' bien, '+d.warn+' regular, '+d.bad+' mal':'sin partes');
+      return '<span class="ent-14c'+(ver?' ver':'')+'" title="'+E(tip)+'"><span class="ent-14b">'+(t?[['bad',d.bad],['warn',d.warn],['ok',d.ok]].filter(z=>z[1]).map(z=>'<i style="height:'+(z[1]/mx*100).toFixed(1)+'%;background:var(--'+z[0]+')"></i>').join(''):'<u></u>')+'</span>'
+        +'<span class="ent-14d">'+['D','L','M','X','J','V','S'][dd.getDay()]+'</span><span class="ent-14n">'+dd.getDate()+'</span></span>';};
+    cl14+='<div class="ent-14"><b class="ent-sub">Los últimos días</b><p class="ent-ge">Cada columna es un día: cuántos se levantaron bien, regular y mal.</p><div class="ent-14r" role="img" aria-label="Cómo se levantaron cada uno de los últimos días">'+D.d14.map(col).join('')+'</div></div>';}
+  h+='<div class="panel ent-b ent-ancho"><h2>¿Cómo se han levantado?</h2><p class="ent-ge">Lo que cada uno contesta por la mañana en el cuestionario, comparado con lo que es normal en él.</p><div class="ent-lev"><div class="ent-lev-h">'+cl+'</div>'+cl14+'</div></div>';
+  /* ─ sugerencias: el cuadrante y las listas ─ */
   const X=D.hacer;let qh='';
-  if(X.bajar.length)qh+=grupo('var(--bad)','Bajar la carga','Viene de entrenar más de lo que está acostumbrado y se ha levantado peor.','<div class="ent-l">'+X.bajar.map(x=>pill(x,'var(--bad)',x.prio?'cuanto antes':'')).join('')+'</div>');
-  if(X.mirar.length)qh+=grupo('var(--warn)','Preguntarle cómo está','Se ha levantado peor sin haber entrenado más de la cuenta: puede ser sueño, cansancio o algo de fuera.','<div class="ent-l">'+X.mirar.map(x=>pill(x,'var(--warn)','')).join('')+'</div>');
-  if(X.alta.length)qh+=grupo('var(--c-data,var(--accent))','Vigilar','Lleva más carga de la habitual, pero se levanta bien.','<div class="ent-l">'+X.alta.map(x=>pill(x,'var(--c-data,var(--accent))','')).join('')+'</div>');
-  if(X.mas.length)qh+=grupo('var(--ok)','Puede con más','Viene de entrenar menos de lo habitual y se levanta bien.','<div class="ent-l">'+X.mas.map(x=>pill(x,'var(--ok)','')).join('')+'</div>');
-  if(D.avisos.length)qh+=grupo('var(--warn)','Avisos de la fisio','Virginia quiere que los valores antes de entrenar.','<div class="ent-l">'+D.avisos.map(a=>pill(a,'var(--warn)',a.t)).join('')+'</div>');
-  if(!qh)qh='<p class="ent-nada">'+(D.lleg.ok.length?'Nada especial: nadie se ha levantado peor ni lleva más carga de la cuenta.':'Cuando lleguen los partes de la mañana, aquí verás a quién conviene hacerle algo.')+'</p>';
-  else if(X.bien)qh+='<p class="ent-ge">El resto ('+X.bien+') está bien: carga normal y se levanta bien.</p>';
-  h+='<div class="panel ent-b"><h2>¿A quién hacerle algo '+H+'?</h2>'+qh+'</div>';
+  if(X.bajar.length)qh+=grupo('var(--bad)','Le vendría bien bajar la carga','Viene de entrenar más de lo que está acostumbrado y se ha levantado peor.','<div class="ent-l">'+X.bajar.map(x=>pill(x,'var(--bad)',x.prio?'el más claro':'')).join('')+'</div>');
+  if(X.mirar.length)qh+=grupo('var(--warn)','Quizá preguntarle cómo está','Se ha levantado peor sin haber entrenado más de la cuenta: puede ser el sueño, el cansancio o algo de fuera.','<div class="ent-l">'+X.mirar.map(x=>pill(x,'var(--warn)','')).join('')+'</div>');
+  if(X.alta.length)qh+=grupo('var(--warn)','Mucha carga, pero la lleva bien','Lleva más carga de la habitual y se levanta bien: por si quieres vigilarlo.','<div class="ent-l">'+X.alta.map(x=>pill(x,'var(--warn)','')).join('')+'</div>');
+  if(X.mas.length)qh+=grupo('var(--accent)','Puede con más','Viene de entrenar menos de lo habitual y se levanta bien.','<div class="ent-l">'+X.mas.map(x=>pill(x,'var(--accent)','')).join('')+'</div>');
+  if(D.avisos.length)qh+=grupo('var(--warn)','Notas de la fisio','Virginia ha dejado una nota sobre ellos, por si quieres hablarlo con ella antes de entrenar.','<div class="ent-l">'+D.avisos.map(a=>pill(a,'var(--warn)',a.t)).join('')+'</div>');
+  if(!qh)qh='<p class="ent-nada">'+(L.ok.length?'Nada en especial: nadie se ha levantado peor ni lleva más carga de la cuenta.':'Cuando lleguen los partes de la mañana, aquí verás las sugerencias del día.')+'</p>';
+  else if(X.bien)qh+='<p class="ent-ge">El resto ('+X.bien+') está bien: su carga de siempre y se ha levantado bien.</p>';
+  const fuera=[];
+  if(D.cq.sinCarga.length)fuera.push('<div><em>Aún sin tres semanas de carga</em>'+D.cq.sinCarga.map(x=>'<span class="ent-cqc">'+bmjCara(x.n,'ent-av')+'<b>'+E(corto(x.n))+'</b></span>').join('')+'</div>');
+  h+='<div class="panel ent-b ent-ancho ent-sug"><h2>Sugerencias para '+H+'</h2><p class="ent-ge">Lo que dicen los datos, por si te sirve de ayuda. La decisión es tuya.</p>'
+    +'<div class="ent-sug-r"><div class="ent-cqw"><div class="ent-cqy"><span><i>← se levanta peor</i><b>Cómo se levanta</b><i>se levanta mejor →</i></span></div>'
+    +'<div class="ent-cq" data-entcq></div><span></span><div class="ent-cqx"><span>menos carga que lo suyo</span><span>su carga de siempre</span><span>más carga que lo suyo</span></div></div>'
+    +'<div class="ent-sug-l">'+qh+'</div></div>'
+    +(fuera.length?'<div class="ent-cqf">'+fuera.join('')+'</div>':'')
+    +'<p class="ent-ge ent-cqn">Cada cara es un jugador. A la derecha, ha entrenado más de lo que suele; arriba, se ha levantado mejor. No salen los que no pueden entrenar, los que están con su selección ni quien aún no ha mandado el parte.'+(X.bajar.some(x=>x.prio)?' El aro rojo marca el caso más claro.':'')+'</p></div>';
   /* ─ la semana ─ */
+  const mxS=Math.max(1,...D.sem.map(s=>Math.max(s.plan||0,s.real||0)));
+  const hayB=D.sem.some(s=>s.plan>0||s.real>0);
   const sw=D.sem.map(s=>{const cls='ent-d'+(s.dk===D.hoyK?' hoy':'')+(s.dk===D.dk?' ver':'');
     let cu='';if(s.partido)cu=(escRival(s.partido.riv)?escRivalHTML(s.partido.riv,26):'<i class="ent-px-i">⚽</i>')+'<em>Partido</em>';
     else if(s.n)cu='<i class="ent-dot" style="background:'+((CAL_INT[s.int]||{}).col||'var(--muted)')+'"></i><em>'+ENT_INT[s.int]+'</em><small>'+s.min+' min</small>';
     else cu='<em class="ent-libre">'+(s.libre?'libre':'sin plan')+'</em>';
-    const d=dkToDate(s.dk);return '<button type="button" class="'+cls+'" onclick="calOpenDay(\''+s.dk+'\')"><span class="ent-dw">'+['D','L','M','X','J','V','S'][d.getDay()]+'</span><span class="ent-dn">'+d.getDate()+'</span>'+cu+'</button>';}).join('');
+    let bb='';if(hayB&&!s.partido)bb='<span class="ent-db" aria-hidden="true"><i class="ent-db-p" style="height:'+((s.plan||0)/mxS*100).toFixed(1)+'%"></i><i class="ent-db-r" style="height:'+((s.real||0)/mxS*100).toFixed(1)+'%"></i></span>';
+    else if(hayB)bb='<span class="ent-db" aria-hidden="true"></span>';
+    const d=dkToDate(s.dk);return '<button type="button" class="'+cls+'" onclick="calOpenDay(\''+s.dk+'\')"><span class="ent-dw">'+['D','L','M','X','J','V','S'][d.getDay()]+'</span><span class="ent-dn">'+d.getDate()+'</span>'+cu+bb+'</button>';}).join('');
   let dv='';if(D.dev){const pc=Math.abs(D.dev.pct);dv='<p class="ent-dev"><i style="background:'+D.dev.col+'"></i>'+(D.dev.tier==='ok'?'Lo entrenado hasta ahora va <b>según lo previsto</b>.':'Lo entrenado hasta ahora va <b>un '+pc+' % '+(D.dev.pct>0?'por encima':'por debajo')+'</b> de lo previsto.')+'</p>';}
-  h+='<div class="panel ent-b"><h2>La semana</h2><div class="ent-sem">'+sw+'</div>'+dv+'<p class="ent-ge">El color es la intensidad programada en el calendario: verde suave, ámbar media, rojo dura. Toca un día para verlo.</p></div>';
+  h+='<div class="panel ent-b'+(D.comp?'':' ent-ancho')+'"><h2>La semana</h2><div class="ent-sem">'+sw+'</div>'+dv
+    +(hayB?'<div class="ent-ley ent-ley--s"><span><i class="ent-ley-p"></i>Lo programado</span><span><i class="ent-ley-r"></i>Lo que se hizo</span></div>':'')
+    +'<p class="ent-ge">El punto de color es la intensidad programada en el calendario: verde suave, ámbar media, rojo dura.'+(hayB?' Las barras comparan, día a día, la carga programada con la que se hizo.':'')+' Toca un día para verlo.</p></div>';
   /* ─ después del partido ─ */
   if(D.comp){const C=D.comp.D,m=C.m||{};const res=m.gf!=null&&m.gc!=null?(m.gf>m.gc?'Ganamos':m.gf<m.gc?'Perdimos':'Empatamos')+' '+m.gf+'-'+m.gc:'';
     const cand=C.nojugo.concat(C.poco).filter(f=>!f.hoy);
-    h+='<div class="panel ent-b ent-ancho"><h2>Después del partido'+(C.rival?' contra '+E(C.rival):'')+'</h2><p class="ent-ge">'+(res?res+'. ':'')+'Para el compensatorio, quien no jugó o jugó menos de '+COMP_POCO+' minutos:</p>'
+    h+='<div class="panel ent-b"><h2>Después del partido'+(C.rival?' contra '+E(C.rival):'')+'</h2><p class="ent-ge">'+(res?res+'. ':'')+'Por si quieres hacer compensatorio, quien no jugó o jugó menos de '+COMP_POCO+' minutos:</p>'
       +(cand.length?'<div class="ent-l">'+cand.map(f=>pill(f,'var(--c-data,var(--accent))',f.min>0?Math.round(f.min)+' min jugados':'no jugó')).join('')+'</div>':'<p class="ent-nada">Todos los disponibles jugaron al menos '+COMP_POCO+' minutos.</p>')+'</div>';}
-  h+='</div><p class="ent-pie">Verde, bien · ámbar, atención · rojo, hay que hacer algo. Todo sale del cuestionario que rellenan los jugadores cada mañana, de lo que se apunta en el calendario y de lo que registran la fisio y el preparador físico. Toca a un jugador para ver su ficha.</p>';
+  h+='</div><p class="ent-pie">Verde, bien · ámbar, atención · rojo, conviene mirarlo. Todo sale del cuestionario que rellenan los jugadores cada mañana, de lo que se apunta en el calendario y de lo que registran la fisio y el preparador físico. Son sugerencias para ayudarte: la decisión es tuya. Toca a un jugador para ver su ficha.</p>';
   box.innerHTML=h;
+  const cq=box.querySelector('[data-entcq]');if(cq){cq.__cq=D.cq.P;try{entCqPinta(cq);}catch(e){console.error('bmnava · entrenador · cuadrante',e);}entCqVigila(cq);}
 }
 window.entPinta=entPinta;window.entDatos=entDatos;
 /* repinta al cambiar los datos o el día, si se está viendo */
@@ -72219,8 +72378,8 @@ window.entPinta=entPinta;window.entDatos=entDatos;
    ============================================================ */
 (function(){
 'use strict';
-/*BUILD:2026-12-01.11*/
-const VER_ACTUAL='2026-12-01.11';
+/*BUILD:2026-12-02.1*/
+const VER_ACTUAL='2026-12-02.1';
 window.__BUILD=VER_ACTUAL;
 /* v791 · La marca de ESTE archivo, leída de su propio texto. El 17/11/2026 se
    subió la versión cambiando VER_ACTUAL y no la marca de arriba: el servidor
@@ -72993,7 +73152,8 @@ html[data-theme="dark"]{--gf-pot:#d35a9c;--gf-inf:#4a7bea;--gf-sup:#40d6c3;--gf-
 .ent-ley{display:flex;flex-wrap:wrap;gap:6px 16px;margin-bottom:14px;font-size:var(--fs-sm);color:var(--txt);font-weight:600}
 .ent-ley i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:-1px}
 .ent-sin{margin-top:14px;padding-top:12px;border-top:.5px solid var(--hair);display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
-.ent-sin p{margin:0;flex:1 1 220px;font-size:var(--fs-sm);color:var(--muted);line-height:1.45}
+.ent-sin p{margin:0;flex:none;font-size:var(--fs-xs);font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);line-height:1.45}
+.ent-sin-c{flex:1 1 200px;display:flex;flex-wrap:wrap;gap:6px 12px;min-width:0}
 .ent-nada{margin:0;font-size:var(--fs-body);color:var(--muted);line-height:1.45}
 .ent-sem{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin-bottom:12px}
 .ent-d{display:flex;flex-direction:column;align-items:center;gap:3px;min-height:96px;padding:8px 2px;border:1.5px solid transparent;border-radius:12px;background:var(--panel2);color:var(--txt);font:inherit;cursor:pointer}
@@ -73016,6 +73176,96 @@ html[data-theme="dark"]{--gf-pot:#d35a9c;--gf-inf:#4a7bea;--gf-sup:#40d6c3;--gf-
   .ent-d{min-height:88px;padding:6px 1px}
   .ent-d em{font-size:10.5px}
   .ent-c{width:62px}
+}
+/* v998 · «Para el entrenador», más gráfico: dos anillos, el cuadrante con caras, los últimos días y la semana con barras */
+:root{--ent-z-mas:rgba(48,86,196,.07);--ent-z-ok:rgba(30,168,99,.08);--ent-z-warn:rgba(224,168,0,.11);--ent-z-bad:rgba(226,59,50,.08);--ent-track:rgba(29,29,31,.08);--ent-raya:rgba(29,29,31,.26);--ent-plan:rgba(29,29,31,.22)}
+html[data-theme="dark"]{--ent-z-mas:rgba(109,140,255,.13);--ent-z-ok:rgba(48,212,127,.10);--ent-z-warn:rgba(255,178,36,.12);--ent-z-bad:rgba(255,95,82,.12);--ent-track:rgba(255,255,255,.10);--ent-raya:rgba(255,255,255,.28);--ent-plan:rgba(255,255,255,.28)}
+.ent-hero-f{display:flex;flex-wrap:wrap;align-items:center;gap:14px 30px;margin-top:16px}
+.ent-hero-f .ent-ses{margin-top:0;flex:1 1 260px;min-width:0}
+.ent-aros{display:flex;flex-wrap:wrap;gap:12px 26px;flex:none}
+.ent-aro{display:flex;align-items:center;gap:12px;min-width:0}
+.ent-aro-g{position:relative;width:78px;height:78px;flex:none}
+.ent-aro-g svg{display:block;width:100%;height:100%}
+.ent-aro-t{stroke:var(--ent-track)}
+.ent-aro-c{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1}
+.ent-aro-c b{font-size:24px;font-weight:700;color:var(--txt);font-variant-numeric:tabular-nums}
+.ent-aro-c small{margin-top:3px;font-size:11px;font-weight:600;color:var(--muted)}
+.ent-aro-l{display:flex;flex-direction:column;gap:2px;max-width:130px}
+.ent-aro-l b{font-size:var(--fs-body);font-weight:600;line-height:1.25;color:var(--txt)}
+.ent-aro-l small{font-size:var(--fs-sm);line-height:1.3;color:var(--muted)}
+/* sugerencias: el cuadrante a la izquierda y las listas a la derecha; en estrecho, uno debajo del otro */
+.ent-sug-r{display:flex;flex-wrap:wrap;gap:18px 28px;align-items:flex-start}
+.ent-cqw{flex:1 1 560px;min-width:0;display:grid;grid-template-columns:20px minmax(0,1fr);gap:0 6px}
+.ent-sug-l{flex:1 1 300px;min-width:0}
+.ent-sug-l .ent-g:first-child{margin-top:0}
+.ent-cqy{position:relative}
+.ent-cqy>span{position:absolute;left:50%;top:50%;display:flex;justify-content:space-between;align-items:center;transform:translate(-50%,-50%) rotate(-90deg);white-space:nowrap;font-size:11px;color:var(--muted)}
+.ent-cqy i{font-style:normal}
+.ent-cqy b{font-weight:600;color:var(--txt)}
+.ent-cq{position:relative;overflow:hidden;border-radius:14px;background:var(--panel);box-shadow:inset 0 0 0 1px var(--hair);min-height:200px}
+.ent-cqz{position:absolute;display:block}
+.ent-cqv{position:absolute;display:block;width:0;border-left:1.5px solid var(--ent-raya);margin-left:-.75px}
+.ent-cqh{position:absolute;display:block;left:0;right:0;height:0;border-top:1.5px solid var(--ent-raya);margin-top:-.75px}
+.ent-cql{position:absolute;line-height:1;pointer-events:none}
+.ent-cql b{display:block;font-size:13px;font-weight:700;line-height:16px}
+.ent-cql small{display:block;font-size:11.5px;font-weight:500;line-height:14px;color:var(--muted)}
+.ent-cq--s .ent-cql b{font-size:11.5px;line-height:14px}
+.ent-cq--s .ent-cql small{font-size:10.5px;line-height:12.5px}
+.ent-cqp{position:absolute;display:flex;flex-direction:column;align-items:center;width:0;padding:0;margin:0;border:0;background:none;color:var(--txt);font:inherit;cursor:pointer;transform:translate(0,calc(var(--fc,36px) / -2))}
+.ent-cqp .ent-cqa{width:var(--fc,36px);height:var(--fc,36px);flex:none;font-size:11px;font-weight:700;color:var(--muted);background:var(--panel2);border:2.5px solid var(--c,var(--line));box-sizing:border-box}
+.ent-cqp--prio .ent-cqa{outline:2px solid var(--bad);outline-offset:2px}
+.ent-cqp em{display:block;margin-top:3px;font-style:normal;font-size:11.5px;font-weight:600;line-height:14px;white-space:nowrap;color:var(--txt);text-shadow:0 0 2px var(--panel),0 0 2px var(--panel),0 0 3px var(--panel)}
+.ent-cq--s .ent-cqp em{font-size:10.5px;line-height:12.5px}
+.ent-cqvac{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);margin:0;width:min(80%,340px);text-align:center;font-size:var(--fs-sm);line-height:1.45;color:var(--muted)}
+.ent-cqx{display:flex;margin-top:6px;font-size:11px;font-weight:600;color:var(--muted);line-height:1.3}
+.ent-cqx span{text-align:center;padding:0 4px}
+.ent-cqx span+span{box-shadow:inset 1px 0 0 var(--hair)}
+.ent-cqf{display:flex;flex-wrap:wrap;gap:8px 26px;margin-top:14px}
+.ent-cqf>div{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}
+.ent-cqf em{font-style:normal;font-size:var(--fs-xs);font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin-right:2px}
+.ent-cqc{display:inline-flex;align-items:center;gap:6px;font-size:var(--fs-sm);color:var(--txt)}
+.ent-cqc b{font-weight:600}
+.ent-cqc .ent-av{width:28px;height:28px;font-size:10px;font-weight:700;color:var(--muted);background:var(--panel2);border:2px dashed var(--line);box-sizing:border-box}
+.ent-cqn{margin:12px 0 0}
+/* los últimos días: una columna por día */
+.ent-lev{display:flex;flex-wrap:wrap;gap:18px 36px;align-items:flex-start}
+.ent-lev-h{flex:1 1 460px;min-width:0}
+.ent-14{flex:1 1 380px;min-width:0;max-width:620px}
+.ent-sub{display:block;margin-bottom:4px;font-size:var(--fs-body);font-weight:700;color:var(--txt)}
+.ent-14r{display:flex;gap:4px;align-items:flex-end}
+.ent-14c{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;gap:2px;padding:3px 0 2px;border-radius:8px}
+.ent-14c.ver{background:var(--panel2)}
+.ent-14b{display:flex;flex-direction:column;justify-content:flex-end;width:min(100%,22px);height:70px;gap:1px}
+.ent-14b i{display:block;width:100%;border-radius:3px;min-height:3px}
+.ent-14b u{display:block;width:100%;height:2px;border-radius:1px;background:var(--hair)}
+.ent-14d{font-size:10.5px;font-weight:700;color:var(--muted);line-height:1.2}
+.ent-14n{font-size:11px;font-weight:600;color:var(--txt);font-variant-numeric:tabular-nums;line-height:1.2}
+.ent-14c.ver .ent-14d,.ent-14c.ver .ent-14n{color:var(--txt)}
+/* la semana: lo programado y lo hecho */
+.ent-db{display:flex;align-items:flex-end;justify-content:center;gap:3px;width:100%;height:36px;margin-top:auto;padding-top:6px}
+.ent-db i{display:block;width:12px;border-radius:3px 3px 1px 1px;min-height:0}
+.ent-db-p{background:var(--ent-plan)}
+.ent-db-r{background:var(--accent)}
+.ent-ley--s{margin:0 0 8px;font-weight:500}
+.ent-ley-p,.ent-ley-r{border-radius:3px!important}
+.ent-ley-p{background:var(--ent-plan)}
+.ent-ley-r{background:var(--accent)}
+@media(max-width:760px),(max-height:500px) and (orientation:landscape) and (pointer:coarse){
+  .ent-hero-f{gap:12px;margin-top:14px}
+  .ent-aros{width:100%;gap:10px 14px}
+  .ent-aro{flex:1 1 0;flex-direction:column;gap:8px;text-align:center}
+  .ent-aro-l{align-items:center;max-width:none}
+  .ent-aro-g{width:72px;height:72px}
+  .ent-aro-c b{font-size:20px}
+  .ent-aro-c small{font-size:10.5px}
+  .ent-cqw{grid-template-columns:18px minmax(0,1fr);gap:0 4px}
+  .ent-cqy>span{font-size:10.5px}
+  .ent-cqx{font-size:10.5px}
+  .ent-14r{gap:2px}
+  .ent-14b{height:60px}
+  .ent-14{padding-top:14px;border-top:.5px solid var(--hair);max-width:none}
+  .ent-db{height:30px;gap:2px}
+  .ent-db i{width:7px}
 }
 /* v992 · cómo se levantan los que más jugaron */
 .cps-g--rec{margin-top:18px}
