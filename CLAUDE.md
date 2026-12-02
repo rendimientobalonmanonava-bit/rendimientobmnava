@@ -399,7 +399,7 @@ AJUSTES             Conexión
 
 ---
 
-## 5. Plantilla canónica (temporada 26/27, 15 jugadores)
+## 5. Plantilla canónica (temporada 26/27, 16 jugadores)
 
 ```
 Alex Ugalde
@@ -408,6 +408,7 @@ Baptiste Audiffred
 Brais González Blanco
 David Roca
 Dzmitry Patotski
+Eduardo Cadarso
 Javier Carrión Ortiz
 Josu Arzoz Azofra
 Maiko Vázquez
@@ -420,6 +421,8 @@ Paulo Moreno
 ```
 
 **Estos son los literales de la hoja de plantilla**, leídos el 10/11/2026 —sin los tres despedidos el 24/11/2026, que la hoja todavía trae (§5.0)—: la hoja manda, y esta lista se había quedado con «Clemet Esparon» y «Pancho Ahumada», que no es lo que pone. Si un nombre no cuadra, se vuelve a leer de la hoja, no de aquí.
+
+**Eduardo Cadarso, fichado el 2/12/2026** (v999): central y lateral izquierdo, 1ª Línea. Entra en `ROSTER_PDF` con `pos:'CE'` y **sólo nombre, puesto y nacionalidad**: ningún dato personal en el código, que es público. Su foto, `fotos/Eduardo Cadarso.png` y su miniatura (ya venía sin fondo). Cuando escribió esto **todavía no estaba en la hoja de plantilla ni había mandado ningún cuestionario**, así que su nombre aún no se ha leído de ninguna hoja: si allí aparece escrito de otra forma (con segundo apellido, por ejemplo), `canonicalName` lo empareja igual por «cadarso» o «eduardo» (cinco letras o más, y nadie más los lleva), pero la ficha se sigue llamando como en `ROSTER_PDF`.
 
 En el roster se usan nombres cortos canónicos (p. ej. "Óscar Marugán", "Pancho Ahumada").
 
