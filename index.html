@@ -11083,7 +11083,7 @@ const LS_VISTO={};
    copia antigua perdona las tumbas de lo que restaura: eso sí es resucitar a
    propósito. */
 const LS_TUMBAS='bmnava_tumbas';
-const LS_TUMBAS_OK=/^bmnava_(cal|calmeta|caltpl|meddb|medlog|physio|physiodict|reuniones|testlog|info|asist|sessdur|fisiotpl|expl|hr|iso|vendajes|nutri|partidos|alertas|notas|objetivos|bloques|hai)$/;
+const LS_TUMBAS_OK=/^bmnava_(cal|calmeta|caltpl|meddb|medlog|physio|physiodict|reuniones|testlog|info|asist|sessdur|fisiotpl|expl|hr|iso|vendajes|nutri|partidos|alertas|notas|objetivos|bloques|hai|cargaprevia)$/;
 /* v371 · Las sesiones de Polar se quedaban fuera del sistema de tumbas, así que
    borrar una no dejaba rastro: la fusión la conservaba desde la copia del
    servidor y volvía en cada actualización, una y otra vez. Sus registros no
@@ -11419,7 +11419,7 @@ function lsGuardar(clave,valor){
   }
 }
 /* Nombre legible de cada bloque, para que el aviso diga algo entendible. */
-const LS_NOMBRES={bmnava_vhpick:'Perfil físico · pruebas que se enseñan',bmnava_hai:'Handball AI · partidos',bmnava_haialias:'Handball AI · nombres',bmnava_bloques:'Bloques de la temporada',bmnava_objetivos:'Objetivos individuales',bmnava_notas:'Notas en los gráficos',bmnava_cal:'Calendario',bmnava_calmeta:'Datos del día',bmnava_calaj:'Plan individual',bmnava_caltpl:'Plantillas de microciclo',
+const LS_NOMBRES={bmnava_vhpick:'Perfil físico · pruebas que se enseñan',bmnava_hai:'Handball AI · partidos',bmnava_haialias:'Handball AI · nombres',bmnava_bloques:'Bloques de la temporada',bmnava_objetivos:'Objetivos individuales',bmnava_cargaprevia:'Carga antes de llegar (estimada)',bmnava_notas:'Notas en los gráficos',bmnava_cal:'Calendario',bmnava_calmeta:'Datos del día',bmnava_calaj:'Plan individual',bmnava_caltpl:'Plantillas de microciclo',
   bmnava_sessdur:'Duraciones de sesión',bmnava_asist:'Asistencia',bmnava_info:'Datos personales',
   bmnava_meddb:'Médico',bmnava_med:'Ficha médica',bmnava_medlog:'Agenda médica',
   bmnava_physio:'Fisioterapia',bmnava_physiodict:'Diccionario de fisioterapia',
@@ -11446,7 +11446,7 @@ function lsNombre(k){return LS_NOMBRES[k]||LS_NOMBRES_INT[k]||k;}
    sincronización: la sincronización reparte el estado actual entre el staff,
    pero no guarda historia, así que si un bloque se vacía se vacía para todos.
    Esto es lo que permite volver atrás. */
-const BKP_CLAVES=['bmnava_vhpick','bmnava_hai','bmnava_haialias','bmnava_bloques','bmnava_objetivos','bmnava_notas','bmnava_cal','bmnava_calmeta','bmnava_calaj','bmnava_caltpl','bmnava_sessdur','bmnava_asist',
+const BKP_CLAVES=['bmnava_vhpick','bmnava_hai','bmnava_haialias','bmnava_bloques','bmnava_objetivos','bmnava_cargaprevia','bmnava_notas','bmnava_cal','bmnava_calmeta','bmnava_calaj','bmnava_caltpl','bmnava_sessdur','bmnava_asist',
   'bmnava_info','bmnava_meddb','bmnava_med','bmnava_medlog','bmnava_physio','bmnava_physiodict',
   'bmnava_testlog','bmnava_expl','bmnava_hr','bmnava_photos','bmnava_reuniones','bmnava_fisiotpl','bmnava_fisiovisto','bmnava_vendajes','bmnava_nutri',
   /* v504 · volumen de gimnasio de BuilderPro. Se teclea fuera de la app y se
@@ -11612,6 +11612,7 @@ function invRender(){
     {k:'bmnava_caltpl',   lab:'Plantillas de microciclo',          porMes:false},
     {k:'bmnava_notas',    lab:'Notas en los gráficos',             porMes:false},
     {k:'bmnava_objetivos',lab:'Objetivos individuales',            porMes:false},
+    {k:'bmnava_cargaprevia',lab:'Carga antes de llegar (estimada)', porMes:false},
     {k:'bmnava_bloques',  lab:'Bloques de la temporada',           porMes:false},
     /* v834 · estaban en la copia de seguridad (§9) pero no aquí, y son datos tecleados a mano */
     {k:'bmnava_iso',      lab:'Pruebas isocinéticas',              porMes:false},
@@ -11903,7 +11904,55 @@ function refCarga(){
 }
 window.refCarga=refCarga;
 function modeOf(arr){const c={};let best=null,bn=0;arr.forEach(x=>{c[x]=(c[x]||0)+1;if(c[x]>bn){bn=c[x];best=x;}});return best;}
-function contDailyTo(name,ref){const ag=dailyAgg(name).filter(a=>a.date<=ref);if(!ag.length)return[];const start=ag[0].date,map={};ag.forEach(a=>map[a.dk]=a);const out=[];for(let dd=new Date(start);dd<=ref;dd.setDate(dd.getDate()+1)){const k=dkey(dd);out.push({date:new Date(dd),dk:k,ua:map[k]?map[k].ua:0,cal:map[k]?map[k].cal:0});}return out;}
+/* ═══ v1003 · CARGA ANTES DE LLEGAR ═══
+   Daniel, 3–4/12/2026, con el fichaje de Eduardo Cadarso: sin historial, el ACWR
+   de un jugador nuevo no cuenta hasta que lleva 21 días con carga aquí
+   (`minBlockDays`), y cuando empieza a contar la carga de los primeros días pesa
+   sobre una crónica casi vacía. Almacén propio, `bmnava_cargaprevia` (lista con
+   `id`, `jugador`, `dk`, `ua`, `nota`, `upd`): la carga diaria ESTIMADA de antes de
+   llegar, en la misma unidad que la app (RPE × minutos). **Entra en lo individual
+   y no en ningún agregado de equipo** —la regla de la tecnificación (§2.1)—: va en
+   la serie diaria del jugador (`contDailyTo`, `contDaily`), de la que salen su ACWR,
+   su monotonía, su readiness y su carga de 7 y 14 días, y no en `dailyAgg`, que es
+   lo que leen el mapa de la plantilla, la temporada de Cargas y las medias de
+   Comparar. **Sólo cuenta antes de su primer día con cuestionario real**: el día que
+   tiene registro de verdad manda siempre, y una estimación posterior se ignora. Los
+   días estimados llevan `est:true` en la serie. **Ningún cálculo cambia**: el ACWR,
+   la monotonía y el readiness se calculan igual; lo que cambia es la serie que
+   reciben, y sólo para quien tenga carga previa. Las cifras no van en el código
+   (el repositorio es público): se meten en el almacén y viajan con la sincronización. */
+const CP_K='bmnava_cargaprevia';
+const CPM={k:null,por:null};
+function cpPor(){
+  const k=(typeof BM_DV!=='undefined'?BM_DV:0)+'|'+((STATE.rpe||[]).length);
+  if(CPM.por&&CPM.k===k)return CPM.por;
+  let L=[];try{L=lsLeer(CP_K,[]);}catch(e){}
+  const por={};
+  (Array.isArray(L)?L:[]).forEach(r=>{if(!r||!r.jugador||!/^\d{4}-\d{2}-\d{2}$/.test(r.dk||'')||!(+r.ua>0))return;(por[r.jugador]=por[r.jugador]||{})[r.dk]=+r.ua;});
+  Object.keys(por).forEach(n=>{let ag=[];try{ag=dailyAgg(n)||[];}catch(e){}
+    const pri=ag.length?ag[0].dk:null;const m=por[n],dks=Object.keys(m).filter(dk=>!pri||dk<pri).sort();
+    if(!dks.length){delete por[n];return;}
+    const mm={};dks.forEach(dk=>mm[dk]=m[dk]);por[n]={ini:dks[0],fin:dks[dks.length-1],pri,m:mm};});
+  CPM.k=k;CPM.por=por;return por;
+}
+function cpDe(name){const P=cpPor();return P[name]||null;}
+/* ¿Es un día de antes de llegar —con carga estimada o sin ella, hasta la víspera de su primer
+   cuestionario—? Para dejarlo fuera de lo de equipo */
+function cpAntes(name,dk){const c=cpDe(name);return !!(c&&(c.pri?dk<c.pri:dk<=c.fin));}
+window.cpDe=cpDe;window.cpAntes=cpAntes;
+/* el primer día de la serie: el estimado más antiguo, a la hora del primer registro real
+   (la serie avanza de 24 en 24 h desde esa hora y se corta con `dd<=ref`: con otra hora
+   el último día entraría o saldría distinto que sin carga previa) */
+function cpInicio(pv,ag){const d=dkToDate(pv.ini);if(ag.length){const a=ag[0].date;d.setHours(a.getHours(),a.getMinutes(),a.getSeconds(),a.getMilliseconds());}return d;}
+function contDailyTo(name,ref){const ag=dailyAgg(name).filter(a=>a.date<=ref);const pv=cpDe(name);
+  if(!ag.length&&!pv)return[];
+  let start=ag.length?ag[0].date:null;if(pv){const d0=cpInicio(pv,dailyAgg(name));if(!start||d0<start)start=d0;}
+  const map={};ag.forEach(a=>map[a.dk]=a);const out=[];
+  for(let dd=new Date(start);dd<=ref;dd.setDate(dd.getDate()+1)){const k=dkey(dd);
+    if(map[k])out.push({date:new Date(dd),dk:k,ua:map[k].ua,cal:map[k].cal});
+    else if(pv&&pv.m[k]!=null)out.push({date:new Date(dd),dk:k,ua:pv.m[k],cal:pv.m[k],est:true});
+    else out.push({date:new Date(dd),dk:k,ua:0,cal:0});}
+  return out;}
 /* v224 · Índice donde empieza el bloque de carga vigente: el primer día con carga
    tras el último parón de gapReset días o más. Todo lo anterior pertenece a otra
    etapa y no debe alimentar la crónica de hoy. */
@@ -12449,14 +12498,20 @@ function dailyAgg(name){
   return (DAGG_CACHE[name]=dailyAggCalc(name));
 }
 function dailyAggCalc(name){const s=STATE.rpe.filter(x=>x.name===name);const m={};s.forEach(x=>{if(!m[x.dk])m[x.dk]={dk:x.dk,date:x.date,ua:0,cal:0,n:0};m[x.dk].ua+=x.ua;m[x.dk].cal+=(x.cal||x.ua);m[x.dk].n++;});return Object.values(m).sort((a,b)=>a.date-b.date);}
-function contDaily(name){const ag=dailyAgg(name);if(!ag.length)return[];const start=ag[0].date,end=ag[ag.length-1].date,map={};ag.forEach(a=>map[a.dk]=a);const out=[];for(let d=new Date(start);d<=end;d.setDate(d.getDate()+1)){const k=dkey(d);out.push({date:new Date(d),dk:k,ua:map[k]?map[k].ua:0,cal:map[k]?map[k].cal:0});}return out;}
+function contDaily(name){const ag=dailyAgg(name);const pv=cpDe(name);if(!ag.length&&!pv)return[];
+  const start=pv?cpInicio(pv,ag):ag[0].date,end=ag.length?ag[ag.length-1].date:dkToDate(pv.fin),map={};ag.forEach(a=>map[a.dk]=a);const out=[];
+  for(let d=new Date(start);d<=end;d.setDate(d.getDate()+1)){const k=dkey(d);
+    if(map[k])out.push({date:new Date(d),dk:k,ua:map[k].ua,cal:map[k].cal});
+    else if(pv&&pv.m[k]!=null)out.push({date:new Date(d),dk:k,ua:pv.m[k],cal:pv.m[k],est:true});
+    else out.push({date:new Date(d),dk:k,ua:0,cal:0});}
+  return out;}
 function acwrAt(cont,idx,field="ua"){const acute=[],chronic=[];for(let i=0;i<CONFIG.load.chronic;i++){const j=idx-i;if(j<0)break;const v=cont[j][field];if(i<CONFIG.load.acute)acute.push(v);chronic.push(v);}const a=mean(acute),c=mean(chronic);return{acute:a*CONFIG.load.acute,chronic:c*CONFIG.load.acute,ratio:c>0?a/c:NaN};}
 /* v943 · La exponencial de cada día se rehacía desde el primer día (un bucle
    dentro de otro). Se arrastra de un día al siguiente: son exactamente las
    mismas operaciones en el mismo orden, así que da el mismo número bit a bit. */
 function acwrSeriesDe(cont,field){field=field||"ua";const A=CONFIG.load.ewmaAcute,C=CONFIG.load.ewmaChronic;let ea=0,ec=0;return cont.map((d,i)=>{const r=acwrAt(cont,i,field);ea=cont[i][field]*A+ea*(1-A);ec=cont[i][field]*C+ec*(1-C);return{date:d.date,dk:d.dk,ua:d[field],ra:r.ratio,acute:r.acute,chronic:r.chronic,ewma:ec>0?ea/ec:NaN};});}
 function acwrSeries(name,field="ua",ref){const cont=ref?contDailyTo(name,ref):contDaily(name);return acwrSeriesDe(cont,field);}
-function weekly(name,field="ua",ref){const cont=ref?contDailyTo(name,ref):contDaily(name);const wk={};const wks=cont.map(d=>weekKey(d.date));cont.forEach((d,i)=>{const k=wks[i];(wk[k]=wk[k]||[]).push(d[field]);});const keys=Object.keys(wk).sort();const out=keys.map(k=>{const v=wk[k];const s=sum(v),m=mean(v),dev=sd(v);const mono=dev>0?m/dev:NaN;return{week:k,ua:s,meanD:m,mono,strain:isNaN(mono)?NaN:mono*s,dias:v.length,parcial:v.length<7};});/* v943 · la serie del ACWR sale de la MISMA serie diaria (es la misma
+function weekly(name,field="ua",ref){const cont=ref?contDailyTo(name,ref):contDaily(name);const wk={},we={};const wks=cont.map(d=>weekKey(d.date));cont.forEach((d,i)=>{const k=wks[i];(wk[k]=wk[k]||[]).push(d[field]);if(d.est)we[k]=(we[k]||0)+1;});const keys=Object.keys(wk).sort();const out=keys.map(k=>{const v=wk[k];const s=sum(v),m=mean(v),dev=sd(v);const mono=dev>0?m/dev:NaN;return{week:k,ua:s,meanD:m,mono,strain:isNaN(mono)?NaN:mono*s,dias:v.length,parcial:v.length<7,est:we[k]||0};});/* v943 · la serie del ACWR sale de la MISMA serie diaria (es la misma
    expresión que usaba `acwrSeries`) y el último día de cada semana se apunta
    una vez, en vez de recorrer la temporada entera por cada semana */const ser=acwrSeriesDe(cont,"ua");const lastDe={};ser.forEach((c,i)=>{lastDe[wks[i]]=c;});/* v285 · La semana en curso tiene los días que lleva, no siete, y comparar sus
    UA con una semana entera daba caídas que no existen: con tres días vividos
@@ -30782,7 +30837,7 @@ function rdHuella(dks){
     const ini=dkSumaDias(dks[0],-35),vars=Object.keys((CONFIG&&CONFIG.wellnessVars)||{});
     (STATE.wellness||[]).forEach(w=>{if(w&&w.dk>=dks[0]){add(w.dk.charCodeAt(9));add((w.name||'').length);vars.forEach(k=>add(Math.round((+w[k]||0)*10)));if(w.dolor)add(7);if(w.golpe)add(11);}});
     (STATE.rpe||[]).forEach(r=>{if(r&&!r.bloqueConvocado&&!r.sinRegistro&&r.dk>=ini){add(Math.round((+r.rpe||0)*10));add(+r.dur0||0);add((r.tipo||'').length);}});
-    ['bmnava_sessdur','bmnava_asist','bmnava_physio','bmnava_meddb'].forEach(k=>{const t=localStorage.getItem(k)||'';add(t.length);for(let i=0;i<t.length;i+=5)add(t.charCodeAt(i));});
+    ['bmnava_sessdur','bmnava_asist','bmnava_physio','bmnava_meddb','bmnava_cargaprevia'].forEach(k=>{const t=localStorage.getItem(k)||'';add(t.length);for(let i=0;i<t.length;i+=5)add(t.charCodeAt(i));});
     const c=JSON.stringify([CONFIG.z,CONFIG.load,CONFIG.wellnessVars]);for(let i=0;i<c.length;i++)add(c.charCodeAt(i));
   }catch(e){add(Date.now()%9973);}
   return h;
@@ -31385,9 +31440,10 @@ function renderPlTemporada(name){
   const esc=bmEsc;
   let ref=REF();try{ref=refCarga();}catch(e){}
   /* datos por día */
-  const ua={};try{contDailyTo(name,ref).forEach(d=>{const k=dkey(d.date);if(k>=ini&&k<=fin&&d.ua>0)ua[k]=d.ua;});}catch(e){}
+  const ua={},estD={};try{contDailyTo(name,ref).forEach(d=>{const k=dkey(d.date);if(k>=ini&&k<=fin&&d.ua>0){ua[k]=d.ua;if(d.est)estD[k]=1;}});}catch(e){}
   const ac={};{const rk=dkey(ref);let ad=null;try{ad=acwrDiario(name,new Date(dkToDate(rk).getTime()+86399000));}catch(e){}
-    ds.forEach(dk=>{if(dk>rk)return;try{const t=new Date(dkToDate(dk).getTime()+86399000);const r=ad?ad(t):acwrToDate(name,t);if(r&&r.rel&&isFinite(r.ratio))ac[dk]=r.ratio;}catch(e){}});}
+    const cpv=window.cpDe?cpDe(name):null;
+    ds.forEach(dk=>{if(dk>rk||estD[dk]||(cpv&&cpv.pri&&dk<cpv.pri))return;try{const t=new Date(dkToDate(dk).getTime()+86399000);const r=ad?ad(t):acwrToDate(name,t);if(r&&r.rel&&isFinite(r.ratio))ac[dk]=r.ratio;}catch(e){}});}
   const rec={};(p.w||[]).forEach(w=>{if(w&&w.dk>=ini&&w.dk<=fin){try{rec[w.dk]=recPct(twVal(w));}catch(e){}}});
   const est={};ds.forEach(dk=>{let e=null;try{e=effectiveStatus(name,dk);}catch(_){}const st=e&&e.status;if(st&&(NOAV_ST.includes(st)||CARE_ST.includes(st)))est[dk]={st,fuera:NOAV_ST.includes(st),lab:(PHYSTAT[st]||{}).lab||st,c:(PHYSTAT[st]||{}).c||'var(--warn)',z:e.zone?e.zone+(e.side?' '+e.side:''):''};});
   const par={};try{calPartidosDks().filter(dk=>dk>=ini&&dk<=fin).forEach(dk=>{const ev=((STATE.calendar||{})[dk]||[]).find(evEsPartido)||{};par[dk]={riv:evRival(ev)||'Partido',min:ptMinutos(dk,name)};});}catch(e){}
@@ -31416,8 +31472,8 @@ function renderPlTemporada(name){
   /* carga semanal */
   wk.forEach(w=>{const off=w.week<ds[0]?Math.round((dkToDate(ds[0])-dkToDate(w.week))/864e5):0;const k0=w.week<ds[0]?0:ds.indexOf(w.week);if(k0<0)return;
     const n=Math.min(7-off,N-k0);if(n<=0)return;const x=X(k0)+1.5,wd=n*bw-3,h=Math.max(1.5,(w.ua||0)/maxW*hW),y=yW+hW-h;
-    const salto=!w.parcial&&isFinite(w.delta)&&w.delta>WJ;
-    g+='<rect x="'+x.toFixed(1)+'" y="'+y.toFixed(1)+'" width="'+Math.max(1,wd).toFixed(1)+'" height="'+h.toFixed(1)+'" rx="3" fill="'+(salto?'var(--warn)':'var(--c-data,var(--accent))')+'"'+(w.parcial?' opacity=".45"':'')+'/>';
+    const wE=w.est>0,salto=!wE&&!w.parcial&&isFinite(w.delta)&&w.delta>WJ;
+    g+='<rect x="'+x.toFixed(1)+'" y="'+y.toFixed(1)+'" width="'+Math.max(1,wd).toFixed(1)+'" height="'+h.toFixed(1)+'" rx="3" fill="'+(wE?'var(--muted2)':salto?'var(--warn)':'var(--c-data,var(--accent))')+'"'+(wE?' opacity=".35"':w.parcial?' opacity=".45"':'')+'/>';
     if(salto)g+='<text x="'+(x+wd/2).toFixed(1)+'" y="'+(y-4).toFixed(1)+'" text-anchor="middle" font-size="10" font-weight="700" fill="var(--warn-text)">+'+Math.round(w.delta)+'%</text>';});
   /* ACWR: banda y línea */
   g+='<rect x="'+pl+'" y="'+YA(hi).toFixed(1)+'" width="'+iw+'" height="'+(YA(lo)-YA(hi)).toFixed(1)+'" fill="var(--ok)" opacity=".10"/>'
@@ -31443,7 +31499,7 @@ function renderPlTemporada(name){
   /* la línea de lectura */
   g+='<line class="pltp-cur" x1="0" y1="'+(yW-6)+'" x2="0" y2="'+yP+'" stroke="var(--txt)" stroke-width="1" opacity="0"/>';
   /* cifras de la temporada */
-  const cerr=wk.filter(w=>!w.parcial);const medW=cerr.length?cerr.reduce((a,w)=>a+(w.ua||0),0)/cerr.length:null;
+  const cerr=wk.filter(w=>!w.parcial&&!w.est);const medW=cerr.length?cerr.reduce((a,w)=>a+(w.ua||0),0)/cerr.length:null;
   const saltos=cerr.filter(w=>isFinite(w.delta)&&w.delta>WJ).length;
   const acD=Object.values(ac);const acF=acD.filter(v=>acwrClass(v)!=='ok').length;
   const dF=Object.values(est).filter(e=>e.fuera).length,dM=Object.keys(est).length-dF;
@@ -31467,7 +31523,7 @@ function renderPlTemporada(name){
         +'<span class="pltp-a-v">salto de esa semana <b style="color:'+(sw!=null&&sw>WJ?'var(--warn-text)':'var(--txt)')+'">'+(sw!=null?(sw>0?'+':'')+Math.round(sw)+' %':'—')+'</b></span></div>';}).join('')
     +'</div><p class="pltp-nota">Lo que había justo antes, para mirarlo, no una causa: con tan pocos casos no se puede concluir (la misma regla que «Carga antes de las lesiones» del equipo).</p></div>':'';
   const ley='<div class="pltp-ley"><span><i class="pltp-sw" style="background:var(--c-data,var(--accent))"></i>Carga de la semana</span><span><i class="pltp-sw" style="background:var(--warn)"></i>Salto de más del '+Math.round(WJ)+' %</span>'
-    +'<span><i class="pltp-sw" style="background:var(--ok);opacity:.35"></i>Banda del ACWR</span><span><i class="pltp-sw" style="background:var(--bad);opacity:.35"></i>Día fuera</span><span><i class="pltp-sw" style="background:var(--warn);opacity:.35"></i>Con molestia</span><span><i class="pltp-sw pltp-rombo"></i>Partido · minutos</span></div>';
+    +'<span><i class="pltp-sw" style="background:var(--ok);opacity:.35"></i>Banda del ACWR</span><span><i class="pltp-sw" style="background:var(--bad);opacity:.35"></i>Día fuera</span><span><i class="pltp-sw" style="background:var(--warn);opacity:.35"></i>Con molestia</span><span><i class="pltp-sw pltp-rombo"></i>Partido · minutos</span>'+(wk.some(w=>w.est)?'<span><i class="pltp-sw" style="background:var(--muted2);opacity:.35"></i>Antes de llegar · estimada</span>':'')+'</div>';
   box.innerHTML='<div class="panel pltp"><h2>Su temporada <span class="r muted">desde el 1 de julio · '+N+' días</span></h2>'+ks
     +'<div class="pltp-lee" aria-live="polite">Pasa por el gráfico para ver cada día; haz clic en uno para apuntar una nota.</div>'
     +'<div class="pltp-gr"><svg class="pltp-svg" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Su temporada: carga semanal, ACWR, recuperación y partidos">'+g+'</svg></div>'+ley+antes+'</div>';
@@ -31476,8 +31532,8 @@ function renderPlTemporada(name){
   const WD=['dom','lun','mar','mié','jue','vie','sáb'];
   const lectura=i=>{const dk=ds[i];if(!dk)return;const dd=dkToDate(dk);const w=wkDe[weekKey(dd)];const e=est[dk],x=par[dk],r=rec[dk],a=ac[dk];
     const t=[];t.push('<b>'+WD[dd.getDay()]+' '+fd(dk)+'</b>');
-    t.push(ua[dk]?Math.round(ua[dk]).toLocaleString('es-ES')+' UA':'sin carga');
-    if(w)t.push('semana '+Math.round(w.ua||0).toLocaleString('es-ES')+' UA'+(isFinite(w.delta)&&!w.parcial?' ('+(w.delta>0?'+':'')+Math.round(w.delta)+' %)':''));
+    t.push(ua[dk]?(estD[dk]?'≈ ':'')+Math.round(ua[dk]).toLocaleString('es-ES')+' UA'+(estD[dk]?' estimada, antes de llegar':''):'sin carga');
+    if(w)t.push('semana '+Math.round(w.ua||0).toLocaleString('es-ES')+' UA'+(w.est?' (estimada)':'')+(!w.est&&isFinite(w.delta)&&!w.parcial?' ('+(w.delta>0?'+':'')+Math.round(w.delta)+' %)':''));
     t.push(a!=null?'ACWR <b style="color:'+colTexto('var(--'+acwrClass(a)+')')+'">'+fmt(a,2)+'</b>':'ACWR —');
     t.push(r!=null&&!isNaN(r)?'recuperación <b style="color:'+colTexto('var(--'+recSev(r)+')')+'">'+Math.round(r)+' %</b>':'sin parte');
     if(e)t.push('<b style="color:'+colTinta(e.c)+'">'+esc(e.lab+(e.z?' · '+e.z:''))+'</b>');
@@ -48095,6 +48151,7 @@ function lesCarga(){
     cont.forEach(d=>{
       const dk=d.dk;
       if(!dk||!(d.ua>0))return;
+      if(d.est)return;   /* v1003 · antes de llegar: no es un día de este equipo */
       /* fuera si hay un episodio del jugador en la ventana [-21, +7] días */
       const cerca=fechas.some(f=>{
         const dd=Math.round((dkToDate(f)-dkToDate(dk))/86400000);
@@ -69533,7 +69590,7 @@ function ctaDatos(grupo){
   const hoy=dkey(new Date()),dks=dkRango(TEMP_INICIO,hoy),ns=Object.keys(STATE.players||{});
   const F={};ns.forEach(n=>{try{F[n]=acwrDiario(n,dkToDate(hoy));}catch(e){}});
   return dks.map(dk=>{const d=dkToDate(dk),v=[];
-    ns.forEach(n=>{if(!F[n])return;if(grupo){let ok=true;try{ok=lbEntrenaConGrupo(n,dk);}catch(e){}if(!ok)return;}
+    ns.forEach(n=>{if(!F[n])return;if(window.cpAntes&&cpAntes(n,dk))return;if(grupo){let ok=true;try{ok=lbEntrenaConGrupo(n,dk);}catch(e){}if(!ok)return;}
       let a=null;try{a=F[n](d);}catch(e){}
       if(a&&a.rel&&isFinite(a.ratio)&&a.acute>0)v.push(a.ratio);});
     v.sort((a,b)=>a-b);
@@ -72419,8 +72476,8 @@ window.entPinta=entPinta;window.entDatos=entDatos;
    ============================================================ */
 (function(){
 'use strict';
-/*BUILD:2026-12-03.1*/
-const VER_ACTUAL='2026-12-03.1';
+/*BUILD:2026-12-04.1*/
+const VER_ACTUAL='2026-12-04.1';
 window.__BUILD=VER_ACTUAL;
 /* v791 · La marca de ESTE archivo, leída de su propio texto. El 17/11/2026 se
    subió la versión cambiando VER_ACTUAL y no la marca de arriba: el servidor
