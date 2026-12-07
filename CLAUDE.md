@@ -383,7 +383,7 @@ Daniel, 30/11/2026, con la captura de Virginia: *«NO SE HA PODIDO DESCARGAR lo 
 Es la constante `NAV`, y de ella salen el menú lateral y la barra superior. *Corregida el 10/11/2026: esta sección decía que Alertas no era entrada de menú y describía unas pestañas de Cargas de hace meses.*
 
 ```
-EQUIPO              Resumen · Calendario · Para el entrenador · Informes
+EQUIPO              Resumen · Calendario · Para el entrenador
 CARGA               Cargas · Pulsómetros
 ESTADO DEL EQUIPO   Disponibilidad · Médico · Parte wellness · Fisioterapia
 NUTRICIÓN           (entrada de primer nivel, v440)
@@ -392,7 +392,7 @@ ALERTAS             (entrada de primer nivel)
 AJUSTES             Conexión
 ```
 
-- **Las vistas reales son trece** (`v-ent` desde la v997 y `v-inf` desde la v1006): `v-equipo`, `v-ent`, `v-inf`, `v-cal`, `v-carga`, `v-hr`, `v-estado`, `v-nutri`, `v-tests`, `v-jugadores`, `v-jugador`, `v-alertas`, `v-config`.
+- **Las vistas reales son trece** (`v-ent` desde la v997 y `v-inf` desde la v1006; ésta no está en el menú, se abre con el botón «Informes» de la barra de arriba): `v-equipo`, `v-ent`, `v-inf`, `v-cal`, `v-carga`, `v-hr`, `v-estado`, `v-nutri`, `v-tests`, `v-jugadores`, `v-jugador`, `v-alertas`, `v-config`.
 - **Disponibilidad, Médico, Parte wellness y Fisioterapia NO son vistas**: son pestañas de `v-estado`. Se navega con `go('dispo')`, `go('medico')`, `go('parte')` o `go('fisio')`, y `go` las traduce con su mapa `ESUB`. **No existe `#v-avail` ni `#v-dispo`**: preguntar por ellos devuelve `null` (ver §9).
 - **Alertas es entrada de menú** (`go('alertas')`) y además sus avisos salen dentro de Disponibilidad.
 - Pestañas de Cargas (`CARGAS_TABS`): **Dashboard · Temporada · Plantilla (sólo ordenador) · Pulso · Polar · Gimnasio · Perfil de partido**. La clave de la primera sigue siendo `resumen` (§2.1). «Temporada» (`temporada`) desde la v824. Cuadrantes y RPE están retiradas (§4.3.0b y §4.3.1).
@@ -2342,7 +2342,7 @@ Daniel, 7/12/2026, de las propuestas para pasar informes al entrenador: *«me gu
 
 | Elemento | Regla |
 |---|---|
-| Dónde vive | Vista propia, `#v-inf` (`infxPinta`, `infxDatos`), en el menú dentro de Equipo después de «Para el entrenador» (las teclas 1–9 del ordenador, que siguen el orden del menú, se corren una a partir de Cargas). En el móvil se llega desde «Más» y se puede poner en la barra de abajo (`TB_CAT`). En el menú «⋯» del ordenador **las ocho entradas de informes pasan a una sola, «Informes»**; la búsqueda sigue encontrando cada informe por su nombre y la tarjeta «Hoy» sigue ofreciendo los que tocan |
+| Dónde vive | Vista propia, `#v-inf` (`infxPinta`, `infxDatos`). **No está en el menú de la izquierda** (Daniel, 7/12/2026: *«con un icono en la barra superior»*, v1007): en el ordenador es el botón «Informes» de la barra de arriba (`#btn-informes`, marcado mientras se está en ella); en el móvil y el iPad, una herramienta de «Más» (`.sb-tools`), y se puede poner en la barra de abajo (`TB_CAT`). En el menú «⋯» del ordenador **las ocho entradas de informes salen**; la búsqueda sigue encontrando cada informe por su nombre y la tarjeta «Hoy» sigue ofreciendo los que tocan |
 | Qué hay | Por el momento en que se mandan: **cada día** (parte de wellness, la pantalla del entrenador), **cada semana** (informe de la semana, lámina A4 de la semana —la que tenga el calendario delante—), **cada partido** (previa, informe del partido, compensatorio), **cada mes** (el mes en una hoja), **de cada jugador** (informe del jugador, su semana, carta —y las de la última valoración—, comparar, bitácora), **de cada lesión** (informe y «Su vuelta» de las abiertas y de las altas de los últimos 30 días) y **la temporada** (lo que venimos haciendo, informe de la temporada, informe a medida, informe de salida si hay bajas con informe, presentar —sólo ordenador— y cómo se calcula cada cifra). Cada tarjeta dice para quién es, en qué forma sale y lo que está listo ahora |
 | Para mandar ahora | Arriba, lo que toca según el día, con la regla de la tarjeta «Hoy»: la semana de lunes a miércoles (y el domingo si ya se jugó), el partido en sus siete días, la previa si el partido es en seis días o menos, el mes del 1 al 5 y la última valoración si es de esta semana |
 | No calcula nada | Cada botón llama a la función de siempre (`bmInformeSemana`, `bmInformePartido`, `bmInformeMes`, `bmCarta`…): no hay una segunda forma de sacar ningún informe. Los que son de un jugador se abren con el que se esté viendo y dentro se cambia |
