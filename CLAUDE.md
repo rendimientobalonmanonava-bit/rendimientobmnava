@@ -2348,6 +2348,20 @@ Daniel, 7/12/2026, de las propuestas para pasar informes al entrenador: *«me gu
 | No calcula nada | Cada botón llama a la función de siempre (`bmInformeSemana`, `bmInformePartido`, `bmInformeMes`, `bmCarta`…): no hay una segunda forma de sacar ningún informe. Los que son de un jugador se abren con el que se esté viendo y dentro se cambia |
 | Comprobado | En la copia de prueba, cada botón abre lo suyo sin errores; a 375 px nada se sale y los botones miden 44 px. Con los datos de Daniel, la previa, el partido, el compensatorio y las lesiones |
 
+#### 6.56 La semana, para el entrenador (v1008)
+
+Daniel, 7/12/2026: *«el informe de la semana de cargas, lo que deriva de calendario, me gusta, me parece brutal… aunque me gustaría tener una versión simplificada para el entrenador, porque al final él no entiende zona 4, zona 5… que ponga si el contacto —si se pegan o no se pegan— es alto o no, si el componente de cardio es alto o no, si la intensidad que ellos perciben es alta o no»*.
+
+| Elemento | Regla |
+|---|---|
+| Dónde vive | `calSemanaEntA4(opts)`, la misma lámina A4 apaisada (1123 × 794, `sa-page sa-ent`, fijada a claro) en el mismo sitio que la técnica: `calSemanaA4` la pinta cuando la versión elegida es la del entrenador (`CALSEM.ver`, de este aparato en `bmnava-calsemver`). En el Calendario, «Técnica · Entrenador» junto a «Exportar semana · A4»; exportar e imprimir sacan la que esté elegida (el PNG se llama `semana_entrenador_…`). En Informes son dos tarjetas, y cada una saca la suya sin cambiar lo elegido en el calendario (`calSemConVer`) |
+| El mismo cálculo | Cada día sale de **`calSemDia(dk,real)`**, el cálculo por día que antes vivía dentro del bucle de la lámina técnica (lo pedido, lo que salió, el veredicto, el objetivo de pulso, el contacto planificado). *Comprobado: la lámina técnica da el mismo HTML que antes en cinco semanas.* Y `calEntDia`/`calEntSemana` lo pasan a niveles |
+| Bajo · medio · alto, sin un umbral nuevo | Los cortes con los que la app ya clasifica una sesión (`classifySession`): **esfuerzo que notan** (RPE) <6,3 · hasta 7,5 · más; **contacto** <2 · hasta 3,5 · más; **cardio** (%Z4+Z5) con las bandas del club (`calZonaNivel`, `z54`); **carga total** con `nivelUA` (600 · 900). Lo pedido: el RPE y el contacto de las sesiones del día ponderados por minutos (lo mismo que la tira «La semana» de la técnica; con objetivo cardíaco, el RPE esperado), el pulso del objetivo del día y la carga programada. Se clasifica la cifra redondeada |
+| Cómo se lee | Una fila por pregunta y una columna por día: qué hicimos; la intensidad del día con los dos semáforos (pedido → salió) y su palabra; y las cuatro filas con **lo pedido en un aro y lo que salió en un punto lleno**, la palabra y ✓ ▲ ▼. **El color del semáforo sólo en los puntos**; las palabras van en tinta. Abajo, «La semana»: por pregunta, «como se pidió» si lo fue más de la mitad de los días y si no hacia dónde se fue más veces, con los ✓ ▲ ▼; y la carga de la semana contra la programada con la franja de `calDev` (±15 % «como la pusimos») |
+| El partido | No se compara (v431): sale el escudo del rival y, si el acta de Handball AI está importada, cómo acabó; en las filas sólo lo que salió, y **la carga no se mide** (el cuestionario no dice lo que pesa un partido, v480 y v831). Tampoco entra en la carga de la semana. El «Vs» delante del rival se quita (`seRiv`) |
+| De paso | Desde Informes (v1006) «Imagen» e «Imprimir» de la lámina decían «No hay nada que exportar todavía» si el calendario no se había abierto en la vista de semana: su host (`#cal-sem-a4`) no existía. `calSemanaA4Montar` monta uno de paso y lo quita al acabar |
+| Comprobado | Con los datos de Daniel, en memoria en su app, las semanas del 23/11, 30/11 y 7/12 exportadas a imagen. En la copia de prueba, el selector a 1.440 y a 375 px (botones de 44 px, nada se sale) |
+
 ---
 
 ## 7. Flujo de trabajo

@@ -51067,10 +51067,99 @@ window.calSemA4Efectos=calSemA4Efectos;
    **El microciclo se construye siempre, aunque inline no se vea**: al exportar
    se clona la hoja, se le quita la clase y el clon sale completo, así que la
    lámina impresa no pierde nada y no hay que volver a calcularla. */
+/* v1008 · Lo que se pidió y lo que salió de UN día, para la lámina técnica y la del
+   entrenador: el mismo cálculo para las dos (antes vivía dentro del bucle de la lámina). */
+function calSemDia(dk,real){
+  if(!real)real=calRealMap();
+  const pl=calDayPlan(dk),evs=((STATE.calendar||{})[dk]||[]),obj=calSemA4Obj(dk);
+    const soloDescanso=evs.length>0&&evs.every(e=>e.type==='descanso'||e.type==='evento');
+    /* Lo que de verdad pasó ese día, de las mismas fuentes que usa la app:
+       `classifySession` para el nivel, `calZonasDia` para los porcentajes,
+       `sessMeta` para RPE y contacto y `calRealMap` para la carga. Un día sin
+       nada devuelve nivel nulo y se dice «sin datos»: no se inventa. */
+    const D=(function(){
+      const o={lv:null,z45:null,z5:null,fc:null,rpe:null,ct:null,ua:real[dk]!=null?real[dk]:null};
+      try{
+        const ks=[...new Set((STATE.hr||[]).filter(r=>r&&r.dk===dk).map(hrKey))];
+        const k=ks[0];
+        const rs=(STATE.hr||[]).filter(r=>r&&r.dk===dk&&(!k||hrKey(r)===k));
+        const c=classifySession(rs,k,dk);
+        if(c){
+          if(c.level!=null)o.lv=c.level+1;
+          if(c.meta){if(c.meta.rpe!=null&&isFinite(c.meta.rpe))o.rpe=c.meta.rpe;
+                     if(c.meta.contacto!=null&&isFinite(c.meta.contacto))o.ct=c.meta.contacto;}
+        }
+        const f=rs.map(r=>r.hrAvg).filter(v=>v!=null&&isFinite(v));
+        if(f.length)o.fc=f.reduce((x,y)=>x+y,0)/f.length;
+      }catch(e){}
+      const z=calZonasDia(dk);
+      if(z){o.z45=(+z.z4||0)+(+z.z5||0);o.z5=(+z.z5||0);}
+      return o;
+    })();
+    /* El vistazo del entrenador: lo programado y lo que salió, uno al lado del
+       otro. La palabra compara los dos NIVELES, que es la pregunta que él hace
+       —«¿fue más duro de lo que queríamos?»— y no necesita ningún umbral nuevo:
+       sale de restar dos niveles que la app ya calcula. */
+    const lvReal=(pl.n&&!soloDescanso)?D.lv:null;
+    /* Mismo criterio que las barras: el color dice CUÁNTO y la palabra hacia
+       dónde. Un escalón de diferencia es un desvío leve; dos —de baja a alta o
+       al revés— es que el día salió otra cosa. */
+    const vere=(pl.n&&!soloDescanso&&lvReal!=null)
+      ? (function(){const d=Math.abs(lvReal-pl.peak);
+          const c=d===0?DESV_COL.ok:(d===1?DESV_COL.leve:DESV_COL.fuerte);
+          if(!d)return {t:'Como se pidió',s:'✓',c};
+          const mas=lvReal>pl.peak;
+          return {t:(d>1?(mas?'Mucho más duro':'Mucho más suave'):(mas?'Más duro':'Más suave')),
+                  s:mas?'▲':'▼',c};})() : null;
+    const evCard3=evs.find(x=>!evSP(x)&&evCard(x));
+    const card=evCard3?calCardObj(evCard3):null;
+    /* Pedido: del objetivo cardíaco si lo hay, y si no del modelo de la sesión.
+       En día de partido no hay objetivo, que es la regla ya escrita: el modelo
+       está ajustado con entrenamientos. */
+    const P=(function(){
+      if(card)return {min45:[card.min45.lo,card.min45.hi],
+                      z45:[card.z45.lo,card.z45.hi],
+                      z5:card.z5?[card.z5.lo,card.z5.hi]:null,
+                      fc:card.fc?[card.fc.lo,card.fc.hi]:null,
+                      rpe:card.rpe?[card.rpe.lo,card.rpe.hi]:null, lab:card.lab, card:true};
+      if(obj){
+        const ev1=evs.filter(e=>!evSP(e)&&!evEsPartido(e)&&e.type!=='descanso'&&e.type!=='evento')[0];
+        const rp=ev1?evRpe(ev1):null;
+        return {min45:obj.min45, z45:obj.z45, z5:obj.z5, fc:obj.fc,
+                rpe:(rp!=null&&isFinite(rp))?[rp-0.5,rp+0.5]:null, lab:null, card:false};
+      }
+      return null;
+    })();
+    const uaLo=pl.planUA>0?pl.planUA*0.85:null, uaHi=pl.planUA>0?pl.planUA*1.15:null;
+    /* v432 · Daniel, 20/10/2026: «añádeme el contacto también, para ver si se
+       han pegado más o menos de lo que planificábamos».
+
+       La franja es **el contacto planificado ± medio punto**, igual que el
+       RPE. No es un umbral nuevo: **medio punto es la resolución de la
+       escala** —el contacto se planifica en enteros del 1 al 5, así que por
+       debajo de medio punto la escala no distingue—. Con la regla de
+       `calDesvio`, eso deja el ámbar hasta un punto entero de diferencia y el
+       rojo más allá: en una escala de cinco, pasarse de un punto entero sí es
+       pegarse bastante más de lo que se pidió.
+
+       El plan se pondera por DURACIÓN, no se coge el pico: un día de pista a
+       contacto 4 más gimnasio a contacto 1 no se planificó «a 4», y lo que
+       reportan los jugadores es también una media de sus bloques. El pico
+       sigue en la línea de arriba, que es la instrucción de la sesión. */
+    const ctPlan=(function(){let sv=0,sw=0;
+      evs.filter(e=>!evSP(e)&&e.type!=='descanso'&&e.type!=='evento').forEach(e=>{
+        const d=evDur(e)||75, c=evContacto(e);
+        if(c!=null&&isFinite(c)){sv+=c*d;sw+=d;}});
+      return sw>0?sv/sw:null;})();
+  return {pl,evs,obj,soloDescanso,D,lvReal,vere,card,P,uaLo,uaHi,ctPlan};
+}
+window.calSemDia=calSemDia;
 function calSemanaA4(opts){
   opts=opts||{};
   const host=document.getElementById(opts.host||'cal-sem-a4');if(!host)return;
   const pid=opts.id||'sa-page';
+  /* v1008 · la versión del entrenador: la misma semana, en bajo · medio · alto */
+  if((opts.ver||CALSEM.ver)==='ent')return calSemanaEntA4(opts);
   calLoad();
   const esc=t=>String(t==null?'':t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
   const r0=x=>(x==null||!isFinite(x))?'—':String(Math.round(x));
@@ -51193,45 +51282,7 @@ function calSemanaA4(opts){
     /* Un día de descanso NO tiene intensidad: `evIntens` devuelve 2 por defecto
        cuando el evento no la lleva, así que el semáforo lo pintaba como MEDIA.
        En pantalla se perdona; en un papel colgado en la oficina, no. */
-    const soloDescanso=evs.length>0&&evs.every(e=>e.type==='descanso'||e.type==='evento');
-    /* Lo que de verdad pasó ese día, de las mismas fuentes que usa la app:
-       `classifySession` para el nivel, `calZonasDia` para los porcentajes,
-       `sessMeta` para RPE y contacto y `calRealMap` para la carga. Un día sin
-       nada devuelve nivel nulo y se dice «sin datos»: no se inventa. */
-    const D=(function(){
-      const o={lv:null,z45:null,z5:null,fc:null,rpe:null,ct:null,ua:real[dk]!=null?real[dk]:null};
-      try{
-        const ks=[...new Set((STATE.hr||[]).filter(r=>r&&r.dk===dk).map(hrKey))];
-        const k=ks[0];
-        const rs=(STATE.hr||[]).filter(r=>r&&r.dk===dk&&(!k||hrKey(r)===k));
-        const c=classifySession(rs,k,dk);
-        if(c){
-          if(c.level!=null)o.lv=c.level+1;
-          if(c.meta){if(c.meta.rpe!=null&&isFinite(c.meta.rpe))o.rpe=c.meta.rpe;
-                     if(c.meta.contacto!=null&&isFinite(c.meta.contacto))o.ct=c.meta.contacto;}
-        }
-        const f=rs.map(r=>r.hrAvg).filter(v=>v!=null&&isFinite(v));
-        if(f.length)o.fc=f.reduce((x,y)=>x+y,0)/f.length;
-      }catch(e){}
-      const z=calZonasDia(dk);
-      if(z){o.z45=(+z.z4||0)+(+z.z5||0);o.z5=(+z.z5||0);}
-      return o;
-    })();
-    /* El vistazo del entrenador: lo programado y lo que salió, uno al lado del
-       otro. La palabra compara los dos NIVELES, que es la pregunta que él hace
-       —«¿fue más duro de lo que queríamos?»— y no necesita ningún umbral nuevo:
-       sale de restar dos niveles que la app ya calcula. */
-    const lvReal=(pl.n&&!soloDescanso)?D.lv:null;
-    /* Mismo criterio que las barras: el color dice CUÁNTO y la palabra hacia
-       dónde. Un escalón de diferencia es un desvío leve; dos —de baja a alta o
-       al revés— es que el día salió otra cosa. */
-    const vere=(pl.n&&!soloDescanso&&lvReal!=null)
-      ? (function(){const d=Math.abs(lvReal-pl.peak);
-          const c=d===0?DESV_COL.ok:(d===1?DESV_COL.leve:DESV_COL.fuerte);
-          if(!d)return {t:'Como se pidió',s:'✓',c};
-          const mas=lvReal>pl.peak;
-          return {t:(d>1?(mas?'Mucho más duro':'Mucho más suave'):(mas?'Más duro':'Más suave')),
-                  s:mas?'▲':'▼',c};})() : null;
+    const SD=calSemDia(dk,real);const {soloDescanso,D,lvReal,vere}=SD;
     const sem=(pl.n&&!soloDescanso)
       ? '<div class="sa-pr">'
           +'<div class="sa-pr-c"><em>Programado</em>'
@@ -51259,46 +51310,7 @@ function calSemanaA4(opts){
        resultado de los siete días sin quitarle sitio al microciclo.
        La cabecera conserva los minutos en Z4+Z5, que es la instrucción con la
        que se sale a la pista; el resto es la lectura de después. */
-    const evCard3=evs.find(x=>!evSP(x)&&evCard(x));
-    const card=evCard3?calCardObj(evCard3):null;
-    /* Pedido: del objetivo cardíaco si lo hay, y si no del modelo de la sesión.
-       En día de partido no hay objetivo, que es la regla ya escrita: el modelo
-       está ajustado con entrenamientos. */
-    const P=(function(){
-      if(card)return {min45:[card.min45.lo,card.min45.hi],
-                      z45:[card.z45.lo,card.z45.hi],
-                      z5:card.z5?[card.z5.lo,card.z5.hi]:null,
-                      fc:card.fc?[card.fc.lo,card.fc.hi]:null,
-                      rpe:card.rpe?[card.rpe.lo,card.rpe.hi]:null, lab:card.lab, card:true};
-      if(obj){
-        const ev1=evs.filter(e=>!evSP(e)&&!evEsPartido(e)&&e.type!=='descanso'&&e.type!=='evento')[0];
-        const rp=ev1?evRpe(ev1):null;
-        return {min45:obj.min45, z45:obj.z45, z5:obj.z5, fc:obj.fc,
-                rpe:(rp!=null&&isFinite(rp))?[rp-0.5,rp+0.5]:null, lab:null, card:false};
-      }
-      return null;
-    })();
-    const uaLo=pl.planUA>0?pl.planUA*0.85:null, uaHi=pl.planUA>0?pl.planUA*1.15:null;
-    /* v432 · Daniel, 20/10/2026: «añádeme el contacto también, para ver si se
-       han pegado más o menos de lo que planificábamos».
-
-       La franja es **el contacto planificado ± medio punto**, igual que el
-       RPE. No es un umbral nuevo: **medio punto es la resolución de la
-       escala** —el contacto se planifica en enteros del 1 al 5, así que por
-       debajo de medio punto la escala no distingue—. Con la regla de
-       `calDesvio`, eso deja el ámbar hasta un punto entero de diferencia y el
-       rojo más allá: en una escala de cinco, pasarse de un punto entero sí es
-       pegarse bastante más de lo que se pidió.
-
-       El plan se pondera por DURACIÓN, no se coge el pico: un día de pista a
-       contacto 4 más gimnasio a contacto 1 no se planificó «a 4», y lo que
-       reportan los jugadores es también una media de sus bloques. El pico
-       sigue en la línea de arriba, que es la instrucción de la sesión. */
-    const ctPlan=(function(){let sv=0,sw=0;
-      evs.filter(e=>!evSP(e)&&e.type!=='descanso'&&e.type!=='evento').forEach(e=>{
-        const d=evDur(e)||75, c=evContacto(e);
-        if(c!=null&&isFinite(c)){sv+=c*d;sw+=d;}});
-      return sw>0?sv/sw:null;})();
+    const {card,P,uaLo,uaHi,ctPlan}=SD;
     const ctLo=ctPlan!=null?ctPlan-0.5:null, ctHi=ctPlan!=null?ctPlan+0.5:null;
     const filas=barra('Carga',uaLo,uaHi,D.ua,mil,'')
       +(P?barra('Z4+Z5',P.z45[0],P.z45[1],D.z45,r1,'%'):barra('Z4+Z5',null,null,D.z45,r1,'%'))
@@ -51555,6 +51567,247 @@ function calSemanaA4(opts){
      +'</footer>'
    +'</div>';
 }
+/* ══ v1008 · La lámina de la semana, para el ENTRENADOR ══════════════════════
+   Daniel, 7/12/2026: «una versión simplificada para el entrenador, porque al
+   final él no entiende zona 4, zona 5 … que ponga si el contacto —si se pegan
+   o no se pegan— es alto o no, si el componente de cardio es alto o no, si la
+   intensidad que ellos perciben es alta o no, y el resto de variables».
+
+   Es la MISMA semana que la técnica: cada día sale de `calSemDia`, el cálculo
+   de la lámina técnica, y **ni un umbral nuevo**. Cada cifra pasa a bajo ·
+   medio · alto con los cortes con los que la app ya clasifica una sesión
+   (`classifySession`): esfuerzo que notan (RPE) <6,3 · hasta 7,5 · más;
+   contacto <2 · hasta 3,5 · más; pulsaciones altas (%Z4+Z5) con las bandas
+   del club (`calZonaNivel`, `z54`); carga con `nivelUA` (600 · 900).
+   Lo pedido sale del calendario: el RPE y el contacto de las sesiones del
+   día ponderados por minutos —lo mismo que la tira «La semana» de la lámina
+   técnica (`calSemA4Efectos`)—, el pulso del objetivo del día y la carga
+   programada. El nivel se decide sobre la cifra redondeada, como siempre.
+   **El partido no se juzga** (v431) y **su carga no se clasifica**: el
+   cuestionario no dice lo que pesa un partido (v480, v831). */
+const CALSEM={ver:(function(){try{return localStorage.getItem('bmnava-calsemver')==='ent'?'ent':'tec';}catch(e){return 'tec';}})()};
+function calSemVer(v){
+  CALSEM.ver=(v==='ent')?'ent':'tec';
+  try{localStorage.setItem('bmnava-calsemver',CALSEM.ver);}catch(e){}
+  try{renderCalendar();}catch(e){}
+}
+window.calSemVer=calSemVer;
+/* Sacar una versión sin cambiar la que tiene elegida el calendario: la hoja se
+   monta de forma síncrona, así que basta con prestarla durante la llamada. */
+function calSemConVer(v,fn){const o=CALSEM.ver;CALSEM.ver=(v==='ent')?'ent':'tec';try{return fn();}finally{CALSEM.ver=o;}}
+window.calSemConVer=calSemConVer;
+const SE_NIV=['Bajo','Medio','Alto'];
+const SE_COL=['#1ea863','#e6a700','#e23b32'];
+/* El rival se escribe a veces «Vs Caserío»: en la hoja va el nombre (regla de la v1001). */
+function seRiv(s){return String(s||'').replace(/^\s*vs\.?\s+/i,'');}
+function seLvRpe(v){return (v==null||!isFinite(v))?null:(v<6.3?0:(v<=7.5?1:2));}
+function seLvCt(v){return (v==null||!isFinite(v))?null:(v<2?0:(v<=3.5?1:2));}
+function calEntDia(dk,real){
+  const S=calSemDia(dk,real);
+  const {pl,evs,D,P}=S;
+  const esPart=evs.some(evEsPartido);
+  const hay=!!(pl.n&&!S.soloDescanso);
+  const ent=evs.filter(e=>e&&!evSP(e)&&!evEsPartido(e)&&e.type!=='descanso'&&e.type!=='evento');
+  const r1=x=>Math.round(x*10)/10;
+  let rpeP=null,ctP=null;
+  if(hay&&!esPart&&ent.length){
+    let pr=0,pc=0,wd=0;
+    ent.forEach(e=>{const d=evDur(e)||75,c=evCard(e)?calCardObj(e):null;
+      pr+=((c&&c.rpe)?(c.rpe.lo+c.rpe.hi)/2:(evRpe(e)||0))*d;pc+=(evContacto(e)||0)*d;wd+=d;});
+    if(wd>0){rpeP=pr/wd;ctP=pc/wd;}
+  }
+  const z45P=(hay&&!esPart&&P&&P.z45)?(P.z45[0]+P.z45[1])/2:null;
+  const f=(p,r)=>({p:(p==null?null:p),r:(r==null?null:r)});
+  const filas={
+    rpe:f(seLvRpe(rpeP!=null?r1(rpeP):null), D.rpe!=null?seLvRpe(r1(D.rpe)):null),
+    car:f(z45P!=null?calZonaNivel(Math.round(z45P),'z54'):null, D.z45!=null?calZonaNivel(Math.round(D.z45),'z54'):null),
+    ct:f(seLvCt(ctP!=null?r1(ctP):null), D.ct!=null?seLvCt(r1(D.ct)):null),
+    ua:f((hay&&!esPart&&pl.planUA>0)?nivelUA(Math.round(pl.planUA)):null,
+         (!esPart&&D.ua!=null&&D.ua>0)?nivelUA(Math.round(D.ua)):null)
+  };
+  return {dk,S,esPart,hay,filas};
+}
+window.calEntDia=calEntDia;
+/* La semana entera, para la lámina apaisada y para la hoja del informe de la
+   semana: un solo cálculo para los dos papeles. */
+function calEntSemana(dks){
+  const real=calRealMap(), hoyDk=dkey(new Date());
+  const dias=dks.map(dk=>calEntDia(dk,real));
+  const R={int:{ig:0,mas:0,men:0,n:0},rpe:{ig:0,mas:0,men:0,n:0},car:{ig:0,mas:0,men:0,n:0},ct:{ig:0,mas:0,men:0,n:0},ua:{ig:0,mas:0,men:0,n:0}};
+  const cuenta=(o,p,r)=>{if(p==null||r==null)return;o.n++;if(r>p)o.mas++;else if(r<p)o.men++;else o.ig++;};
+  dias.forEach(d=>{
+    if(d.esPart||!d.hay)return;
+    const S=d.S;
+    if(S.lvReal!=null)cuenta(R.int,S.pl.peak,S.lvReal);
+    ['rpe','car','ct','ua'].forEach(k=>cuenta(R[k],d.filas[k].p,d.filas[k].r));
+  });
+  /* La carga de la semana, sin el partido: en la hoja del entrenador el partido
+     no se compara (v480), así que tampoco entra en la suma. */
+  let up=0,ur=0,un=0;
+  dias.forEach(d=>{if(d.esPart||!d.hay)return;const p=d.S.pl.planUA,r=d.S.D.ua;
+    if(p>0&&r!=null&&isFinite(r)&&r>0){up+=p;ur+=r;un++;}});
+  const ua=un?{plan:up,real:ur,n:un,dif:Math.round((ur-up)/up*100)}:null;
+  return {dias,R,ua,hoyDk};
+}
+window.calEntSemana=calEntSemana;
+const SE_FILAS=[
+  ['rpe','Esfuerzo que notan','lo que dicen ellos al acabar'],
+  ['car','Cardio','tiempo con las pulsaciones altas'],
+  ['ct','Contacto','cuánto se pegan'],
+  ['ua','Carga total','minutos × esfuerzo']
+];
+/* Lo pedido con un aro y lo que salió con un punto lleno: la palabra dice el
+   nivel y el símbolo, la dirección. El color es el del semáforo de intensidad
+   de la propia hoja —verde bajo, ámbar medio, rojo alto— y va sólo en el
+   punto: las palabras van en tinta, que en papel y en fotocopia se leen. */
+function seCelda(o,d,fut){
+  const p=o.p, r=o.r;
+  const dot=(lv,hueco)=>'<i class="se-d'+(hueco?' se-d--o':'')+'" style="--c:'+SE_COL[lv]+'"></i>';
+  const ped=(p!=null)?'<span class="se-mp">Pedido '+dot(p,true)+SE_NIV[p].toLowerCase()+'</span>'
+          :(d.esPart?'<span class="se-mp">Partido</span>':'<span class="se-mp se-mp--no">Sin pedido</span>');
+  let sal;
+  if(r!=null){
+    const sim=(p==null)?'':(r===p?'✓':(r>p?'▲':'▼'));
+    sal='<span class="se-mr">'+dot(r,false)+'<b>'+SE_NIV[r]+'</b>'+(sim?'<s>'+sim+'</s>':'')+'</span>';
+  } else sal='<span class="se-mr se-mr--no">'+(fut?'Pendiente':(d.esPart&&o===d.filas.ua?'No se mide':'Sin dato'))+'</span>';
+  return '<div class="se-m">'+ped+sal+'</div>';
+}
+function calSemanaEntA4(opts){
+  opts=opts||{};
+  const host=document.getElementById(opts.host||'cal-sem-a4');if(!host)return;
+  const pid=opts.id||'sa-page';
+  calLoad();
+  const esc=t=>String(t==null?'':t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const mil=x=>(x==null||!isFinite(x))?'—':Math.round(x).toLocaleString('es-ES');
+  const mon=calWeekStart(CALWEEK||new Date());
+  const dks=calWeekDks(mon);
+  const W=calEntSemana(dks), hoyDk=W.hoyDk;
+  const WD=['Lunes','Martes','Miércoles','Jueves','Viernes','Sábado','Domingo'];
+  const logoClub=window.__LOGO_CLUBs__||'', logoHP=window.__LOGO_HP__||'';
+  const {map:mdMap}=calMDmap(dks);
+  const ps=calPartidosDks();
+  const sig=ps.find(x=>x>=hoyDk);
+  let partidoTxt='Sin próximo partido en el calendario';
+  if(sig){
+    const ev=((STATE.calendar||{})[sig]||[]).find(evEsPartido);
+    const riv=ev&&evRival(ev)?evRival(ev):'';
+    const dd=dkToDate(sig), falta=Math.round((dd-dkToDate(hoyDk))/86400000);
+    partidoTxt='<i class="sa-sub-i"></i><span>Próximo partido · '+WD[(dd.getDay()+6)%7].toLowerCase()+' '+dd.getDate()+'/'+(dd.getMonth()+1)+'</span>'
+      +(riv?escRivalHTML(riv,22,'sa-esc')+'<b>'+esc(riv)+'</b>':'')
+      +'<em>'+(falta===0?'hoy':falta===1?'mañana':'en '+falta+' días')+'</em>';
+  }
+  let nSes=0,minSem=0;
+  dks.forEach(dk=>{((STATE.calendar||{})[dk]||[]).forEach(e=>{
+    if(!e||evSP(e)||e.type==='descanso'||e.type==='evento')return;nSes++;minSem+=evDur(e)||0;});});
+  const monEnd=new Date(mon);monEnd.setDate(mon.getDate()+6);
+  const rango=mon.getDate()+' '+CAL_MES[mon.getMonth()].toLowerCase().slice(0,3)
+    +' – '+monEnd.getDate()+' '+CAL_MES[monEnd.getMonth()].toLowerCase().slice(0,3)+' '+monEnd.getFullYear();
+  const hi=W.R.int;
+
+  /* ── la rejilla: una columna por día y una fila por pregunta ── */
+  const out=[];
+  const gut=(fila,t,s)=>out.push('<div class="se-g" style="grid-row:'+fila+'"><b>'+t+'</b>'+(s?'<span>'+s+'</span>':'')+'</div>');
+  gut(2,'Qué hicimos','');
+  gut(3,'Intensidad del día','lo que pedimos → lo que salió');
+  SE_FILAS.forEach((x,i)=>gut(4+i,x[1],x[2]));
+  W.dias.forEach((d,i)=>{
+    const dk=d.dk, C=i+2, S=d.S, pl=S.pl, a=dk.split('-'), md=mdMap[dk];
+    const fut=dk>hoyDk;
+    out.push('<i class="se-bg'+(dk===hoyDk?' se-hoy':'')+(d.esPart?' se-part':'')+'"'
+      +(opts.inline?' onclick="calOpenDay(\''+dk+'\')" title="Abrir '+WD[i].toLowerCase()+' '+(+a[2])+'/'+(+a[1])+'"':'')
+      +' style="grid-column:'+C+'"></i>');
+    const cel=(fila,cls,html)=>out.push('<div class="se-c'+(cls?' '+cls:'')+'" style="grid-column:'+C+';grid-row:'+fila+'">'+html+'</div>');
+    cel(1,'se-h','<span class="se-wd">'+WD[i]+'</span><span class="se-dt">'+(+a[2])+'/'+(+a[1])
+      +(md?' <em class="'+(md==='MD'?'se-md se-md-p':'se-md')+'">'+md+'</em>':'')+'</span>');
+    const ses=S.evs.filter(e=>!evSP(e)).map(e=>{
+      const t=calTipo(e.type);
+      const tit=evEsPartido(e)?('Partido'+(evRival(e)?' · '+seRiv(evRival(e)):'')):(e.title||t.lab);
+      return '<div class="se-s"><span>'+esc(tit)+'</span>'+(e.type==='descanso'?'':'<em>'+(evDur(e)||0)+'′</em>')+'</div>';
+    }).join('');
+    cel(2,'se-r2',ses||'<div class="se-s se-s--no">Sin nada en el calendario</div>');
+    /* La intensidad del día, con los dos semáforos de la lámina técnica. El
+       partido no se juzga: se dice contra quién y, si el acta de Handball AI
+       está importada, cómo acabó. */
+    let int='';
+    if(d.esPart){
+      const ev=S.evs.find(evEsPartido)||{};const riv=evRival(ev)||'';
+      let res='';try{const h=haiIdx()[dk];if(h&&h.m&&h.m.gf!=null&&h.m.gc!=null)res=h.m.gf+'–'+h.m.gc;}catch(e){}
+      int='<div class="se-par">'+(riv?escRivalHTML(riv,30,'se-esc'):'')
+        +'<div><b>'+(riv?esc(seRiv(riv)):'Partido')+'</b><span>'+(res?'Acabó '+res:(fut?'Por jugar':'Partido'))+'</span></div></div>';
+    } else if(d.hay){
+      const v=S.vere;
+      int='<div class="se-int">'
+          +'<div class="se-ic"><em>Pedido</em>'+calTraffic(pl.peak,34)+'<b>'+pl.lab+'</b></div>'
+          +'<i class="se-ia">→</i>'
+          +'<div class="se-ic"><em>Salió</em>'+(S.lvReal!=null?calTraffic(S.lvReal,34)+'<b>'+((CAL_INT[S.lvReal]||{}).lab||'—')+'</b>'
+               :'<span class="se-ino"></span><b class="se-nob">'+(fut?'Pendiente':'Sin datos')+'</b>')+'</div>'
+        +'</div>'
+        +(v?'<div class="se-ver">'+v.s+' '+v.t+'</div>':'');
+    } else {
+      int='<div class="se-off">'+(S.soloDescanso?'Descanso':'Sin sesión')+'</div>';
+    }
+    cel(3,'se-r3',int);
+    SE_FILAS.forEach((x,j)=>cel(4+j,'se-rm',(d.hay||d.esPart)?seCelda(d.filas[x[0]],d,fut):''));
+  });
+
+  /* ── la semana en una línea por pregunta ── */
+  const resTile=(t,o)=>{
+    if(!o||!o.n)return '<div class="se-t se-t--no"><em>'+t+'</em><b>Aún sin datos</b></div>';
+    /* «Como se pidió» sólo si lo fue más de la mitad de los días; si no, hacia
+       dónde se fue más veces. */
+    let pal='Como se pidió';
+    if(!(o.ig*2>o.n))pal=o.mas>o.men?'Más de lo pedido':(o.men>o.mas?'Menos de lo pedido':'Unos días más y otros menos');
+    return '<div class="se-t"><em>'+t+'</em><b>'+pal+'</b><span>'
+      +'✓ '+o.ig+' · ▲ '+o.mas+' · ▼ '+o.men+' <i>de '+o.n+' día'+(o.n>1?'s':'')+'</i></span></div>';
+  };
+  let tCarga='';
+  const u=W.ua;
+  if(u&&u.n){
+    const pal=Math.abs(u.dif)<=15?'Como la pusimos':(u.dif>0?'Más de la que pusimos':'Menos de la que pusimos');
+    tCarga='<div class="se-t"><em>Carga de la semana</em><b>'+pal+'</b><span>'+(u.dif>0?'+':u.dif<0?'−':'')+Math.abs(u.dif)+' % <i>sobre '+u.n+' día'+(u.n>1?'s':'')+' con datos</i></span></div>';
+  } else tCarga='<div class="se-t se-t--no"><em>Carga de la semana</em><b>Aún sin datos</b></div>';
+  const resumen='<section class="se-res"><b class="se-res-t">La semana</b>'
+    +resTile('Intensidad',W.R.int)+resTile('Esfuerzo que notan',W.R.rpe)+resTile('Cardio',W.R.car)+resTile('Contacto',W.R.ct)+tCarga
+  +'</section>';
+
+  host.innerHTML=''
+   +(opts.inline?'':'<div class="a4-tools">'
+     +'<span class="a4-tools-t">Lámina A4 apaisada · la semana, para el entrenador</span>'
+     +'<button class="btn" onclick="calSemanaA4PNG()">Descargar PNG</button>'
+     +'<button class="btn ghost" onclick="calSemanaA4Imprimir()">Imprimir</button>'
+     +'<button class="btn ghost" onclick="calSemanaA4Cerrar()">Cerrar ✕</button>'
+   +'</div>')
+   +'<div class="sa-page sa-ent'+(opts.inline?' sa-page--inline':'')+'" id="'+pid+'">'
+     +'<header class="sa-top">'
+       +(logoClub?'<img class="sa-logo" src="'+logoClub+'" alt="Club Balonmano Nava">':'')
+       +'<div class="sa-ttl">'
+         +'<div class="sa-eyebrow"><i></i>La semana · para el entrenador</div>'
+         +'<h1>'+rango+'</h1>'
+         +'<div class="sa-sub'+(sig?' sa-sub--p':'')+'">'+partidoTxt+'</div>'
+       +'</div>'
+       +'<div class="sa-kpis">'
+         +'<div class="sa-kpi"><em>Sesiones</em><b>'+nSes+'</b><span>'+(minSem?mil(minSem)+' min en total':'sin minutos')+'</span></div>'
+         +'<div class="sa-kpi"><em>Como se pidió</em><b>'+(hi.n?hi.ig:'—')+'</b><span>'+(hi.n?'de '+hi.n+' día'+(hi.n>1?'s':'')+' con datos':'aún sin datos')+'</span></div>'
+       +'</div>'
+       +(logoHP?'<img class="sa-logo sa-logo-hp" src="'+logoHP+'" alt="Handball Performance">':'')
+     +'</header>'
+     +'<div class="se-grid">'+out.join('')+'</div>'
+     +resumen
+     +'<footer class="sa-foot se-foot">'
+       +'<span class="sa-sc sa-sc-t">Nivel</span>'
+       +'<span class="sa-sc"><i style="background:'+SE_COL[0]+'"></i>Bajo</span>'
+       +'<span class="sa-sc"><i style="background:'+SE_COL[1]+'"></i>Medio</span>'
+       +'<span class="sa-sc"><i style="background:'+SE_COL[2]+'"></i>Alto</span>'
+       +'<span class="sa-fsep"></span>'
+       +'<span class="sa-sc"><i class="se-d se-d--o" style="--c:#5b6575"></i>lo que pedimos</span>'
+       +'<span class="sa-sc"><i class="se-d" style="--c:#5b6575"></i>lo que salió</span>'
+       +'<span class="sa-fsep"></span>'
+       +'<span class="sa-ftx">✓ como se pidió · ▲ más · ▼ menos · esfuerzo y contacto: lo que dicen ellos · cardio: los pulsómetros · el partido no se compara</span>'
+       +'<span class="sa-fdate">BM Nava · generado '+new Date().toLocaleDateString('es-ES')+'</span>'
+     +'</footer>'
+   +'</div>';
+}
+window.calSemanaEntA4=calSemanaEntA4;
 function calSemanaA4Cerrar(){const h=document.getElementById('cal-sem-a4');if(h)h.style.display='none';}
 /* v433 · Dentro de la vista de semana hay una hoja en pantalla (`sa-page-wk`,
    escalada y sin microciclo) y para exportar o imprimir se monta la COMPLETA
@@ -51571,18 +51824,22 @@ function calSemanaA4Cerrar(){const h=document.getElementById('cal-sem-a4');if(h)
    quitadas— y porque montar la hoja cuesta milisegundos; pero **que conste que
    el clon no estaba roto**. */
 function calSemanaA4Montar(){
-  const h=document.getElementById('cal-sem-a4');if(!h)return null;
+  /* v1008 · Desde Informes el calendario puede no haberse pintado nunca y su
+     host no existir: se monta uno de paso, fuera de la vista, y se quita al
+     acabar. Sin esto, «Imagen» decía «No hay nada que exportar todavía». */
+  let h=document.getElementById('cal-sem-a4'), paso=false;
+  if(!h){h=document.createElement('div');h.id='cal-sem-a4';h.style.display='none';document.body.appendChild(h);paso=true;}
   const era=h.style.display;
   h.style.display='block';
   calSemanaA4();
-  return {h,cerrar:()=>{h.style.display=era||'none';if(era!=='block')h.innerHTML='';}};
+  return {h,cerrar:()=>{if(paso){h.remove();return;}h.style.display=era||'none';if(era!=='block')h.innerHTML='';}};
 }
 function calSemanaA4PNG(){
   const mon=calWeekStart(CALWEEK||new Date());
   const m=calSemanaA4Montar();
   if(!m||!document.getElementById('sa-page')){alert('No hay nada que exportar todavía.');return;}
   const fin=()=>{try{m.cerrar();}catch(e){}};
-  try{Promise.resolve(exportNodePNG('sa-page','semana_a4_'+dkey(mon)+'.png')).then(fin,fin);}
+  try{Promise.resolve(exportNodePNG('sa-page',(CALSEM.ver==='ent'?'semana_entrenador_':'semana_a4_')+dkey(mon)+'.png')).then(fin,fin);}
   catch(e){fin();}
 }
 /* La clase en el body es lo que activa el @media print, y se quita al terminar
@@ -52432,6 +52689,7 @@ function renderCalWeek(box){
           hizo con Cuadrantes; para recuperarla basta devolver su botón aquí.
           El que queda se queda con la palabra «Exportar», que es la que Daniel
           busca, porque era la del botón que desaparece. -->
+     <div class="cal-modetog se-vtog" role="group" aria-label="Versión de la hoja"><button class="cal-mtg${CALSEM.ver==='tec'?' on':''}" onclick="calSemVer('tec')" title="La hoja técnica: zonas, RPE, carga en cifras">Técnica</button><button class="cal-mtg${CALSEM.ver==='ent'?' on':''}" onclick="calSemVer('ent')" title="La misma semana en bajo · medio · alto, para el entrenador">Entrenador</button></div>
      <button class="btn" onclick="calSemanaA4PNG()" title="Descarga esta misma hoja en PNG, en A4 apaisado y con el microciclo">Exportar semana · A4</button>
      <button class="btn ghost" onclick="calSemanaA4Imprimir()" title="Imprimir la hoja en A4 apaisado">Imprimir</button>
      <button class="btn ghost" onclick="calDupWeek()" title="Copiar las sesiones de esta semana a la siguiente">Duplicar a la semana siguiente</button>
@@ -63182,6 +63440,70 @@ html.bmit-on,html.bmit-on body{overflow:hidden}
 .bie-ft td{padding:3px 6px}
 .bie-ley-q b{font-weight:600;color:#1d1d1f}
 </style>
+<style id="bm-v1008">
+/* v1008 · La lámina de la semana, para el entrenador. Papel: fijado a claro con
+   los tokens de `.sa-page`. Las palabras van en tinta y el color del semáforo
+   sólo en los puntos (regla de la lámina técnica, v415). Sin espaciado entre
+   letras: html2canvas deja un hueco tras la «I» (v766). */
+.sa-ent .se-grid{flex:1;min-height:0;display:grid;position:relative;column-gap:6px;
+  grid-template-columns:132px repeat(7,minmax(0,1fr));
+  grid-template-rows:44px minmax(56px,1.3fr) minmax(96px,1.5fr) repeat(4,minmax(60px,1fr))}
+.sa-ent .se-bg{grid-row:1/-1;display:block;border-radius:12px;background:var(--sa-soft);border:1.5px solid transparent}
+.sa-ent .se-bg.se-hoy{border-color:var(--sa-accent)}
+.sa-ent .se-bg.se-part{background:#eef2fb;border-color:#c9d4ef}
+.sa-ent .se-g{grid-column:1;display:flex;flex-direction:column;justify-content:center;gap:2px;
+  padding:0 10px 0 2px;border-top:1px solid var(--sa-line)}
+.sa-ent .se-g b{font-size:13px;font-weight:800;line-height:1.15;color:var(--sa-ink)}
+.sa-ent .se-g span{font-size:10.5px;line-height:1.25;font-weight:600;color:var(--sa-ink2)}
+.sa-ent .se-c{position:relative;z-index:1;min-width:0;padding:6px 9px;display:flex;flex-direction:column;justify-content:center}
+.sa-ent .se-c:not(.se-h){border-top:1px solid var(--sa-line)}
+.sa-ent .se-h{gap:1px}
+.sa-ent .se-wd{font-size:13.5px;font-weight:800;color:var(--sa-ink)}
+.sa-ent .se-dt{display:flex;align-items:center;gap:6px;font-size:11px;font-weight:600;color:var(--sa-ink2)}
+.sa-ent .se-md{font-style:normal;font-size:10px;font-weight:800;padding:1px 6px;border-radius:6px;background:#e4e8f0;color:#3d4757}
+.sa-ent .se-md-p{background:var(--sa-accent);color:#fff}
+.sa-ent .se-r2{justify-content:flex-start;gap:4px;padding-top:8px;overflow:hidden}
+.sa-ent .se-s{display:flex;align-items:flex-start;gap:6px;font-size:11.5px;font-weight:600;line-height:1.25;color:var(--sa-ink)}
+.sa-ent .se-s span{flex:1;min-width:0;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.sa-ent .se-s em{flex:none;font-style:normal;font-weight:700;color:var(--sa-ink2)}
+.sa-ent .se-s--no{color:var(--sa-ink2);font-weight:600}
+.sa-ent .se-int{display:flex;align-items:center;justify-content:center;gap:7px}
+.sa-ent .se-ic{display:flex;flex-direction:column;align-items:center;gap:3px}
+.sa-ent .se-ic em{font-style:normal;font-size:9.5px;font-weight:700;color:var(--sa-ink2)}
+.sa-ent .se-ic b{font-size:11px;font-weight:800;color:var(--sa-ink)}
+.sa-ent .se-ic b.se-nob{color:var(--sa-ink2);font-weight:700}
+.sa-ent .se-ia{font-style:normal;font-size:14px;color:#8e97a6}
+.sa-ent .se-ino{display:block;width:16px;height:34px;border-radius:5px;border:1.5px dashed #c3c9d4}
+.sa-ent .se-ver{margin-top:6px;text-align:center;font-size:11.5px;font-weight:800;color:var(--sa-ink)}
+.sa-ent .se-off{text-align:center;font-size:12px;font-weight:700;color:var(--sa-ink2)}
+.sa-ent .se-par{display:flex;align-items:center;gap:8px}
+.sa-ent .se-par img{width:30px;height:30px;object-fit:contain;flex:none}
+.sa-ent .se-par b{display:block;font-size:12.5px;font-weight:800;line-height:1.15;color:var(--sa-ink)}
+.sa-ent .se-par span{display:block;font-size:11px;font-weight:600;color:var(--sa-ink2)}
+.sa-ent .se-m{display:flex;flex-direction:column;gap:5px}
+.sa-ent .se-mp{display:flex;align-items:center;gap:5px;font-size:10.5px;font-weight:600;color:var(--sa-ink2)}
+.sa-ent .se-mp--no{font-style:italic}
+.sa-ent .se-mr{display:flex;align-items:center;gap:6px;font-size:14px}
+.sa-ent .se-mr b{font-weight:800;color:var(--sa-ink)}
+.sa-ent .se-mr s{text-decoration:none;margin-left:auto;font-size:13px;font-weight:800;color:var(--sa-ink)}
+.sa-ent .se-mr--no{font-size:11.5px;font-weight:600;color:var(--sa-ink2)}
+.sa-ent .se-d,.sa-ent .sa-sc i.se-d{display:inline-block;flex:none;width:10px;height:10px;border-radius:50%;background:var(--c)}
+.sa-ent .se-d--o,.sa-ent .sa-sc i.se-d--o{background:transparent;box-sizing:border-box;border:2.5px solid var(--c)}
+.sa-ent .se-res{flex:none;display:grid;grid-template-columns:auto repeat(5,minmax(0,1fr));gap:8px;align-items:stretch}
+.sa-ent .se-res-t{align-self:center;font-size:13px;font-weight:800;padding-right:4px;color:var(--sa-ink)}
+.sa-ent .se-t{display:flex;flex-direction:column;gap:1px;padding:7px 10px;border-radius:10px;background:var(--sa-soft)}
+.sa-ent .se-t em{font-style:normal;font-size:10px;font-weight:700;color:var(--sa-ink2)}
+.sa-ent .se-t b{font-size:13px;font-weight:800;color:var(--sa-ink)}
+.sa-ent .se-t span{font-size:10.5px;font-weight:600;color:var(--sa-ink2)}
+.sa-ent .se-t span i{font-style:normal}
+.sa-ent .se-t--no b{color:var(--sa-ink2)}
+/* Dentro de la vista de semana: cada día abre su ficha, como en la técnica. */
+.sa-page--inline.sa-ent .se-c,.sa-page--inline.sa-ent .se-g{pointer-events:none}
+.sa-page--inline.sa-ent .se-bg{cursor:pointer;transition:border-color .15s}
+.sa-page--inline.sa-ent .se-bg:hover{border-color:var(--sa-accent)}
+/* El selector Técnica · Entrenador, junto a exportar */
+.cal-wk-tools .se-vtog{flex:none}
+</style>
 <style id="bm-v1006">
 /* v1006 · Informes: todos en un sitio */
 .infx{display:flex;flex-direction:column;gap:24px}
@@ -72963,8 +73285,10 @@ function infxPinta(){
   h+=sec('Cada semana','',[
     card({ic:'cal',col:'azul',t:'Informe de la semana',d:'Las cargas del equipo, jugador a jugador y el semáforo para el lunes por minutos de partido y readiness.',para:[CT,EN],forma:'3 hojas A4 · PDF o imagen',
       st:D.sem?'Semana del '+D.sem.txt:'',ahora:D.semHay,a:btn('Abrir','sem',true)}),
-    card({ic:'hoja',col:'teal',t:'Lámina de la semana',d:'Los siete días con lo programado, el objetivo de pulso de cada día y el microciclo, para colgar en la oficina.',para:[EN,CT],forma:'1 hoja A4 · imagen o impresa',
-      st:D.lam?'La del calendario: '+D.lam:'',a:btn('Imagen','lamina',true)+btn('Imprimir','lamina-imp')+btn('Ver en el calendario','lamina-ver')})]);
+    card({ic:'hoja',col:'teal',t:'La semana, para el entrenador',d:'Cada día, lo que pedimos y lo que salió en bajo, medio o alto: intensidad, esfuerzo que notan, cardio, contacto y carga. Sin zonas ni cifras.',para:[EN],forma:'1 hoja A4 · imagen o impresa',
+      st:D.lam?'La del calendario: '+D.lam:'',a:btn('Imagen','lamina-ent',true)+btn('Imprimir','lamina-ent-imp')}),
+    card({ic:'hoja',col:'teal',t:'Lámina técnica de la semana',d:'Los siete días con lo programado, el objetivo de pulso de cada día y el microciclo, para colgar en la oficina.',para:[CT],forma:'1 hoja A4 · imagen o impresa',
+      st:D.lam?'La del calendario: '+D.lam:'',a:btn('Imagen','lamina')+btn('Imprimir','lamina-imp')+btn('Ver en el calendario','lamina-ver')})]);
   /* ── cada partido ── */
   h+=sec('Cada partido','',[
     card({ic:'balon',col:'violeta',t:'Previa del partido',d:'Quién está fuera ese día y quién en duda, cómo llegan, la carga del ciclo y el viaje.',para:[EN,CT],forma:'En pantalla',
@@ -73011,8 +73335,10 @@ document.addEventListener('click',ev=>{const b=ev.target&&ev.target.closest&&ev.
   else if(a==='parte')tr(()=>{go('parte');setTimeout(()=>{try{exportParte();}catch(e){}},500);});
   else if(a==='parte-ver')tr(()=>go('parte'));
   else if(a==='ent')tr(()=>go('ent'));
-  else if(a==='lamina')tr(()=>calSemanaA4PNG());
-  else if(a==='lamina-imp')tr(()=>calSemanaA4Imprimir());
+  else if(a==='lamina')tr(()=>calSemConVer('tec',calSemanaA4PNG));
+  else if(a==='lamina-imp')tr(()=>calSemConVer('tec',calSemanaA4Imprimir));
+  else if(a==='lamina-ent')tr(()=>calSemConVer('ent',calSemanaA4PNG));
+  else if(a==='lamina-ent-imp')tr(()=>calSemConVer('ent',calSemanaA4Imprimir));
   else if(a==='lamina-ver')tr(()=>{go('cal');calSetMode('semana');});
   else if(a==='previa'&&D.sig)tr(()=>bmPreviaPartido(D.sig.dk));
   else if(a==='par')tr(()=>bmInformePartido());
@@ -73060,8 +73386,8 @@ window.infxPinta=infxPinta;window.infxDatos=infxDatos;
    ============================================================ */
 (function(){
 'use strict';
-/*BUILD:2026-12-07.4*/
-const VER_ACTUAL='2026-12-07.4';
+/*BUILD:2026-12-07.5*/
+const VER_ACTUAL='2026-12-07.5';
 window.__BUILD=VER_ACTUAL;
 /* v791 · La marca de ESTE archivo, leída de su propio texto. El 17/11/2026 se
    subió la versión cambiando VER_ACTUAL y no la marca de arriba: el servidor
