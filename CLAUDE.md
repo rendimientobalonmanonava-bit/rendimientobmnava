@@ -2362,6 +2362,19 @@ Daniel, 7/12/2026: *«el informe de la semana de cargas, lo que deriva de calend
 | De paso | Desde Informes (v1006) «Imagen» e «Imprimir» de la lámina decían «No hay nada que exportar todavía» si el calendario no se había abierto en la vista de semana: su host (`#cal-sem-a4`) no existía. `calSemanaA4Montar` monta uno de paso y lo quita al acabar |
 | Comprobado | Con los datos de Daniel, en memoria en su app, las semanas del 23/11, 30/11 y 7/12 exportadas a imagen. En la copia de prueba, el selector a 1.440 y a 375 px (botones de 44 px, nada se sale) |
 
+#### 6.57 El informe de la semana en dos paquetes, y «semana a semana» en papel (v1009)
+
+Daniel, 7/12/2026, de las propuestas para los informes: *«vamos a ir con la uno, la 2, la 3»*, y sobre la tabla de Cargas › Temporada: *«estoy utilizando mucho esa parte… donde aparecen todas las semanas, con los días de carga, rival y todo eso… no sé si podemos hacer algo con eso de cara a los informes»*.
+
+| Elemento | Regla |
+|---|---|
+| Dos paquetes | El informe de la semana (§6.54) tiene arriba **Todo · Entrenador · Cuerpo técnico** (`ISW.paq`, de este aparato en `bmnava-iswpaq`). **Entrenador**: «La semana, para el entrenador» y el semáforo del lunes. **Cuerpo técnico**: las cargas y jugador a jugador. **Todo**: las cuatro, por ese orden. Exportar e imprimir sacan las que se ven (`informe_semana_entrenador_…`, `…cuerpo_tecnico_…`). Cambiar de paquete no vuelve a calcular la semana (`ISW.D`) |
+| La hoja del entrenador | `iswEntHTML(R)`: la lámina de la v1008 en vertical, con el mismo cálculo (`calEntSemana`): una fila por día (qué hicimos, la intensidad pedida → salió con sus semáforos y su palabra, y esfuerzo que notan, cardio, contacto y carga con lo pedido en un aro y lo que salió en un punto), una frase de resumen sacada de los mismos recuentos y las cinco tarjetas de «La semana» (`seTiles`, compartidas con la lámina) |
+| «Semana a semana» en papel | `ctDocHTML(T,o)`: la tabla del ciclo (`ctTabla`, v831) para un documento, con colores fijos: cada día su cifra con el semáforo de carga (`nivelUA`, el color al 80 % sobre el gris del papel con la cifra en tinta), su posición en el ciclo, el partido con el degradado del calendario, el escudo y el marcador del acta, y la carga de la semana con su barra (en neutro), su cambio (↑ por encima de `weekJump`) y la raya de la media. `ctTabla(fin)` admite ahora el día en que se corta |
+| Dónde sale | **Informe de la semana**, hoja de las cargas: las últimas 6 semanas en lugar de las barras de «Cómo ha variado», con la semana del informe marcada y, de raya, **la misma semana normal** que dice la hoja (la mediana): dos «normales» distintas en la misma hoja serían una contradicción. **El mes en una hoja**, hoja 2: las semanas del mes, la última entera hasta su domingo. **«La temporada, semana a semana»** (`bmInformeCiclo`): todas las semanas desde la primera con registros, la más reciente arriba, 22 por hoja, con una frase de resumen (semanas cerradas, su media, la más alta y los partidos con acta); en Informes (sección «La temporada») y en la búsqueda |
+| De paso | Con un documento abierto, las tarjetas flotantes («Hoy», «Desde tu última visita», `#bm-pila`, z-index 9000) se apartan: en el móvil tapaban los botones del visor. El informe del mes encogía con `zoom` la hoja que no cabía, y con `zoom` html2canvas junta las palabras (v1005). Ahora el mes y el de la temporada usan `bmitEncaja`, la escala del informe de la semana |
+| Comprobado | Con los datos de Daniel, en memoria en su app: la semana del 30/11 en los tres paquetes, noviembre y la temporada, exportados a imagen y revisados hoja a hoja |
+
 ---
 
 ## 7. Flujo de trabajo

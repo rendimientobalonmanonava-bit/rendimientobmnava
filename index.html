@@ -15447,6 +15447,7 @@ function bmbIndice(){
   A('Informe de salida de un jugador','La radiografía completa de un jugador que ha salido del club: valoración física, cargas, pulsómetros, bienestar, lesiones y tratamientos',()=>{if(window.bmInformeSalidaElige)bmInformeSalidaElige();},'informe salida jugador baja despedido otro club radiografia historial');
   A('Lo que venimos haciendo · informe para el entrenador','Cuatro páginas para imprimir o guardar en PDF: qué medimos, las cargas, el perfil físico de cada jugador y el microciclo',()=>{if(window.bmInformeEntrenador)bmInformeEntrenador();},'informe entrenador nuevo cuerpo tecnico resumen pdf cargas perfil fisico microciclo');
   A('Notas para ti','Las notas que te avisan, con sus respuestas',()=>{if(window.bmNotasMias)bmNotasMias();},'notas mensajes avisos para mi respuestas');
+  A('La temporada, semana a semana','La carga del equipo de cada día de todas las semanas, con los partidos y sus marcadores, para imprimir o mandar',()=>{if(window.bmInformeCiclo)bmInformeCiclo();},'informe temporada semana a semana ciclo calendario carga dias partidos rival');
   A('El mes en una hoja','Los partidos del mes y lo mejor de Handball AI, el trabajo y cómo ha estado el equipo, contra el mes anterior',()=>{if(window.bmInformeMes)bmInformeMes();},'informe mes mensual mejor jugador noviembre resumen handball ai');
   A('Informe del partido','El último partido: minutos, carga, cómo llegó cada uno y cómo se recuperó',()=>{if(window.bmInformePartido)bmInformePartido();},'informe partido post partido minutos recuperacion md+1');
   A('Bitácora de la temporada','Notas, lesiones y altas, partes, «Ojo hoy», partidos y valoraciones en una línea de tiempo',()=>{if(window.bmBitacora)bmBitacora('');},'bitacora historial cronologia linea tiempo temporada lesiones notas');
@@ -18386,8 +18387,10 @@ function ctPaso(mx){const p=[50,100,250,500,1000,2000];for(const x of p)if(mx/x<
    contra intensidad», que la compara con vuestro día tipo. */
 const BMCT={w:null};
 const CT_DOW=['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'];
-function ctTabla(){
-  const refk=dkey(REF()),hoy=dkey(new Date()),w1=weekKey(REF()),wHoy=weekKey(new Date());
+function ctTabla(fin){
+  /* v1009 · `fin` (un día) corta la tabla en esa semana: lo usan los informes */
+  const R0=fin?dkToDate(fin):REF();
+  const refk=dkey(R0),hoy=dkey(new Date()),w1=weekKey(R0),wHoy=weekKey(new Date());
   let S=[];try{S=cgSerieEquipo();}catch(e){}
   const by={};S.forEach(d=>{if(d.dk>=TEMP_INICIO&&d.dk<=refk)by[d.dk]=d;});
   let ps=[];try{ps=calPartidosDks();}catch(e){}
@@ -18486,6 +18489,125 @@ document.addEventListener('click',e=>{if(!e.target||!e.target.closest)return;
   const w=e.target.closest('#ct-ciclo [data-ctw]');if(w){BMCT.w=w.dataset.ctw;try{renderCtCiclo();if(window.renderCtVI)renderCtVI();}catch(x){}
     const v=document.getElementById('ct-vi');if(v&&v.getBoundingClientRect().top>innerHeight)toast('Semana del '+dkToDate(BMCT.w).getDate()+'/'+(dkToDate(BMCT.w).getMonth()+1)+' elegida · mírala en «Volumen contra intensidad»');}});
 window.ctTabla=ctTabla;
+/* ══ v1009 · «El ciclo, semana a semana», en papel ════════════════════════════
+   Daniel, 7/12/2026: *«estoy utilizando mucho esa parte de cargas de temporada,
+   donde aparecen todas las semanas, con los días de carga, rival y todo eso…
+   no sé si podemos hacer algo con eso de cara a los informes»*.
+   Es la MISMA tabla que Cargas › Temporada (`ctTabla`, v831), dibujada para un
+   documento: colores fijos (el papel no cambia con el tema), cada día con su
+   cifra y el semáforo de carga (`nivelUA`), su posición en el ciclo y el
+   partido con el escudo del rival y el marcador del acta. Ni un cálculo nuevo. */
+function ctMezcla(hex,k){const a=String(hex).replace('#',''),b='f5f5f7',p=(s,i)=>parseInt(s.substr(i,2),16);
+  return '#'+[0,2,4].map(i=>Math.round(p(a,i)*k+p(b,i)*(1-k)).toString(16).padStart(2,'0')).join('');}
+const CTD_BASE=['#1ea863','#e0a800','#e23b32'];
+function ctdCelda(x){
+  const E=bmEsc,dd=dkToDate(x.dk);
+  const md=x.m&&Math.abs(x.m.md)<=6&&x.m.md!==0?x.m.txt:'';
+  const top='<i class="ctd-d">'+dd.getDate()+'</i>'+(md?'<i class="ctd-md">'+md+'</i>':'');
+  if(x.par){
+    const nom=String(x.par).replace(/^\s*vs\.?\s+/i,'');
+    let m=null;try{const o=haiIdx()[x.dk];m=o&&o.m||null;}catch(e){}
+    const mar=m&&m.gf!=null&&m.gc!=null?m.gf+'–'+m.gc:'';
+    const esc=window.escRivalHTML?escRivalHTML(nom,20,'ctd-e'):'';
+    return '<div class="ctd-c par"><i class="ctd-d">'+dd.getDate()+'</i><i class="ctd-md">Partido</i>'
+      +'<span class="ctd-p">'+esc+(mar?'<b>'+mar+'</b>':'<b class="nom">'+E(nom)+'</b>')+'</span></div>';
+  }
+  if(x.ua){const nv=nivelUA(x.ua);
+    return '<div class="ctd-c v" style="background:'+ctMezcla(CTD_BASE[nv],.8)+'">'+top+'<b>'+preMiles(x.ua)+'</b></div>';}
+  if(x.fut&&x.plan){const nv=nivelUA(x.plan);
+    return '<div class="ctd-c fut" style="background:'+ctMezcla(CTD_BASE[nv],.28)+';border-color:'+ctMezcla(CTD_BASE[nv],.7)+'">'+top+'<b>'+preMiles(x.plan)+'</b><small>plan</small></div>';}
+  if(x.reg)return '<div class="ctd-c m0">'+top+'<b>min?</b></div>';
+  return '<div class="ctd-c vac">'+top+'</div>';
+}
+/* T: semanas de `ctTabla`. o.sel: la semana a resaltar; o.media: la media de
+   las semanas cerradas (la raya de la barra de la semana). */
+function ctDocHTML(T,o){
+  o=o||{};
+  const WJ=((CONFIG.load&&CONFIG.load.weekJump)||0.15)*100;
+  const ddmm=w=>{const d=dkToDate(w);return d.getDate()+'/'+(d.getMonth()+1);};
+  const mx=Math.max(1,o.media||0,...T.map(s=>s.tot))*1.04;
+  const filas=T.map(s=>{
+    const chR=s.chg==null?null:Math.round(s.chg);
+    const ch=s.parcial?'en curso':(chR==null?'':(s.chg>WJ?'↑ ':'')+(chR>0?'+':chR<0?'−':'')+Math.abs(chR)+' %');
+    return '<div class="ctd-r'+(s.w===o.sel?' sel':'')+(s.parcial?' cur':'')+'">'
+      +'<div class="ctd-w"><b>'+ddmm(s.w)+'</b><small>al '+ddmm(dkSumaDias(s.w,6))+'</small></div>'
+      +s.dias.map(ctdCelda).join('')
+      +'<div class="ctd-t"><div><b>'+(s.tot>0?preMiles(s.tot):(s.reg?'min?':'—'))+'</b><small'+(s.chg>WJ&&!s.parcial?' class="sube"':'')+'>'+ch+'</small></div>'
+        +'<span class="ctd-bar">'+(s.tot>0?'<i style="width:'+(s.tot/mx*100).toFixed(1)+'%"></i>':'')
+        +(o.media?'<u style="left:'+(o.media/mx*100).toFixed(1)+'%"></u>':'')+'</span></div>'
+    +'</div>';
+  }).join('');
+  return '<div class="ctd">'
+    +'<div class="ctd-r ctd-h"><span>Semana</span>'+CT_DOW.map(d=>'<span>'+d+'</span>').join('')+'<span>Carga semanal</span></div>'
+    +filas+'</div>'
+    +'<div class="ctd-ley"><span><i style="background:'+ctMezcla(CTD_BASE[0],.8)+'"></i>Baja · menos de 600</span>'
+      +'<span><i style="background:'+ctMezcla(CTD_BASE[1],.8)+'"></i>Media · 600–900</span>'
+      +'<span><i style="background:'+ctMezcla(CTD_BASE[2],.8)+'"></i>Alta · más de 900 UA</span>'
+      +'<span><i class="par"></i>Partido</span>'
+      +(o.media?'<span><u></u>'+(o.mediaLab||'Media de las semanas cerradas')+' ('+preMiles(o.media)+')</span>':'')
+    +'</div>';
+}
+/* La media de las semanas cerradas de la temporada, la de la raya. */
+function ctMediaCerradas(T){const c=(T||[]).filter(s=>!s.parcial&&s.tot>0);return c.length?c.reduce((a,s)=>a+s.tot,0)/c.length:null;}
+window.ctDocHTML=ctDocHTML;window.ctMediaCerradas=ctMediaCerradas;
+/* ══ v1009 · «La temporada, semana a semana» ═════════════════════════════════
+   La tabla del ciclo de Cargas › Temporada (v831) como documento: todas las
+   semanas desde la primera con registros, con la carga de cada día, el
+   partido con su escudo y su marcador, y la carga de la semana. Hasta 22
+   semanas por hoja. Ni un cálculo nuevo: `ctTabla` y `ctDocHTML`. */
+const BICI={n:0};
+function bmInformeCiclo(){
+  const E=bmEsc;
+  let T=[];try{T=ctTabla(dkey(new Date()));}catch(e){}
+  T=T.filter(s=>s.reg||s.tot>0||s.dias.some(x=>x.par||x.plan));
+  const med=ctMediaCerradas(T);
+  const cer=T.filter(s=>!s.parcial&&s.tot>0),maxS=cer.length?cer.reduce((a,s)=>s.tot>a.tot?s:a,cer[0]):null;
+  const ddmm=w=>{const d=dkToDate(w);return d.getDate()+'/'+(d.getMonth()+1);};
+  let nPar=0,G=0,P=0,Em=0;
+  T.forEach(s=>s.dias.forEach(x=>{if(!x.par||x.fut)return;nPar++;try{const o=haiIdx()[x.dk],m=o&&o.m;if(m&&m.gf!=null&&m.gc!=null){if(m.gf>m.gc)G++;else if(m.gf<m.gc)P++;else Em++;}}catch(e){}}));
+  const hd=(t,s)=>'<div class="bmit-hd"><img src="escudo.png" alt="" onerror="this.remove()"><div><b>'+E(t)+'</b><span>'+E(s)+'</span></div></div>';
+  const L=[];
+  if(cer.length)L.push('<b>'+cer.length+(cer.length===1?' semana cerrada':' semanas cerradas')+'</b> con carga desde el 1 de julio, de <b>'+preMiles(med)+' UA por jugador</b> de media'+(maxS?'; la más alta, la del '+ddmm(maxS.w)+' con '+preMiles(maxS.tot):''));
+  if(nPar)L.push('<b>'+nPar+(nPar===1?' partido':' partidos')+'</b>'+(G+P+Em?' ('+[G?G+(G===1?' ganado':' ganados'):'',Em?Em+(Em===1?' empate':' empates'):'',P?P+(P===1?' perdido':' perdidos'):''].filter(Boolean).join(', ')+' con acta)':''));
+  const POR=22,pags=[];
+  const R=T.slice().reverse();
+  for(let i=0;i<R.length;i+=POR)pags.push(R.slice(i,i+POR));
+  if(!pags.length)pags.push([]);
+  const tot=pags.length;
+  const html=pags.map((ws,i)=>'<section class="bmit-p bie bici">'+hd(i?'La temporada, semana a semana (sigue)':'La temporada, semana a semana','La carga del equipo cada día · UA por jugador · la más reciente arriba')
+    +'<div class="bmit-c"><div class="bie-in">'+(i===0&&L.length?'<p class="isw-lead">'+L.join('. ')+'.</p>':'')
+      +(ws.length?ctDocHTML(ws,{media:med,mediaLab:'Media de las semanas cerradas'}):'<p class="bmit-nada">Sin carga del equipo registrada desde el 1 de julio.</p>')
+      +(i===tot-1?'<p class="isw-pie">Cada casilla es un día con la carga del equipo del Dashboard (la media de quien la registró) y el color del semáforo de carga. Encima, su posición respecto al partido más cercano. El partido no lleva color: su cuestionario no describe lo que pesa; lleva el escudo del rival y el marcador del acta de Handball AI. «min?»: hay cuestionarios pero faltan los minutos. El ↑ marca una semana que sube más del '+fmt(((CONFIG.load&&CONFIG.load.weekJump)||0.15)*100,0)+' % sobre la anterior.</p>':'')
+    +'</div></div><div class="bmit-ft"><span>BM Nava · La temporada, semana a semana</span><span>'+(i+1)+' / '+tot+'</span></div></section>').join('');
+  let v=document.getElementById('bmit');if(!v){v=document.createElement('div');v.id='bmit';v.setAttribute('role','dialog');document.body.appendChild(v);}
+  v.setAttribute('aria-label','La temporada, semana a semana');
+  v.innerHTML='<div class="bmit-bar"><b>La temporada, semana a semana</b><span>'+T.length+(T.length===1?' semana':' semanas')+'</span>'
+    +'<button type="button" class="btn ghost" data-bici="png"><span class="bil-lg">Exportar imagen</span><span class="bil-co">Imagen</span></button><button type="button" class="btn" data-bmit="print"><span class="bil-lg">Imprimir o guardar en PDF</span><span class="bil-co">PDF</span></button><button type="button" class="btn ghost" data-bmit="x">Cerrar</button></div>'
+    +'<div class="bmit-pages" id="bici-doc">'+html+'</div>';
+  v.classList.add('on');document.documentElement.classList.add('bmit-on');
+  bmitEncaja(v,'.bmit-p.bici');
+  bmItAjusta();
+}
+/* Una hoja que no cabe se encoge con `transform:scale` y el ancho abierto en la
+   misma proporción (la regla del informe de la semana, v1005: con `zoom`,
+   html2canvas junta las palabras). Mide con `offsetHeight`, que no cambia con
+   el zoom del visor. */
+function bmitEncaja(v,sel){
+  const una=()=>v.querySelectorAll(sel+'>.bmit-c').forEach(c=>{const i=c.querySelector(':scope>.bie-in');if(!i)return;
+    i.style.transform='';i.style.width='';i.style.zoom='';
+    const ch=c.clientHeight;let H=i.offsetHeight;if(H<=ch+.5)return;
+    let k=1;i.style.transformOrigin='0 0';
+    for(let t=0;t<6;t++){const nk=Math.max(.7,Math.min(1,ch/H*.985));if(Math.abs(nk-k)<.004)break;k=nk;
+      i.style.transform='scale('+k.toFixed(3)+')';i.style.width=(100/k).toFixed(2)+'%';H=i.offsetHeight;}
+    for(let t=0;t<35&&H*k>ch+.5&&k>.7;t++){k=Math.max(.7,k-.01);i.style.transform='scale('+k.toFixed(3)+')';i.style.width=(100/k).toFixed(2)+'%';H=i.offsetHeight;}});
+  const pg=v.querySelector('.bmit-pages'),z0=pg?pg.style.zoom:'';if(pg)pg.style.zoom='';una();if(pg)pg.style.zoom=z0;
+  setTimeout(()=>{const z=pg?pg.style.zoom:'';if(pg)pg.style.zoom='';una();if(pg)pg.style.zoom=z;},80);
+  try{Promise.all([...v.querySelectorAll('img')].map(im=>im.complete?null:(im.decode?im.decode().catch(()=>{}):null)).concat(document.fonts&&document.fonts.ready?[document.fonts.ready]:[])).then(()=>{const z=pg?pg.style.zoom:'';if(pg)pg.style.zoom='';una();if(pg)pg.style.zoom=z;try{bmItAjusta();}catch(e){}});}catch(e){}
+}
+document.addEventListener('click',ev=>{const b=ev.target&&ev.target.closest&&ev.target.closest('#bmit [data-bici]');if(!b)return;
+  const v=document.getElementById('bmit'),pg=v&&v.querySelector('.bmit-pages'),z=pg?pg.style.zoom:'';if(pg)pg.style.zoom='';
+  const r=exportNodePNG('bici-doc','temporada_semana_a_semana_'+dkey(new Date())+'.png',{bg:'#e9e9ee'});const vuelve=()=>{if(pg)pg.style.zoom=z;};if(r&&r.then)r.then(vuelve,vuelve);else vuelve();});
+window.bmInformeCiclo=bmInformeCiclo;window.bmitEncaja=bmitEncaja;
 function ctDiferir(){clearTimeout(ctDiferir._t);ctDiferir._t=setTimeout(function re(){if(window.__RD_CALC){ctDiferir._t=setTimeout(re,300);return;}
   const p=document.getElementById('carga-temporada');if(p&&p.offsetParent)renderCargaTemporada();},300);}
 function renderCargaTemporada(){
@@ -23209,7 +23331,7 @@ function infSemana(mon){
    (o la fecha prestada y devuelta en la misma tarea, cediendo el hilo antes,
    para semanas fuera de los 14 días). La app sugiere; decide el cuerpo técnico. */
 const SEM_MUCHO=30;
-const ISW={mon:null,S:null,tok:0};
+const ISW={mon:null,S:null,tok:0,D:null,Dk:null,reuse:false,paq:(function(){try{const v=localStorage.getItem('bmnava-iswpaq');return (v==='ent'||v==='ct')?v:'todo';}catch(e){return 'todo';}})()};
 const ISW_DIA=['dom','lun','mar','mié','jue','vie','sáb'];
 const ISW_MES=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
 function iswDia(dk){const d=dkToDate(dk);return ISW_DIA[d.getDay()]+' '+d.getDate()+'/'+(d.getMonth()+1);}
@@ -23326,6 +23448,67 @@ function iswClasifica(S){
     return {n,min,acta,de,mz,rd,rdDk,rs,ac,carga,st,fuera,care,sube,c};
   });
 }
+/* ══ v1009 · La hoja del entrenador del informe de la semana ═════════════════
+   Daniel, 7/12/2026: el informe de la semana en dos paquetes, uno para el
+   entrenador y otro para el cuerpo técnico. La del entrenador es la lámina
+   «La semana, para el entrenador» (v1008) en vertical: el MISMO cálculo
+   (`calEntSemana`) y los mismos cortes, con una fila por día. */
+function iswEntHTML(R){
+  const E=bmEsc,W=calEntSemana(R.dks),hoy=W.hoyDk;
+  const DIA=['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'],DL=['domingo','lunes','martes','miércoles','jueves','viernes','sábado'];
+  const dot=(lv,o)=>'<i class="ise-d'+(o?' ise-d--o':'')+'" style="--c:'+SE_COL[lv]+'"></i>';
+  const cel=(o,d,fut,esUA)=>{
+    const p=o.p,r=o.r;
+    const ped=p!=null?'<span class="ise-p">'+dot(p,true)+SE_NIV[p].toLowerCase()+'</span>':'<span class="ise-p">'+(d.esPart?'partido':'—')+'</span>';
+    const sal=r!=null?'<span class="ise-r">'+dot(r,false)+'<b>'+SE_NIV[r]+'</b>'+(p!=null?'<s>'+(r===p?'✓':(r>p?'▲':'▼'))+'</s>':'')+'</span>'
+      :'<span class="ise-r ise-r--no">'+(fut?'pendiente':(d.esPart&&esUA?'no se mide':'sin dato'))+'</span>';
+    return '<td class="ise-m">'+ped+sal+'</td>';};
+  const filas=W.dias.map(d=>{
+    const S=d.S,pl=S.pl,dt=dkToDate(d.dk),fut=d.dk>hoy;
+    let md='';try{const m=calMd(d.dk);md=m&&m.txt&&Math.abs(m.md)<=6?m.txt:'';}catch(e){}
+    const ses=S.evs.filter(e=>!evSP(e)).map(e=>{
+      const t=evEsPartido(e)?'Partido':e.type==='entreno'?'Pista':e.type==='fuerza'?'Gimnasio':e.type==='descanso'?'Descanso':(String(e.title||'').trim()||(CAL_TYPES[e.type]||{}).lab||'Sesión');
+      return E(t)+(e.type==='descanso'?'':' '+(evDur(e)||0)+'′');}).join(' · ');
+    let int='';
+    if(d.esPart){
+      const ev=S.evs.find(evEsPartido)||{},riv=seRiv(evRival(ev)||'');
+      let res='';try{const h=haiIdx()[d.dk];if(h&&h.m&&h.m.gf!=null&&h.m.gc!=null)res=h.m.gf+'–'+h.m.gc;}catch(e){}
+      int='<div class="ise-par">'+(riv?escRivalHTML(riv,26,'ise-e'):'')+'<div><b>'+E(riv||'Partido')+'</b><span>'+(res?'acabó '+res:(fut?'por jugar':'partido'))+'</span></div></div>';
+    } else if(d.hay){
+      const v=S.vere,lv=S.lvReal;
+      int='<div class="ise-int"><div class="ise-il">'+calTraffic(pl.peak,28)+'<i>→</i>'+(lv!=null?calTraffic(lv,28):'<span class="ise-ino"></span>')
+        +'<span>'+pl.lab+' → '+(lv!=null?((CAL_INT[lv]||{}).lab||'—'):(fut?'pendiente':'sin datos'))+'</span></div>'+(v?'<b>'+v.s+' '+v.t+'</b>':'')+'</div>';
+    } else int='<span class="ise-off">'+(S.soloDescanso?'Descanso':'Sin sesión')+'</span>';
+    const metr=(d.hay||d.esPart)?SE_FILAS.map(x=>cel(d.filas[x[0]],d,fut,x[0]==='ua')).join(''):'<td colspan="4"></td>';
+    return '<tr class="'+(d.esPart?'ise-tr-p':'')+(d.dk===hoy?' ise-tr-hoy':'')+'">'
+      +'<td class="ise-dia"><b>'+DIA[dt.getDay()]+' '+dt.getDate()+'/'+(dt.getMonth()+1)+'</b>'+(md?'<span>'+md+'</span>':'')+'</td>'
+      +'<td class="ise-ses">'+(ses||'<span class="ise-off">Sin nada en el calendario</span>')+'</td>'
+      +'<td class="ise-intc">'+int+'</td>'+metr+'</tr>';
+  }).join('');
+  /* el resumen en frases, con los mismos recuentos que las tarjetas */
+  const L=[],I=W.R.int;
+  if(I.n){
+    const mas=W.dias.filter(d=>!d.esPart&&d.hay&&d.S.lvReal!=null&&d.S.lvReal>d.S.pl.peak).map(d=>DL[dkToDate(d.dk).getDay()]);
+    const men=W.dias.filter(d=>!d.esPart&&d.hay&&d.S.lvReal!=null&&d.S.lvReal<d.S.pl.peak).map(d=>DL[dkToDate(d.dk).getDay()]);
+    const yy=a=>a.length>1?a.slice(0,-1).join(', ')+' y '+a[a.length-1]:a[0];
+    let s='De '+I.n+(I.n===1?' día':' días')+' con datos, <b>'+I.ig+' salieron como se pidieron</b>';
+    const q=[];if(mas.length)q.push('el '+yy(mas)+' '+(mas.length>1?'fueron':'fue')+' más duro'+(mas.length>1?'s':''));
+    if(men.length)q.push('el '+yy(men)+' más suave'+(men.length>1?'s':''));
+    L.push(s+(q.length?'; '+q.join(' y '):'')+'.');
+  }
+  if(W.ua&&W.ua.n)L.push('La carga de la semana, <b>'+seCargaPal(W.ua.dif).toLowerCase()+'</b> ('+(W.ua.dif>0?'+':W.ua.dif<0?'−':'')+Math.abs(W.ua.dif)+' %).');
+  W.dias.filter(d=>d.esPart).forEach(d=>{const ev=d.S.evs.find(evEsPartido)||{},riv=seRiv(evRival(ev)||'');
+    let res='';try{const h=haiIdx()[d.dk];if(h&&h.m&&h.m.gf!=null&&h.m.gc!=null)res=h.m.gf+'–'+h.m.gc;}catch(e){}
+    if(res)L.push('El partido contra '+E(riv||'el rival')+' acabó '+res+'.');});
+  return '<p class="isw-lead">'+(L.length?L.join(' '):'Todavía no hay datos de esta semana: la hoja se completa según entran los cuestionarios y los pulsómetros.')+'</p>'
+    +'<table class="ise"><colgroup><col class="c-d"><col class="c-s"><col class="c-i"><col><col><col><col></colgroup><thead><tr><th>Día</th><th>Qué hicimos</th><th>Intensidad<small>pedida → salió</small></th>'
+      +SE_FILAS.map(x=>'<th>'+x[1]+'<small>'+x[2]+'</small></th>').join('')+'</tr></thead><tbody>'+filas+'</tbody></table>'
+    +'<div class="ise-ley"><span>'+dot(1,true)+'lo que pedimos</span><span>'+dot(1,false)+'lo que salió</span>'
+      +'<span>'+dot(0,false)+'bajo · '+dot(1,false)+'medio · '+dot(2,false)+'alto</span><span>✓ como se pidió · ▲ más · ▼ menos</span></div>'
+    +'<h2>La semana</h2><div class="ise-res">'+seTiles(W)+'</div>'
+    +'<p class="isw-pie">Esfuerzo que notan y contacto: lo que contestan los jugadores al acabar. Cardio: el tiempo con las pulsaciones altas en los pulsómetros. Carga total: minutos por esfuerzo. Bajo, medio y alto son los mismos cortes con los que la app clasifica cada sesión. El partido no se compara con lo pedido y su carga no se mide: el cuestionario no dice lo que pesa un partido.</p>';
+}
+window.iswEntHTML=iswEntHTML;
 function iswDatos(mon){
   const R=infSemana(mon);
   const S=iswSemaforo(R);
@@ -23369,13 +23552,10 @@ function iswHTML(R,S){
     +k('Monotonía',w&&!parc&&isFinite(w.mono)?fmt(w.mono,2):'—',w&&!parc&&isFinite(w.mono)?'índice de fatiga '+n0(w.strain)+' · '+(w.mono>((Lc&&Lc.monoHi)||1.5)?'poco variada':'variada'):'se calcula al cerrar la semana')
     +k('Cómo se levantan',R.rec.eq!=null?String(Math.round(R.rec.eq)):'—',R.rec.eq!=null?'recuperación media, de 0 a 100'+(recD!=null?' · '+sg(recD)+' frente a la anterior':''):'sin partes esta semana',R.rec.eq!=null?'var(--'+recSev(Math.round(R.rec.eq))+'-text)':'')
     +'</div>';
-  /* cómo ha variado: las últimas semanas */
-  if(E2.hist.length>1){const H=E2.hist,mx=Math.max(1,...H.map(x=>x.ua||0),E2.normal||0),AL=130;
-    p1+='<h2>Cómo ha variado<small>la carga del equipo, semana a semana · UA por jugador'+(E2.normal?' · la raya, vuestra semana normal ('+n0(E2.normal)+')':'')+'</small></h2>'
-      +'<div class="isw-sw">'+H.map(x=>'<div class="isw-sc'+(x.week===R.dks[0]?' isw-sc--yo':'')+(x.parcial?' isw-sc--pc':'')+'"><b>'+(x.ua>0?n0(x.ua):'—')+'</b><i style="height:'+Math.max(2,Math.round((x.ua||0)/mx*AL))+'px"></i></div>').join('')
-      +(E2.normal?'<div class="isw-nrm" style="bottom:'+Math.round(E2.normal/mx*AL)+'px"></div>':'')+'</div>'
-      +'<div class="isw-sl">'+H.map(x=>{const d=dkToDate(x.week);const dl=x.parcial?'en curso':isFinite(x.delta)?'<span'+(sube(x.delta)?' class="isw-up"':'')+'>'+sg(x.delta)+' %</span>':'';
-        return '<div><b>'+d.getDate()+'/'+(d.getMonth()+1)+'</b>'+dl+'</div>';}).join('')+'</div>';}
+  /* v1009 · cómo ha ido: las últimas semanas, con la tabla del ciclo de Cargas › Temporada */
+  try{const T=ctTabla(R.dks[6]);if(T.some(s=>s.tot>0)){const T6=T.slice(-6);
+    p1+='<h2>Semana a semana<small>la carga del equipo cada día, las últimas '+T6.length+' semanas · UA por jugador</small></h2>'
+      +ctDocHTML(T6,{sel:R.dks[0],media:E2.normal||ctMediaCerradas(T),mediaLab:E2.normal?'Vuestra semana normal':''});}}catch(e){console.error('bmnava · ciclo del informe',e);}
   /* día a día */
   const dd=E2.dias,mxD=Math.max(1,...dd.filter(d=>!d.esPar).map(d=>Math.max(d.plan||0,d.real||0)));
   const evTx=d=>{const L=d.evs.filter(e=>!evEsPartido(e)).map(e=>{const lab=e.type==='entreno'?'Pista':e.type==='fuerza'?'Gimnasio':e.type==='descanso'?'Descanso':(String(e.title||'').trim()||(CAL_TYPES[e.type]||{}).lab||'Sesión');const m=e.type==='descanso'?0:evDur(e);return E(lab)+(m?' '+m+'′':'');});return L.length?L.join(' · '):(d.esPar?'':'Sin plan');};
@@ -23457,10 +23637,17 @@ function iswHTML(R,S){
       +'<div class="h">Con dolor o<br>en tratamiento</div><div class="warn isw-rg-all">Como mínimo naranja, juegue lo que juegue y llegue como llegue</div></div>'
       +'<p class="isw-pie">Minutos del acta de Handball AI (o los apuntados a cada jugador)'+(S.k>1?', por partido':'')+'. El readiness es el del último parte después del partido'+(rdDias.length?' ('+rdDias.join(' o ')+')':'')+'. «Venía con carga» es el ACWR de su ficha al acabar el día del partido por encima de 1,3. Con dolor o en tratamiento, como mínimo naranja. Quien está fuera no entra en el semáforo; el estado del día va al lado del nombre.</p>';
   }
-  const pags=[{tit:tit,sub:'Informe de la semana · las cargas del equipo',c:p1},{tit:'Jugador a jugador',sub:tit+' · la carga de cada uno',c:p2},{tit:'De cara al lunes '+(+lun.slice(8))+'/'+(+lun.slice(5,7)),sub:'Semáforo por minutos de partido y readiness',c:p3,id:'isw-sem'}];
+  /* v1009 · dos paquetes: para el entrenador (su semana y el semáforo) y para el cuerpo técnico */
+  const pg1={tit:tit,sub:'Informe de la semana · las cargas del equipo',c:p1},pg2={tit:'Jugador a jugador',sub:tit+' · la carga de cada uno',c:p2},
+    pg3={tit:'De cara al lunes '+(+lun.slice(8))+'/'+(+lun.slice(5,7)),sub:'Semáforo por minutos de partido y readiness',c:p3,id:'isw-sem'};
+  let pgE=null;try{pgE={tit:'La semana, para el entrenador',sub:tit+' · lo que pedimos y lo que salió',c:iswEntHTML(R),id:'isw-ent'};}catch(e){console.error('bmnava · la semana para el entrenador',e);}
+  const paq=ISW.paq||'todo';
+  const pags=(paq==='ent'?[pgE,pg3]:paq==='ct'?[pg1,pg2]:[pgE,pg3,pg1,pg2]).filter(Boolean);
+  const PQL=[['todo','Todo'],['ent','Entrenador'],['ct','Cuerpo técnico']];
   const tot=pags.length,hoyMon=dkey(calWeekStart(new Date()));
   return '<div class="bmit-bar"><b>Informe de la semana</b><span class="bim-nav"><button type="button" class="btn ghost" data-isw="-1" aria-label="Semana anterior">‹</button><span>'+E(tit.replace('Semana del ',''))+'</span><button type="button" class="btn ghost" data-isw="1" aria-label="Semana siguiente"'+(R.dks[0]>=hoyMon?' disabled':'')+'>›</button></span>'
-    +'<button type="button" class="btn ghost" data-isw="sem"><span class="bil-lg">Imagen del semáforo</span><span class="bil-co">Semáforo</span></button>'
+    +'<div class="isw-paq" role="group" aria-label="Qué hojas">'+PQL.map(x=>'<button type="button" class="isw-pq'+(x[0]===paq?' on':'')+'" data-isw="paq:'+x[0]+'" aria-pressed="'+(x[0]===paq)+'">'+x[1]+'</button>').join('')+'</div>'
+    +(pags.indexOf(pg3)>=0?'<button type="button" class="btn ghost" data-isw="sem"><span class="bil-lg">Imagen del semáforo</span><span class="bil-co">Semáforo</span></button>':'')
     +'<button type="button" class="btn ghost" data-isw="png"><span class="bil-lg">Exportar imagen</span><span class="bil-co">Imagen</span></button><button type="button" class="btn" data-bmit="print"><span class="bil-lg">Imprimir o guardar en PDF</span><span class="bil-co">PDF</span></button><button type="button" class="btn ghost" data-bmit="x">Cerrar</button></div>'
     +'<div class="bmit-pages" id="isw-doc">'+pags.map((p,i)=>'<section class="bmit-p bie isw"'+(p.id?' id="'+p.id+'"':'')+'>'+hd(p.tit,p.sub)
       +'<div class="bmit-c"><div class="bie-in">'+p.c+'</div></div><div class="bmit-ft"><span>BM Nava · Informe de la semana · '+E(tit.replace('Semana del ','del '))+'</span><span>'+(i+1)+' / '+tot+'</span></div></section>').join('')+'</div>';
@@ -23474,7 +23661,7 @@ async function bmInformeSemana(mon){
   if(!v.classList.contains('on')||!v.querySelector('#isw-doc')){v.innerHTML='<div class="bmit-bar"><b>Informe de la semana</b><span>Preparando…</span><button type="button" class="btn ghost" data-bmit="x">Cerrar</button></div><div class="bmit-pages"></div>';v.classList.add('on');document.documentElement.classList.add('bmit-on');}
   else{const sp=v.querySelector('.bim-nav>span');if(sp)sp.textContent='Preparando…';v.querySelectorAll('[data-isw]').forEach(b=>{b.disabled=true;});}
   await new Promise(r=>setTimeout(r,30));
-  let D;try{D=iswDatos(ISW.mon);await iswRd(D.S);}catch(err){console.error('bmnava · informe de la semana',err);toast('No he podido montar el informe de la semana');try{bmItCierra();}catch(e){}return;}
+  let D;try{const k=dkey(ISW.mon);if(ISW.reuse&&ISW.D&&ISW.Dk===k)D=ISW.D;else{D=iswDatos(ISW.mon);await iswRd(D.S);}ISW.reuse=false;ISW.D=D;ISW.Dk=k;}catch(err){ISW.reuse=false;console.error('bmnava · informe de la semana',err);toast('No he podido montar el informe de la semana');try{bmItCierra();}catch(e){}return;}
   if(tok!==ISW.tok||!v.classList.contains('on'))return;
   let H;try{H=iswHTML(D.R,D.S);}catch(err){console.error('bmnava · informe de la semana',err);toast('No he podido montar el informe de la semana');return;}
   ISW.S=D.S;
@@ -23502,10 +23689,11 @@ async function bmInformeSemana(mon){
 }
 function iswPNG(solo){const v=document.getElementById('bmit');const pg=v&&v.querySelector('.bmit-pages');const z=pg?pg.style.zoom:'';if(pg)pg.style.zoom='';
   const lun=ISW.mon?dkey(ISW.mon):'';
-  const r=solo?exportNodePNG('isw-sem','semaforo_lunes_'+dkSumaDias(lun,7)+'.png',{bg:'#ffffff'}):exportNodePNG('isw-doc','informe_semana_'+lun+'.png',{bg:'#e9e9ee'});
+  const r=solo?exportNodePNG('isw-sem','semaforo_lunes_'+dkSumaDias(lun,7)+'.png',{bg:'#ffffff'}):exportNodePNG('isw-doc','informe_semana_'+(ISW.paq==='ent'?'entrenador_':ISW.paq==='ct'?'cuerpo_tecnico_':'')+lun+'.png',{bg:'#e9e9ee'});
   const vuelve=()=>{if(pg)pg.style.zoom=z;};if(r&&r.then)r.then(vuelve,vuelve);else vuelve();}
 document.addEventListener('click',ev=>{const b=ev.target&&ev.target.closest&&ev.target.closest('#bmit [data-isw]');if(!b||b.disabled)return;
   const c=b.dataset.isw;if(c==='png'){iswPNG(false);return;}if(c==='sem'){iswPNG(true);return;}
+  if(c.indexOf('paq:')===0){ISW.paq=c.slice(4);try{localStorage.setItem('bmnava-iswpaq',ISW.paq);}catch(e){}ISW.reuse=true;bmInformeSemana(ISW.mon);return;}
   const m=new Date(ISW.mon);m.setDate(m.getDate()+7*(+c));if(dkey(m)>dkey(calWeekStart(new Date())))return;bmInformeSemana(m);});
 window.bmInformeSemana=bmInformeSemana;
 /* ═══ v750 · Cerrar la sesión y ver qué datos faltan ═══
@@ -51672,6 +51860,20 @@ function seCelda(o,d,fut){
   } else sal='<span class="se-mr se-mr--no">'+(fut?'Pendiente':(d.esPart&&o===d.filas.ua?'No se mide':'Sin dato'))+'</span>';
   return '<div class="se-m">'+ped+sal+'</div>';
 }
+/* La semana en una frase por pregunta: «como se pidió» sólo si lo fue más de la
+   mitad de los días; si no, hacia dónde se fue más veces. La carga, contra la
+   programada con la franja de `calDev` (±15 %). Lo usan la lámina y el informe. */
+function seTilePal(o){if(o.ig*2>o.n)return 'Como se pidió';return o.mas>o.men?'Más de lo pedido':(o.men>o.mas?'Menos de lo pedido':'Unos días más y otros menos');}
+function seCargaPal(d){return Math.abs(d)<=15?'Como la pusimos':(d>0?'Más de la que pusimos':'Menos de la que pusimos');}
+function seTiles(W){
+  const t=(lab,o)=>(!o||!o.n)?'<div class="se-t se-t--no"><em>'+lab+'</em><b>Aún sin datos</b></div>'
+    :'<div class="se-t"><em>'+lab+'</em><b>'+seTilePal(o)+'</b><span>✓ '+o.ig+' · ▲ '+o.mas+' · ▼ '+o.men+' <i>de '+o.n+' día'+(o.n>1?'s':'')+'</i></span></div>';
+  const u=W.ua;
+  const tc=(u&&u.n)?'<div class="se-t"><em>Carga de la semana</em><b>'+seCargaPal(u.dif)+'</b><span>'+(u.dif>0?'+':u.dif<0?'−':'')+Math.abs(u.dif)+' % <i>sobre '+u.n+' día'+(u.n>1?'s':'')+' con datos</i></span></div>'
+    :'<div class="se-t se-t--no"><em>Carga de la semana</em><b>Aún sin datos</b></div>';
+  return t('Intensidad',W.R.int)+t('Esfuerzo que notan',W.R.rpe)+t('Cardio',W.R.car)+t('Contacto',W.R.ct)+tc;
+}
+window.seTiles=seTiles;
 function calSemanaEntA4(opts){
   opts=opts||{};
   const host=document.getElementById(opts.host||'cal-sem-a4');if(!host)return;
@@ -51751,24 +51953,7 @@ function calSemanaEntA4(opts){
   });
 
   /* ── la semana en una línea por pregunta ── */
-  const resTile=(t,o)=>{
-    if(!o||!o.n)return '<div class="se-t se-t--no"><em>'+t+'</em><b>Aún sin datos</b></div>';
-    /* «Como se pidió» sólo si lo fue más de la mitad de los días; si no, hacia
-       dónde se fue más veces. */
-    let pal='Como se pidió';
-    if(!(o.ig*2>o.n))pal=o.mas>o.men?'Más de lo pedido':(o.men>o.mas?'Menos de lo pedido':'Unos días más y otros menos');
-    return '<div class="se-t"><em>'+t+'</em><b>'+pal+'</b><span>'
-      +'✓ '+o.ig+' · ▲ '+o.mas+' · ▼ '+o.men+' <i>de '+o.n+' día'+(o.n>1?'s':'')+'</i></span></div>';
-  };
-  let tCarga='';
-  const u=W.ua;
-  if(u&&u.n){
-    const pal=Math.abs(u.dif)<=15?'Como la pusimos':(u.dif>0?'Más de la que pusimos':'Menos de la que pusimos');
-    tCarga='<div class="se-t"><em>Carga de la semana</em><b>'+pal+'</b><span>'+(u.dif>0?'+':u.dif<0?'−':'')+Math.abs(u.dif)+' % <i>sobre '+u.n+' día'+(u.n>1?'s':'')+' con datos</i></span></div>';
-  } else tCarga='<div class="se-t se-t--no"><em>Carga de la semana</em><b>Aún sin datos</b></div>';
-  const resumen='<section class="se-res"><b class="se-res-t">La semana</b>'
-    +resTile('Intensidad',W.R.int)+resTile('Esfuerzo que notan',W.R.rpe)+resTile('Cardio',W.R.car)+resTile('Contacto',W.R.ct)+tCarga
-  +'</section>';
+  const resumen='<section class="se-res"><b class="se-res-t">La semana</b>'+seTiles(W)+'</section>';
 
   host.innerHTML=''
    +(opts.inline?'':'<div class="a4-tools">'
@@ -63504,6 +63689,93 @@ html.bmit-on,html.bmit-on body{overflow:hidden}
 /* El selector Técnica · Entrenador, junto a exportar */
 .cal-wk-tools .se-vtog{flex:none}
 </style>
+<style id="bm-v1009">
+/* v1009 · «El ciclo, semana a semana» en papel (documento: colores fijos) */
+.ctd{display:flex;flex-direction:column;gap:3px;font-variant-numeric:tabular-nums}
+.ctd-r{display:grid;grid-template-columns:58px repeat(7,minmax(0,1fr)) 116px;gap:3px;align-items:stretch}
+.ctd-h span{font-size:10px;font-weight:700;color:#6e6e73;text-align:center;padding:0 0 2px}
+.ctd-h span:first-child,.ctd-h span:last-child{text-align:left}
+.ctd-w{display:flex;flex-direction:column;justify-content:center;padding-left:6px;border-left:3px solid transparent}
+.ctd-w b{font-size:11.5px;font-weight:700;color:#1d1d1f}.ctd-w small{font-size:9.5px;color:#6e6e73}
+.ctd-r.sel .ctd-w{border-left-color:#3056c4}.ctd-r.sel .ctd-w b{color:#3056c4}
+.ctd-c{position:relative;height:38px;border-radius:6px;background:#f5f5f7;border:1px solid transparent;display:flex;align-items:center;justify-content:center}
+.ctd-c b{font-size:12px;font-weight:700;color:#0d1117;margin-top:7px}
+.ctd-c small{position:absolute;bottom:2px;left:0;right:0;text-align:center;font-size:8px;color:#1d1d1f}
+.ctd-c.fut b{margin-top:2px}
+.ctd-d{position:absolute;left:4px;top:2px;font-style:normal;font-size:8.5px;font-weight:600;color:#3a3a3c}
+.ctd-md{position:absolute;right:4px;top:2px;font-style:normal;font-size:8.5px;font-weight:700;color:#0d1117}
+.ctd-c.vac .ctd-d,.ctd-c.m0 .ctd-d{color:#6e6e73}
+.ctd-c.m0 b{color:#6e6e73;font-weight:600}
+.ctd-c.par{background:linear-gradient(158deg,#3a3a7e 0%,#6f5779 55%,#9d6c79 100%) no-repeat}
+.ctd-c.par .ctd-d,.ctd-c.par .ctd-md{color:#fff}
+.ctd-p{display:flex;align-items:center;gap:4px;margin-top:8px;min-width:0;padding:0 3px}
+.ctd-p img{width:18px;height:18px;object-fit:contain;flex:none}
+.ctd-p b{font-size:11px;font-weight:700;color:#fff;margin:0;white-space:nowrap}
+.ctd-p b.nom{font-size:9px;overflow:hidden;text-overflow:ellipsis}
+.ctd-t{display:flex;flex-direction:column;justify-content:center;gap:4px;padding:0 2px 0 6px}
+.ctd-t>div{display:flex;align-items:baseline;gap:6px}
+.ctd-t b{font-size:12px;font-weight:700;color:#1d1d1f}.ctd-t small{font-size:9.5px;color:#6e6e73}
+.ctd-t small.sube{color:#8a5400;font-weight:700}
+.ctd-bar{position:relative;display:block;height:5px;border-radius:3px;background:#e5e5ea}
+.ctd-bar i{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:#8e97a6}
+.ctd-bar u{position:absolute;top:-2px;width:2px;height:9px;margin-left:-1px;background:#1d1d1f}
+.ctd-r.cur .ctd-bar i{background:#c7cbd3}
+.ctd-ley{display:flex;flex-wrap:wrap;gap:4px 14px;margin:8px 0 0;font-size:10px;color:#6e6e73}
+.ctd-ley span{display:inline-flex;align-items:center;gap:5px}
+.ctd-ley i{display:inline-block;width:10px;height:10px;border-radius:3px}
+.ctd-ley i.par{background:linear-gradient(158deg,#3a3a7e 0%,#9d6c79 100%) no-repeat}
+.ctd-ley u{display:inline-block;width:2px;height:10px;background:#1d1d1f}
+/* v1009 · la hoja del entrenador del informe de la semana */
+.ise{width:100%;border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabular-nums}
+.ise col.c-d{width:70px}.ise col.c-s{width:116px}.ise col.c-i{width:142px}
+.ise th{text-align:left;vertical-align:bottom;font-size:11px;font-weight:700;color:#1d1d1f;padding:0 5px 6px;border-bottom:1px solid #d1d1d6}
+.ise th small{display:block;font-size:9px;font-weight:500;color:#6e6e73}
+.ise td{vertical-align:middle;padding:13px 5px;border-bottom:1px solid #eeeef0}
+.ise tr.ise-tr-p td{background:#eef2fb}
+.ise-dia b{display:block;font-size:13px;font-weight:700;color:#1d1d1f;white-space:nowrap}
+.ise-dia span{display:inline-block;margin-top:3px;padding:1px 5px;border-radius:5px;background:#e4e8f0;font-size:9.5px;font-weight:700;color:#3d4757}
+.ise-tr-hoy .ise-dia b{color:#3056c4}
+.ise-ses{font-size:12px;line-height:1.35;color:#1d1d1f}
+.ise-off{font-size:11px;color:#6e6e73}
+.ise-int{display:flex;flex-direction:column;gap:5px}
+.ise-il{display:flex;align-items:center;gap:4px}
+.ise-il>i{font-style:normal;font-size:11px;color:#8e97a6}
+.ise-il>span{margin-left:5px;font-size:10.5px;color:#6e6e73;white-space:nowrap}
+.ise-int>b{font-size:12px;font-weight:700;color:#1d1d1f}
+.ise-ino{display:block;width:13px;height:28px;border-radius:4px;border:1.5px dashed #c3c9d4;box-sizing:border-box}
+.ise-par{display:flex;align-items:center;gap:6px}
+.ise-par img{width:26px;height:26px;object-fit:contain;flex:none}
+.ise-par b{display:block;font-size:12px;font-weight:700;color:#1d1d1f}.ise-par span{font-size:10.5px;color:#6e6e73}
+.ise-m{font-size:12px}
+.ise-p{display:flex;align-items:center;gap:4px;font-size:10.5px;color:#6e6e73}
+.ise-r{display:flex;align-items:center;gap:5px;margin-top:4px}
+.ise-r b{font-size:14px;font-weight:700;color:#1d1d1f}
+.ise-r s{text-decoration:none;margin-left:auto;font-size:13px;font-weight:700;color:#1d1d1f}
+.ise-r--no{font-size:10.5px;color:#6e6e73}
+.ise-d{display:inline-block;flex:none;width:10px;height:10px;border-radius:50%;background:var(--c)}
+.ise-d--o{background:transparent;box-sizing:border-box;border:2px solid var(--c)}
+.ise-ley{display:flex;flex-wrap:wrap;gap:4px 16px;margin:8px 0 0;font-size:10.5px;color:#6e6e73}
+.ise-ley span{display:inline-flex;align-items:center;gap:5px}
+.ise-res{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.ise-res .se-t{display:flex;flex-direction:column;gap:2px;padding:8px 10px;border-radius:10px;background:#f5f5f7}
+.ise-res .se-t em{font-style:normal;font-size:10px;font-weight:700;color:#6e6e73}
+.ise-res .se-t b{font-size:12.5px;font-weight:700;color:#1d1d1f;line-height:1.2}
+.ise-res .se-t span{font-size:10px;color:#6e6e73}
+.ise-res .se-t span i{font-style:normal}
+.ise-res .se-t--no b{color:#6e6e73}
+/* con un documento abierto, las tarjetas flotantes («Hoy», «Desde tu última visita») se
+   apartan: van por encima (z-index 9000) y en el móvil tapaban los botones del visor */
+html.bmit-on #bm-pila{display:none!important}
+/* el paquete del informe: todo, para el entrenador o para el cuerpo técnico */
+.isw-paq{display:inline-flex;gap:2px;padding:2px;border-radius:9px;background:rgba(255,255,255,.12)}
+.isw-pq{border:0;background:transparent;color:rgba(255,255,255,.86);font:600 13px/1 -apple-system,BlinkMacSystemFont,'Inter',system-ui,sans-serif;padding:7px 11px;border-radius:7px;cursor:pointer;white-space:nowrap}
+.isw-pq.on{background:#fff;color:#1c1c1e}
+.isw-pq:focus-visible{outline:2px solid #6d8cff;outline-offset:1px}
+@media (max-width:760px),(max-height:500px) and (orientation:landscape) and (pointer:coarse){
+  #bmit .bmit-bar .isw-paq{display:flex;flex:1 1 100%}
+  #bmit .bmit-bar .isw-pq{flex:1 1 0;min-height:44px;font-size:14px;padding:0 6px}
+}
+</style>
 <style id="bm-v1006">
 /* v1006 · Informes: todos en un sitio */
 .infx{display:flex;flex-direction:column;gap:24px}
@@ -72048,6 +72320,13 @@ function bimHTML(k){
       +tile('reloj',C_PI,m&&m.uaSem!=null?n0(m.uaSem):'—','UA por jugador y semana',a?vs(m&&m.uaSem,a.uaSem,0,'',null):'')
       +tile('balon',C_VI,m&&m.rpe!=null?fmt(m.rpe,1):'—','esfuerzo medio (RPE) de las sesiones',a?vs(m&&m.rpe,a.rpe,1,'',null):'')+'</div>';
   if(m&&m.niv){const t=m.niv[0]+m.niv[1]+m.niv[2];if(t)p2+='<div class="bim-niv"><span>Intensidad que salió</span><span class="bim-nb">'+[0,1,2].map(i=>m.niv[i]?'<i style="flex:'+m.niv[i]+';background:'+LV[i][1]+'"></i>':'').join('')+'</span><small>'+['bajas','medias','altas'].map((w,i)=>m.niv[i]+' '+w).join(' · ')+'</small></div>';}
+  /* v1009 · las semanas del mes, con la tabla del ciclo de Cargas › Temporada */
+  try{const y=+k.slice(0,4),mo=+k.slice(5,7),ini=k+'-01',fin=dkey(new Date(y,mo,0)),hoyK=dkey(new Date());
+    /* la última semana del mes, entera (hasta su domingo, o hasta hoy) */
+    const finW=dkSumaDias(weekKey(dkToDate(fin)),6);
+    const T=ctTabla(finW<hoyK?finW:hoyK),Tm=T.filter(s=>s.w<=fin&&dkSumaDias(s.w,6)>=ini);
+    if(Tm.some(s=>s.tot>0||s.dias.some(x=>x.par)))p2+=sec('Semana a semana','La carga del equipo cada día de las semanas del mes, en UA por jugador; el partido, con el escudo del rival y el marcador.')+ctDocHTML(Tm,{media:ctMediaCerradas(T)});}
+  catch(e){console.error('bmnava · semanas del mes',e);}
   const SVP={ok:'bien',warn:'regular',bad:'mal'};
   const gk=(aro,t,s)=>'<div class="bv-g">'+aro+'<div><b>'+t+'</b><span>'+s+'</span></div></div>';
   const rec=m&&m.rec!=null?Math.round(m.rec):null;
@@ -72077,10 +72356,8 @@ async function bmInformeMes(k){
   v.setAttribute('aria-label','El mes en una hoja');
   v.innerHTML=H;v.classList.add('on');document.documentElement.classList.add('bmit-on');
   const pg=v.querySelector('.bmit-pages');if(pg)pg.style.zoom='';
-  const ajusta=()=>v.querySelectorAll('.bmit-p.bim>.bmit-c').forEach(c=>{const i=c.querySelector(':scope>.bie-in');if(!i)return;
-    for(let t=0;t<3&&i.getBoundingClientRect().height>c.clientHeight+.5;t++){const z=Math.max(.8,(+i.style.zoom||1)*c.clientHeight/i.getBoundingClientRect().height*.99);i.style.zoom=z.toFixed(3);}});
-  ajusta();
-  try{Promise.all([...v.querySelectorAll('img')].map(im=>im.complete?null:(im.decode?im.decode().catch(()=>{}):null)).concat(document.fonts&&document.fonts.ready?[document.fonts.ready]:[])).then(()=>{ajusta();try{bmItAjusta();}catch(e){}});}catch(e){}
+  /* v1009 · con escala y no con `zoom` (con `zoom` html2canvas junta las palabras, v1005) */
+  bmitEncaja(v,'.bmit-p.bim');
   bmItAjusta();
 }
 function bimPNG(){const v=document.getElementById('bmit');const pg=v&&v.querySelector('.bmit-pages');const z=pg?pg.style.zoom:'';if(pg)pg.style.zoom='';
@@ -73319,6 +73596,7 @@ function infxPinta(){
   /* ── la temporada ── */
   const tem=[
     card({ic:'sol',col:'azul',t:'Lo que venimos haciendo',d:'Para el entrenador: cómo hemos trabajado, cómo está el equipo y cada jugador.',para:[EN],forma:'3 hojas A4 · PDF',a:btn('Abrir','ent-inf',true)}),
+    card({ic:'cal',col:'teal',t:'La temporada, semana a semana',d:'La tabla de Cargas › Temporada en papel: la carga de cada día de todas las semanas, con los partidos, su escudo y el marcador.',para:[CT,EN],forma:'A4 · imagen o PDF',a:btn('Abrir','ciclo',true)}),
     card({ic:'graf',col:'pizarra',t:'Informe de la temporada',d:'Disponibilidad y lesiones, carga de cada jugador, partidos y minutos, y valoraciones por fase.',para:[DI,CT],forma:'5 hojas A4 · PDF',a:btn('Abrir','tem',true)}),
     card({ic:'hoja',col:'teal',t:'Informe a medida',d:'Los bloques que vayas añadiendo con «Añadir al informe» desde cualquier pantalla, en un documento.',para:[CT,DI],forma:'A4 · PDF',
       st:D.medida?D.medida+(D.medida===1?' bloque añadido':' bloques añadidos'):'Todavía no has añadido ningún bloque',a:btn('Abrir','medida',true)})];
@@ -73344,6 +73622,7 @@ document.addEventListener('click',ev=>{const b=ev.target&&ev.target.closest&&ev.
   else if(a==='par')tr(()=>bmInformePartido());
   else if(a==='comp')tr(()=>{go('carga');cargasTab('partidos');setTimeout(()=>{const x=document.getElementById('comp-box');if(x)x.scrollIntoView({block:'start'});},400);});
   else if(a==='mes')tr(()=>bmInformeMes());
+  else if(a==='ciclo')tr(()=>bmInformeCiclo());
   else if(a==='jug')tr(()=>bmInformeJugador());
   else if(a==='tusem')tr(()=>bmTuSemana());
   else if(a==='carta')tr(()=>bmCarta());
@@ -73386,8 +73665,8 @@ window.infxPinta=infxPinta;window.infxDatos=infxDatos;
    ============================================================ */
 (function(){
 'use strict';
-/*BUILD:2026-12-07.5*/
-const VER_ACTUAL='2026-12-07.5';
+/*BUILD:2026-12-07.6*/
+const VER_ACTUAL='2026-12-07.6';
 window.__BUILD=VER_ACTUAL;
 /* v791 · La marca de ESTE archivo, leída de su propio texto. El 17/11/2026 se
    subió la versión cambiando VER_ACTUAL y no la marca de arriba: el servidor
