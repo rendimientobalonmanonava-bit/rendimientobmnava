@@ -15449,7 +15449,7 @@ function bmbIndice(){
   A('Notas para ti','Las notas que te avisan, con sus respuestas',()=>{if(window.bmNotasMias)bmNotasMias();},'notas mensajes avisos para mi respuestas');
   A('La temporada, semana a semana','La carga del equipo de cada día de todas las semanas, con los partidos y sus marcadores, para imprimir o mandar',()=>{if(window.bmInformeCiclo)bmInformeCiclo();},'informe temporada semana a semana ciclo calendario carga dias partidos rival');
   A('El mes en una hoja','Los partidos del mes y lo mejor de Handball AI, el trabajo y cómo ha estado el equipo, contra el mes anterior',()=>{if(window.bmInformeMes)bmInformeMes();},'informe mes mensual mejor jugador noviembre resumen handball ai');
-  A('Informe del partido','El último partido: minutos, carga, cómo llegó cada uno y cómo se recuperó',()=>{if(window.bmInformePartido)bmInformePartido();},'informe partido post partido minutos recuperacion md+1');
+  A('Informe del partido','El último partido: minutos de cada uno, cómo llegó, cómo se levantó al día siguiente y el semáforo',()=>{if(window.bmInformePartido)bmInformePartido();},'informe partido post partido minutos recuperacion md+1');
   A('Bitácora de la temporada','Notas, lesiones y altas, partes, «Ojo hoy», partidos y valoraciones en una línea de tiempo',()=>{if(window.bmBitacora)bmBitacora('');},'bitacora historial cronologia linea tiempo temporada lesiones notas');
   document.querySelectorAll('#add-menu .add-item').forEach(b=>{const t=b.querySelector('b'),sm=b.querySelector('small');if(!t)return;
     A(t.textContent.trim(),sm?sm.textContent.trim():'',()=>b.click(),'añadir');});
@@ -18507,10 +18507,11 @@ function ctdCelda(x){
   if(x.par){
     const nom=String(x.par).replace(/^\s*vs\.?\s+/i,'');
     let m=null;try{const o=haiIdx()[x.dk];m=o&&o.m||null;}catch(e){}
-    const mar=m&&m.gf!=null&&m.gc!=null?m.gf+'–'+m.gc:'';
+    /* en la tabla de un jugador, el partido lleva sus minutos en vez del marcador */
+    const mar=x.parMin!==undefined?(x.parMin>0?(x.parMin<1?'<1′':Math.round(x.parMin)+'′'):'no jugó'):(m&&m.gf!=null&&m.gc!=null?m.gf+'–'+m.gc:'');
     const esc=window.escRivalHTML?escRivalHTML(nom,20,'ctd-e'):'';
     return '<div class="ctd-c par"><i class="ctd-d">'+dd.getDate()+'</i><i class="ctd-md">Partido</i>'
-      +'<span class="ctd-p">'+esc+(mar?'<b>'+mar+'</b>':'<b class="nom">'+E(nom)+'</b>')+'</span></div>';
+      +'<span class="ctd-p">'+esc+(mar?'<b>'+E(mar)+'</b>':'<b class="nom">'+E(nom)+'</b>')+'</span></div>';
   }
   if(x.ua){const nv=nivelUA(x.ua);
     return '<div class="ctd-c v" style="background:'+ctMezcla(CTD_BASE[nv],.8)+'">'+top+'<b>'+preMiles(x.ua)+'</b></div>';}
@@ -18528,7 +18529,7 @@ function ctDocHTML(T,o){
   const mx=Math.max(1,o.media||0,...T.map(s=>s.tot))*1.04;
   const filas=T.map(s=>{
     const chR=s.chg==null?null:Math.round(s.chg);
-    const ch=s.parcial?'en curso':(chR==null?'':(s.chg>WJ?'↑ ':'')+(chR>0?'+':chR<0?'−':'')+Math.abs(chR)+' %');
+    const ch=s.parcial?(s.hasta?'hasta el '+ddmm(s.hasta):'en curso'):(chR==null?'':(s.chg>WJ?'↑ ':'')+(chR>0?'+':chR<0?'−':'')+Math.abs(chR)+' %');
     return '<div class="ctd-r'+(s.w===o.sel?' sel':'')+(s.parcial?' cur':'')+'">'
       +'<div class="ctd-w"><b>'+ddmm(s.w)+'</b><small>al '+ddmm(dkSumaDias(s.w,6))+'</small></div>'
       +s.dias.map(ctdCelda).join('')
@@ -19345,73 +19346,171 @@ document.addEventListener('click',e=>{if(!e.target||!e.target.closest)return;
   const t=e.target.closest('#bmh-bit [data-bit="t"]');if(t){BMBIT.tipo=t.dataset.v;bmBitacora();return;}
   const l=e.target.closest('#bmh-bit .bmbit-l');if(l&&window.bmDiaRes)bmDiaRes(l.dataset.dk);});
 window.bmBitacora=bmBitacora;
-/* ═══ v815 · EL INFORME DE CADA PARTIDO ═══
-   Daniel, 18/11/2026, propuesta 3. Lo que hace Catapult después de un partido,
-   con lo que ya hay en la app y sin teclear nada: los minutos de cada uno
-   (`ptMinutos`, lo de «Min jugados»), su carga y su RPE de ese día
-   (`lbDayOf`), cómo llegó (su readiness de ese día: el mismo cálculo de
-   siempre con la fecha prestada y devuelta en la misma tarea, como la serie de
-   14 días), su recuperación declarada de MD+1 y MD+2 contra la de SUS otros
-   partidos de la temporada (mediana), y las zonas si el partido está medido
-   (`bmnava_partidos`). Sin umbrales: los colores son los del readiness. */
-function bmPartidosJugados(){const hoy=dkey(new Date());let L=[];try{L=calPartidosDks().filter(d=>d>=TEMP_INICIO&&d<=hoy).sort();}catch(e){}return L;}
-function bmInformePartido(dk){
+/* ═══ v1010 · EL INFORME DEL PARTIDO, FÍSICO ═══
+   Daniel, 7/12/2026: *«el informe del partido me gustaría enfocarlo más hacia la
+   parte física, recuperación, minutos y demás, que lo que es el aspecto de
+   balonmano como tal… como el informe que hemos hecho ahora para mandar al
+   entrenador de cómo terminan el partido: minutos de juego, quién está bien,
+   quién está mal, cómo recuperan»*. Handball AI se queda en el resultado.
+   Dos hojas A4 en el visor de los documentos:
+   · **Cómo acabaron** (para el entrenador): cuántos jugaron y cuánto, cómo se
+     levantaron al día siguiente y el **semáforo** del informe de la semana
+     (`iswClasifica`, la misma regla: minutos de ESTE partido × el parte del día
+     siguiente, y «venía con carga» con el ACWR al acabar el día del partido).
+   · **Jugador a jugador y cómo recuperan** (para el cuerpo técnico): minutos,
+     cómo llegó (su readiness de esa mañana), el día siguiente y el de después
+     contra lo suyo, ACWR, RPE y zonas si el partido está medido; y debajo, cómo
+     se levanta el equipo después de cada partido de la temporada.
+   Ni un cálculo nuevo: `compDatos` (minutos del acta o apuntados, ACWR, el parte
+   del día siguiente contra su media), `viajeNormal`, `iswRdSerie`/`iswRdPrestada`,
+   `lbDayOf` y `ptFilas`. */
+function bmPartidosJugados(){const hoy=dkey(new Date()),s=new Set();
+  try{calPartidosDks().forEach(d=>{if(d>=TEMP_INICIO&&d<=hoy)s.add(d);});}catch(e){}
+  try{Object.keys(haiIdx()||{}).forEach(d=>{if(d>=TEMP_INICIO&&d<=hoy)s.add(d);});}catch(e){}
+  return [...s].sort();}
+const BMIP={dk:null,tok:0};
+/* el semáforo de un solo partido: el del lunes, con el parte del día siguiente */
+function iptS(dk){
+  const hoy=dkey(new Date());let D=null;try{D=compDatos(dk);}catch(e){}
+  const ev=((STATE.calendar||{})[dk]||[]).find(evEsPartido);let m={};try{m=((haiIdx()||{})[dk]||{}).m||{};}catch(e){}
+  const p={dk,D,rival:iswRiv((ev&&evRival(ev))||m.rival||''),gf:m.gf,gc:m.gc};
+  const S={P:[p],conMin:D?[p]:[],k:D?1:0,rdDks:[],rd:{}};
+  if(!S.k)return S;
+  const d1=dkSumaDias(dk,1);S.ult=p;S.lunes=d1;S.ref=d1<=hoy?d1:hoy;
+  if(d1<=hoy)S.rdDks.push(d1);
+  return S;
+}
+/* cómo se levanta el equipo tras cada partido: la media de los que jugaron 15′ o más,
+   el día siguiente y el de después (su recuperación, de 0 a 100) */
+function iptRecPartidos(N){
+  const out=[];
+  bmPartidosJugados().forEach(dk=>{let D=null;try{D=compDatos(dk);}catch(e){}if(!D)return;
+    const J=(D.jugo||[]),d2=dkSumaDias(dk,2);
+    const m1=J.map(f=>f.md1&&f.md1.rec).filter(v=>v!=null&&isFinite(v));
+    const m2=J.map(f=>{const w=N.W[f.n]&&N.W[f.n][d2];const r=w?recPct(twVal(w)):null;return r!=null&&isFinite(r)?r:null;}).filter(v=>v!=null);
+    let m={};try{m=((haiIdx()||{})[dk]||{}).m||{};}catch(e){}
+    out.push({dk,rival:iswRiv(D.rival||m.rival||''),gf:m.gf,gc:m.gc,n:J.length,
+      r1:m1.length>=3?m1.reduce((a,b)=>a+b,0)/m1.length:null,r2:m2.length>=3?m2.reduce((a,b)=>a+b,0)/m2.length:null});});
+  return out;
+}
+async function bmInformePartido(dk){
   const L=bmPartidosJugados();
   if(!dk)dk=L[L.length-1];
-  if(!dk){toast('No hay ningún partido jugado esta temporada en el calendario');return;}
-  window.BMIP_DK=dk;
-  const E=bmEsc,ps=STATE.players||{},ns=Object.keys(ps),hoy=dkey(new Date());
-  const ev=((STATE.calendar||{})[dk]||[]).find(evEsPartido)||{};
-  const riv=evRival(ev)||'Partido',comp=(()=>{try{const c=evComp(ev);return (PARTIDO_COMP[c]||c||'').toString();}catch(e){return '';}})();
-  /* el readiness de ese día, con la fecha prestada y devuelta en la misma tarea */
-  const rdDia={};
-  if(!window.__RD_CALC){const orig=STATE.refDate;try{STATE.refDate=dkToDate(dk);buildPlayers();ns.forEach(n=>{const p=STATE.players[n];if(p&&p.readiness!=null&&!isNaN(p.readiness)&&p.last&&p.last.dk===dk)rdDia[n]=Math.round(p.readiness);});}catch(e){}finally{STATE.refDate=orig;try{buildPlayers();}catch(e){}}}
-  const recM=n=>{const m={};try{playerRecSeries(STATE.players[n],400).forEach(x=>{if(isFinite(x.pct))m[x.dk]=x.pct;});}catch(e){}return m;};
-  const med=a=>{const v=a.filter(x=>x!=null&&isFinite(x)).sort((x,y)=>x-y);if(!v.length)return null;const k=v.length>>1;return v.length%2?v[k]:(v[k-1]+v[k])/2;};
-  const zon={};try{ptFilas().filter(r=>r.dk===dk).forEach(r=>{const t=(r.z||[]).reduce((s,v)=>s+(+v||0),0);if(t>0)zon[r.name]=((r.z[3]||0)+(r.z[4]||0))/t*100;});}catch(e){}
-  const otros=L.filter(d=>d!==dk);
-  const HP=window.haiPartidos?(haiPartidos().find(p=>p.dk===dk)||null):null;
-  const filas=ns.map(n=>{const m=ptMinutos(dk,n);let x=null;try{x=lbDayOf(dk,n);}catch(e){}
-    const R=recM(n),r1=R[dkSumaDias(dk,1)],r2=R[dkSumaDias(dk,2)],norm=med(otros.map(d=>R[dkSumaDias(d,1)]));
-    let st=null;try{const e=effectiveStatus(n,dk);st=e&&e.status&&e.status!=='disp'&&e.status!=='partido'?e.status:null;}catch(e){}
-    return {n,m,ua:x&&x.ua>0?x.ua:null,rpe:x&&x.pista&&x.pista.rpe?x.pista.rpe:null,rd:rdDia[n]!=null?rdDia[n]:null,r1,r2,norm,z:zon[n]!=null?zon[n]:null,st,h:HP?HP.j[n]||null:null};})
-    .sort((a,b)=>(b.m||0)-(a.m||0)||a.n.localeCompare(b.n,'es'));
-  const jug=filas.filter(f=>f.m>0),n0=v=>Math.round(v).toLocaleString('es-ES');
-  const media=a=>{const v=a.filter(x=>x!=null&&isFinite(x));return v.length?v.reduce((s,x)=>s+x,0)/v.length:null;};
-  const eqR1=media(filas.map(f=>f.r1)),eqNorm=media(otros.map(d=>media(ns.map(n=>recM(n)[dkSumaDias(d,1)]))));
-  const rojos=filas.filter(f=>f.rd!=null&&recSev(f.rd)==='bad');
-  const zMed=media(filas.map(f=>f.z));
-  const col=v=>v==null?'':' style="color:var(--'+recSev(Math.round(v))+'-text)"';
-  const d=dkToDate(dk);let fecha=d.toLocaleDateString('es',{weekday:'long',day:'numeric',month:'long'});fecha=fecha.charAt(0).toUpperCase()+fecha.slice(1);
-  const ix=L.indexOf(dk);
-  const kpi=(t,v,sub)=>'<div class="bmip-k"><em>'+t+'</em><b>'+v+'</b><span>'+sub+'</span></div>';
-  let h='<div class="bmip-nav" data-html2canvas-ignore="true"><button type="button" data-ip="'+(L[ix-1]||'')+'"'+(ix>0?'':' disabled')+' aria-label="Partido anterior">‹</button><span>'+(ix+1)+' de '+L.length+' partidos de la temporada</span><button type="button" data-ip="'+(L[ix+1]||'')+'"'+(ix<L.length-1?'':' disabled')+' aria-label="Partido siguiente">›</button>'
-    +'<button type="button" class="btn ghost" data-ip-png="1">Exportar imagen</button></div>';
-  h+='<div class="bmip" id="bmip-doc"><div class="bmip-cab"><img src="escudo.png" alt="" onerror="this.remove()"><div><small>'+E([comp,fecha,ev.time||''].filter(Boolean).join(' · '))+'</small><b>BM Nava · '+E(riv)+'</b></div>'+escRivalHTML(riv,48,'bmip-esc')+'</div>'
-    +'<div class="bmip-ks">'
-      +(HP&&HP.m&&HP.m.gf!=null?kpi('Resultado',HP.m.gf+'–'+HP.m.gc,(HP.m.gf>HP.m.gc?'ganado':HP.m.gf<HP.m.gc?'perdido':'empate')+(HP.m.posF?' · '+HP.m.posF+' posesiones':'')):'')
-      +kpi('Jugaron',String(jug.length),jug.length?n0(jug.reduce((s,f)=>s+f.m,0))+' minutos repartidos':'sin minutos apuntados')
-      +kpi('Carga del partido',(()=>{const v=media(filas.map(f=>f.ua));return v!=null?n0(v)+' UA':'—';})(),'media de quien tiene cuestionario')
-      +kpi('Llegaron en rojo',String(rojos.length),rojos.length?E(rojos.map(f=>cvCorto(f.n)).join(', ')):'readiness de ese día bajo 55')
-      +kpi('Recuperación MD+1',eqR1!=null?n0(eqR1)+' %':(dkSumaDias(dk,1)>hoy?'mañana':'—'),eqNorm!=null?'tras vuestros otros partidos, '+n0(eqNorm)+' %':'aún sin otros partidos con que comparar')
-      +(zMed!=null?kpi('Zona 4 y 5',fmt(zMed,1)+' %','del tiempo, partido medido'):'')
-    +'</div>';
-  const td=(v,f,c)=>'<td'+(c||'')+'>'+(v==null?'—':f(v))+'</td>';
-  const hai=!!HP,hpt=v=>(v<0?'−':'')+fmt(Math.abs(v),1);
-  h+='<table class="bmip-t"><thead><tr><th>Jugador</th><th>Min</th>'+(hai?'<th>Pos.</th><th>Goles</th><th>Punt.<br><small>Handball AI</small></th>':'')+'<th>RPE</th><th>Carga</th><th>Readiness<br><small>ese día</small></th><th>Recup. MD+1<br><small>y su normal</small></th><th>Recup. MD+2</th>'+(Object.keys(zon).length?'<th>% Z4+Z5</th>':'')+'</tr></thead><tbody>'
-    +filas.map(f=>'<tr'+(f.m>0?'':' class="nj"')+'><th>'+bmjCara(f.n,'bmip-av')+'<span>'+E(cvCorto(f.n))+(f.st?'<small>'+E(((PHYSTAT[f.st]||{}).lab||f.st))+'</small>':'')+'</span></th>'
-      +td(f.m,v=>Math.round(v)+'′')+(hai?td(f.h,v=>String(v.posn))+td(f.h,v=>v.pos==='PORT'?(v.par||0)+' par.':v.gol+'/'+(v.gol+v.fal+(v.pf||0)))+td(f.h,v=>'<b>'+hpt(v.pt)+'</b>'):'')+td(f.rpe,v=>fmt(v,1))+td(f.ua,n0)+td(f.rd,v=>String(v),col(f.rd))
-      +'<td'+col(f.r1)+'>'+(f.r1==null?'—':n0(f.r1)+' %')+(f.norm!=null?'<small> · '+n0(f.norm)+' %</small>':'')+'</td>'
-      +td(f.r2,v=>n0(v)+' %',col(f.r2))+(Object.keys(zon).length?td(f.z,v=>fmt(v,1)+' %'):'')+'</tr>').join('')
-    +'</tbody></table>'
-    +'<p class="bmip-pie">'+(hai?'Minutos, posesiones, goles (de lanzamientos) y puntuación, de Handball AI; ':'Minutos, los apuntados en «Min jugados»; ')+'la carga y el RPE, los de su cuestionario de ese día. El readiness, el de ese día (sólo si respondió el parte). La recuperación es la que declaró la mañana siguiente; «su normal», la mediana de la suya tras los otros partidos de la temporada. Colores del readiness: verde desde 75, rojo por debajo de 55.</p></div>';
-  bmHoja({id:'partido',titulo:'Informe del partido',html:h,clase:'bm-iph'});
+  if(!dk){toast('No hay ningún partido jugado esta temporada');return;}
+  /* el visor va por debajo de las hojas (960 contra 10050): la del día, desde donde se abre, se cierra */
+  try{document.querySelectorAll('.bmh.on').forEach(x=>bmHojaCierra(x.id));}catch(e){}
+  for(let i=0;i<40&&window.__RD_CALC;i++)await new Promise(r=>setTimeout(r,150));
+  BMIP.dk=dk;window.BMIP_DK=dk;BMIP.tok++;const tok=BMIP.tok;
+  let v=document.getElementById('bmit');if(!v){v=document.createElement('div');v.id='bmit';v.setAttribute('role','dialog');document.body.appendChild(v);}
+  v.setAttribute('aria-label','Informe del partido');
+  if(!v.classList.contains('on')||!v.querySelector('#bmip-doc')){v.innerHTML='<div class="bmit-bar"><b>Informe del partido</b><span>Preparando…</span><button type="button" class="btn ghost" data-bmit="x">Cerrar</button></div><div class="bmit-pages"></div>';v.classList.add('on');document.documentElement.classList.add('bmit-on');}
+  else{const sp=v.querySelector('.bim-nav>span');if(sp)sp.textContent='Preparando…';}
+  await new Promise(r=>setTimeout(r,30));
+  let H;try{
+    const S=iptS(dk);await iswRd(S);
+    /* cómo llegó: su readiness de esa mañana, sólo si respondió el parte (§2.1: fecha prestada y devuelta) */
+    let rd0=iswRdSerie(dk);if(!rd0){await new Promise(r=>setTimeout(r,0));for(let i=0;i<60&&window.__RD_CALC;i++)await new Promise(r=>setTimeout(r,250));rd0=iswRdPrestada(dk);}
+    if(tok!==BMIP.tok)return;
+    H=iptHTML(dk,L,S,rd0||{});
+  }catch(err){console.error('bmnava · informe del partido',err);toast('No he podido montar el informe del partido');try{bmItCierra();}catch(e){}return;}
+  if(tok!==BMIP.tok||!v.classList.contains('on'))return;
+  v.innerHTML=H;v.classList.add('on');document.documentElement.classList.add('bmit-on');
+  bmitEncaja(v,'.bmit-p.ipt');bmItAjusta();
 }
-function bmInformePartidoPNG(){const d=document.getElementById('bmip-doc');if(!d)return;exportNodePNG('bmip-doc','partido_'+(window.BMIP_DK||dkey(REF()))+'.png',{bg:cssVar('--panel')||'#ffffff'});}
+function iptHTML(dk,L,S,rd0){
+  const E=bmEsc,n0=preMiles,hoy=dkey(new Date());
+  const ev=((STATE.calendar||{})[dk]||[]).find(evEsPartido)||{};
+  let m={};try{m=((haiIdx()||{})[dk]||{}).m||{};}catch(e){}
+  const D=S.k?S.P[0].D:null;
+  if(S.k)S.cls=iswClasifica(S);
+  const riv=iswRiv(evRival(ev)||(D&&D.rival)||m.rival||'')||'el rival';
+  const comp=(()=>{try{const c=evComp(ev);return (PARTIDO_COMP[c]||c||'').toString();}catch(e){return '';}})();
+  let sede='';try{const q=evSedeDe(ev,dk);sede=q&&q.s?({casa:'en casa',fuera:'fuera',neutral:'campo neutral'})[q.s]||'':'';}catch(e){}
+  const d=dkToDate(dk);let fecha=d.toLocaleDateString('es',{weekday:'long',day:'numeric',month:'long'});fecha=fecha.charAt(0).toUpperCase()+fecha.slice(1);
+  const res=m.gf!=null&&m.gc!=null?{t:m.gf+'–'+m.gc,w:m.gf>m.gc?'ganado':m.gf<m.gc?'perdido':'empate'}:null;
+  const hd=(t,s)=>'<div class="bmit-hd"><img src="escudo.png" alt="" onerror="this.remove()"><div><b>'+E(t)+'</b><span>'+E(s)+'</span></div></div>';
+  const cara=(n,col)=>{const ph=(window.photoFor&&photoFor(n))||'';return '<span class="isw-av"'+(col?' style="border-color:'+col+'"':'')+'>'+(ph&&!/^data:/.test(ph)?'<img src="'+ph+'" alt="">':'<i>'+E(String(n).charAt(0))+'</i>')+'</span>';};
+  const acCol=v=>{const c=acwrClass(v);return c==='muted'?'#6e6e73':'var(--'+c+'-text)';};
+  const N=viajeNormal(),d1=dkSumaDias(dk,1),d2=dkSumaDias(dk,2);
+  const todos=D?[].concat(D.jugo||[],D.poco||[],D.nojugo||[],D.fuera||[]):[];
+  const jug=todos.filter(f=>f.min>0),mucho=jug.filter(f=>f.min>=SEM_MUCHO),minTot=jug.reduce((a,f)=>a+f.min,0);
+  const media=a=>{const v=a.filter(x=>x!=null&&isFinite(x));return v.length?v.reduce((s,x)=>s+x,0)/v.length:null;};
+  const J=D?(D.jugo||[]):[];
+  const eqR1=J.length?media(J.map(f=>f.md1&&f.md1.rec)):null,eqN1=J.length?media(J.map(f=>f.md1&&f.md1.recN)):null;
+  const r2de=n=>{const w=N.W[n]&&N.W[n][d2];const r=w?recPct(twVal(w)):null;return r!=null&&isFinite(r)?r:null;};
+  const eqR2=J.length?media(J.map(f=>r2de(f.n))):null;
+  const sev=v=>recSev(Math.round(v));
+  const cifraRec=(v,nrm)=>v==null?'—':'<b style="color:var(--'+sev(v)+'-text)">'+Math.round(v)+'</b>'+(nrm!=null?'<small> · lo suyo '+Math.round(nrm)+'</small>':'');
+  /* ══ hoja 1 · cómo acabaron ══ */
+  let p1='<div class="ipt-hero">'+'<img class="ipt-club" src="escudo.png" alt="BM Nava" onerror="this.remove()">'
+    +'<div class="ipt-res">'+(res?'<b>'+res.t+'</b><span>'+res.w+'</span>':'<b>vs</b><span>'+(dk>hoy?'por jugar':'sin acta')+'</span>')+'</div>'
+    +(escRival(riv)?escRivalHTML(riv,64,'ipt-esc'):'<b class="ipt-rv">'+E(riv)+'</b>')+'</div>'
+    +'<p class="ipt-meta">'+E([fecha,comp,sede].filter(Boolean).join(' · '))+'</p>';
+  if(!S.k){
+    p1+='<p class="isw-lead">Falta saber cuánto jugó cada uno: importa el acta de Handball AI (Cargas › Perfil de partido) o apunta los minutos de cada jugador en el día del partido.</p>';
+  } else {
+    const SG=iswSemGrupos(S,{rojo:'Le vendría bien un día suave',verde:'Puede seguir normal'}),G=SG.G;
+    const L1=[];
+    L1.push('Jugaron <b>'+jug.length+'</b>'+(mucho.length?', '+mucho.length+' de ellos '+SEM_MUCHO+'′ o más':''));
+    if(eqR1!=null)L1.push('la mañana siguiente los que jugaron declararon una recuperación de <b style="color:var(--'+sev(eqR1)+'-text)">'+Math.round(eqR1)+'</b> de 100'+(eqN1!=null?' (lo suyo, '+Math.round(eqN1)+')':''));
+    else if(d1>hoy)L1.push('el parte del día siguiente llega mañana');
+    const cuenta=[G.rojo.length?'<b class="isw-c-bad">'+G.rojo.length+' en rojo</b>':'',G.naranja.length?'<b class="isw-c-warn">'+G.naranja.length+' en naranja</b>':'',G.verde.length?'<b class="isw-c-ok">'+G.verde.length+' en verde</b>':''].filter(Boolean);
+    if(cuenta.length)L1.push((cuenta.length>1?cuenta.slice(0,-1).join(', ')+' y '+cuenta[cuenta.length-1]:cuenta[0])+(G.sin.length?' (a '+G.sin.length+' les falta el parte)':''));
+    p1+='<p class="isw-lead">'+L1.join('; ')+'. Es una ayuda para los próximos días: la decisión es vuestra.</p>';
+    const k=(lab,val,sub)=>'<div class="isw-k"><em>'+lab+'</em><b>'+val+'</b><span>'+(sub||'')+'</span></div>';
+    p1+='<div class="isw-ks ipt-ks">'
+      +k('Jugaron',String(jug.length),minTot?n0(minTot)+' minutos repartidos':'sin minutos')
+      +k(SEM_MUCHO+'′ o más',String(mucho.length),mucho.length?E(mucho.slice(0,4).map(f=>cvCorto(f.n)).join(', '))+(mucho.length>4?' y '+(mucho.length-4)+' más':''):'nadie')
+      +k('Recuperación, día sig.',eqR1!=null?'<span style="color:var(--'+sev(eqR1)+'-text)">'+Math.round(eqR1)+'</span>':'—',eqR1!=null?'la que declararon, de 0 a 100'+(eqN1!=null?' · lo suyo, '+Math.round(eqN1):''):(d1>hoy?'llega mañana':'sin partes'))
+      +k('A los dos días',eqR2!=null?'<span style="color:var(--'+sev(eqR2)+'-text)">'+Math.round(eqR2)+'</span>':'—',eqR2!=null?'recuperación de los que jugaron '+COMP_POCO+'′ o más':(d2>hoy?'todavía no':'sin partes'))
+    +'</div>';
+    p1+='<h2>Cómo están<small>minutos de este partido × cómo se levantaron al día siguiente</small></h2>'+SG.html;
+    p1+=iswSemRegla(S,', el día siguiente al partido');
+  }
+  /* ══ hoja 2 · jugador a jugador y cómo recuperan ══ */
+  const zon={};try{ptFilas().filter(r=>r.dk===dk).forEach(r=>{const t=(r.z||[]).reduce((s,v)=>s+(+v||0),0);if(t>0)zon[r.name]=((r.z[3]||0)+(r.z[4]||0))/t*100;});}catch(e){}
+  const hayZ=Object.keys(zon).length>0;
+  const mxMin=Math.max(60,...todos.map(f=>f.min||0));
+  const clsDe={};((S.cls)||[]).forEach(x=>{clsDe[x.n]=x;});
+  const COLS={rojo:'var(--bad)',naranja:'var(--warn)',verde:'var(--ok)',sin:'#aeaeb2',fuera:'#aeaeb2'};
+  const filas=todos.slice().sort((a,b)=>(b.min||0)-(a.min||0)||a.n.localeCompare(b.n,'es')).map(f=>{
+    const c=clsDe[f.n],x=(()=>{try{return lbDayOf(dk,f.n);}catch(e){return null;}})();
+    const rpe=x&&x.pista&&x.pista.rpe?x.pista.rpe:null;
+    const st=f.fuera?((PHYSTAT[f.fuera]||{}).lab||'fuera'):'';
+    const minTx=f.min>0?(f.min<1?'&lt;1′':Math.round(f.min)+'′'):(f.fuera?'fuera':(D&&D.de==='hai'&&!f.acta?'no convocado':'no jugó'));
+    const r0=rd0[f.n]!=null?rd0[f.n]:null,rdS=c&&c.rd!=null?c.rd:null,r1=f.md1&&f.md1.rec!=null?f.md1.rec:null,r2=r2de(f.n),rn=f.md1&&f.md1.recN!=null?f.md1.recN:(N.med[f.n]&&N.med[f.n].rec);
+    return '<tr'+(f.min>0?'':' class="nj"')+'><th><div class="ipt-j">'+cara(f.n,c?COLS[c.c]:'')+'<span>'+E(cvCorto(f.n))+(st?'<small>'+E(st)+'</small>':'')+'</span></div></th>'
+      +'<td><div class="ipt-mn"><span class="ipt-mb">'+(f.min>0?'<i style="width:'+(f.min/mxMin*100).toFixed(1)+'%"></i>':'')+'</span><b>'+minTx+'</b></div></td>'
+      +'<td>'+(r0!=null?'<b style="color:var(--'+sev(r0)+'-text)">'+r0+'</b>':'—')+' <small>→</small> '+(rdS!=null?'<b style="color:var(--'+sev(rdS)+'-text)">'+rdS+'</b>':'—')+'</td>'
+      +'<td>'+cifraRec(r1,rn)+'</td><td>'+(r2!=null?'<b style="color:var(--'+sev(r2)+'-text)">'+Math.round(r2)+'</b>':'—')+'</td>'
+      +'<td>'+(f.ac!=null?'<b style="color:'+acCol(iswAcR(f.ac))+'">'+fmt(f.ac,2)+'</b>':'—')+'</td>'
+      +'<td>'+(rpe!=null?fmt(rpe,1):'—')+'</td>'+(hayZ?'<td>'+(zon[f.n]!=null?fmt(zon[f.n],0)+' %':'—')+'</td>':'')+'</tr>';}).join('');
+  let p2='<table class="ipt-t"><thead><tr><th>Jugador<small>aro: su color del semáforo</small></th><th>Minutos</th><th>Readiness<small>mañana del partido → la siguiente</small></th><th>Recuperación, día sig.<small>la que declaró · lo suyo</small></th><th>A los dos días<small>recuperación</small></th><th>ACWR<small>al acabar el día</small></th><th>RPE<small>del partido</small></th>'+(hayZ?'<th>% Z4+Z5<small>pulsómetros</small></th>':'')+'</tr></thead><tbody>'+filas+'</tbody></table>';
+  /* cómo recupera el equipo, partido a partido */
+  const RP=iptRecPartidos(N).slice(-10);
+  if(RP.some(x=>x.r1!=null)){
+    const nrm=media(RP.map(x=>x.r1));
+    p2+='<h2>Cómo se recupera el equipo, partido a partido<small>recuperación declarada de los que jugaron '+COMP_POCO+'′ o más · de 0 a 100</small></h2><div class="ipt-rp">'
+      +RP.map(x=>{const dd=dkToDate(x.dk);
+        const bar=(v,l)=>'<div class="ipt-rb"><span><i style="height:'+(v!=null?Math.max(3,v):0).toFixed(1)+'%;background:var(--'+(v!=null?sev(v):'ok')+')"></i></span><b>'+(v!=null?Math.round(v):'—')+'</b><small>'+l+'</small></div>';
+        return '<div class="ipt-rc'+(x.dk===dk?' sel':'')+'"><div class="ipt-rh">'+(escRival(x.rival)?escRivalHTML(x.rival,22):'<span class="ipt-rx"></span>')+'<span><b>'+E(x.rival||'Partido')+'</b><small>'+dd.getDate()+'/'+(dd.getMonth()+1)+(x.gf!=null&&x.gc!=null?' · '+x.gf+'–'+x.gc:'')+'</small></span></div>'
+          +'<div class="ipt-rbs">'+bar(x.r1,'día sig.')+bar(x.r2,'a los 2')+'</div></div>';}).join('')
+      +'</div>'+(nrm!=null?'<p class="isw-pie">De media, el día siguiente a un partido los que jugaron declaran una recuperación de '+Math.round(nrm)+'. Con menos de 3 partes, el partido sale sin cifra.</p>':'');
+  }
+  p2+='<p class="isw-pie">Minutos: el acta de Handball AI (o los apuntados a cada jugador). El readiness, el de la mañana del partido y el de la siguiente (el del semáforo), sólo si respondió el parte. La recuperación es la que declaró en el parte del día siguiente y del de después (de 0 a 100), con los colores del readiness; «lo suyo», su media de la temporada. El ACWR, el de su ficha al acabar el día del partido. El RPE, el de su cuestionario del partido'+(hayZ?'; las zonas, del partido medido':'')+'.</p>';
+  const ix=L.indexOf(dk),tit='BM Nava – '+riv+(res?' · '+res.t:'');
+  const pags=[{t:tit,s:'Informe del partido · cómo acabaron · '+fecha,c:p1},{t:'Jugador a jugador',s:tit+' · minutos y cómo recuperan',c:p2}];
+  return '<div class="bmit-bar"><b>Informe del partido</b><span class="bim-nav"><button type="button" class="btn ghost" data-ipt="'+(L[ix-1]||'')+'"'+(ix>0?'':' disabled')+' aria-label="Partido anterior">‹</button><span>'+E(riv)+' · '+d.getDate()+'/'+(d.getMonth()+1)+'</span><button type="button" class="btn ghost" data-ipt="'+(L[ix+1]||'')+'"'+(ix>=0&&ix<L.length-1?'':' disabled')+' aria-label="Partido siguiente">›</button></span>'
+    +'<button type="button" class="btn ghost" data-ipt-png="1"><span class="bil-lg">Exportar imagen</span><span class="bil-co">Imagen</span></button><button type="button" class="btn" data-bmit="print"><span class="bil-lg">Imprimir o guardar en PDF</span><span class="bil-co">PDF</span></button><button type="button" class="btn ghost" data-bmit="x">Cerrar</button></div>'
+    +'<div class="bmit-pages" id="bmip-doc">'+pags.map((p,i)=>'<section class="bmit-p bie isw ipt">'+hd(p.t,p.s)
+      +'<div class="bmit-c"><div class="bie-in">'+p.c+'</div></div><div class="bmit-ft"><span>BM Nava · Informe del partido · '+E(riv)+' · '+d.getDate()+'/'+(d.getMonth()+1)+'</span><span>'+(i+1)+' / '+pags.length+'</span></div></section>').join('')+'</div>';
+}
+function bmInformePartidoPNG(){const v=document.getElementById('bmit');const pg=v&&v.querySelector('.bmit-pages');const z=pg?pg.style.zoom:'';if(pg)pg.style.zoom='';
+  const r=exportNodePNG('bmip-doc','partido_'+(BMIP.dk||dkey(REF()))+'.png',{bg:'#e9e9ee'});const vuelve=()=>{if(pg)pg.style.zoom=z;};if(r&&r.then)r.then(vuelve,vuelve);else vuelve();}
 document.addEventListener('click',e=>{if(!e.target||!e.target.closest)return;
-  const b=e.target.closest('#bmh-partido [data-ip]');if(b&&!b.disabled&&b.dataset.ip){bmInformePartido(b.dataset.ip);return;}
-  if(e.target.closest('#bmh-partido [data-ip-png]'))bmInformePartidoPNG();});
-window.bmInformePartido=bmInformePartido;
+  const b=e.target.closest('#bmit [data-ipt]');if(b&&!b.disabled&&b.dataset.ipt){bmInformePartido(b.dataset.ipt);return;}
+  if(e.target.closest('#bmit [data-ipt-png]'))bmInformePartidoPNG();});
+window.bmInformePartido=bmInformePartido;window.bmInformePartidoPNG=bmInformePartidoPNG;
 /* ═══ v819 · EL INFORME DE LA TEMPORADA, EN PDF ═══
    Daniel, 18/11/2026, propuesta 7. Un documento de club, de varias páginas
    A4, para la directiva o el 50 aniversario: portada, disponibilidad y
@@ -23448,6 +23547,50 @@ function iswClasifica(S){
     return {n,min,acta,de,mz,rd,rdDk,rs,ac,carga,st,fuera,care,sube,c};
   });
 }
+/* v1010 · los grupos del semáforo, fuera de la hoja del lunes para que el informe del
+   partido use los mismos (`T` cambia los títulos) */
+function iswSemGrupos(S,T){
+  const E=bmEsc;T=T||{};
+  const cara=(n,cls,col)=>{const ph=(window.photoFor&&photoFor(n))||'';return '<span class="isw-av'+(cls?' '+cls:'')+'"'+(col?' style="border-color:'+col+'"':'')+'>'+(ph&&!/^data:/.test(ph)?'<img src="'+ph+'" alt="">':'<i>'+E(String(n).charAt(0))+'</i>')+'</span>';};
+  const acCol=v=>{const c=acwrClass(v);return c==='muted'?'#6e6e73':'var(--'+c+'-text)';};
+    const G={rojo:[],naranja:[],verde:[],sin:[],fuera:[]};S.cls.forEach(x=>G[x.c].push(x));
+    Object.keys(G).forEach(c=>G[c].sort((a,b)=>b.min-a.min||a.n.localeCompare(b.n,'es')));
+  let p3='';
+    const COL={rojo:'var(--bad)',naranja:'var(--warn)',verde:'var(--ok)',sin:'#aeaeb2',fuera:'#aeaeb2'};
+    const chips=x=>{const c=[];c.push('<i>'+(x.min>0?(x.min<1?'&lt;1′':Math.round(x.min)+'′'):(x.de==='hai'&&!x.acta?'no convocado':'no jugó'))+'</i>');
+      if(x.rd!=null)c.push('<i><u style="background:var(--'+x.rs+')"></u>'+ISW_DIA[dkToDate(x.rdDk).getDay()]+' '+x.rd+'</i>');else c.push('<i class="isw-mu">sin parte</i>');
+      if(x.ac!=null)c.push('<i style="color:'+acCol(iswAcR(x.ac))+'">ACWR '+fmt(x.ac,2)+'</i>');return '<span class="isw-ch">'+c.join('')+'</span>';};
+    /* la nota sólo cuando dice algo que los minutos y el readiness de al lado no dicen */
+    const nota=x=>{
+      if(x.sube)return 'Como mínimo naranja';
+      if(x.c==='verde'&&x.mz==='poco'&&x.rs==='bad')return 'Llega mal sin haber jugado: no es por el partido; quizá preguntarle';
+      if(x.c==='naranja'&&x.mz==='mucho'&&x.rs==='ok')return 'Llega bien, pero lleva mucho partido encima';
+      if(x.c==='rojo'&&x.rs==='warn')return 'Llega regular y venía con carga';
+      if(x.c==='sin')return 'Sin parte: '+(x.mz==='mucho'?'naranja o rojo, según cómo llegue':'verde o naranja, según cómo llegue');
+      return '';};
+    const tag=x=>x.st&&x.st!=='disp'&&!x.fuera&&PHYSTAT[x.st]?' <em class="isw-tag" style="color:'+colTinta(PHYSTAT[x.st].c)+'">'+E(PHYSTAT[x.st].lab)+'</em>':'';
+    const card=x=>{const nt=nota(x);return '<div class="isw-j">'+cara(x.n,'',COL[x.c])+'<div class="isw-jt"><b>'+E(cvCorto(x.n))+tag(x)+'</b>'+chips(x)+(nt?'<small>'+nt+'</small>':'')+'</div></div>';};
+    /* sin <header>: dentro de un documento heredaría el estilo de la barra de la app (§9) */
+    const grp=(c,t,s)=>G[c].length?'<section class="isw-grp isw-grp--'+c+'"><div class="isw-gh"><u style="background:'+COL[c]+'"></u><b>'+t+'</b><span>'+s+'</span><strong>'+G[c].length+'</strong></div><div class="isw-js">'+G[c].map(card).join('')+'</div></section>':'';
+    p3+=grp('rojo',T.rojo||'Le vendría bien empezar suave','jugó mucho y se está recuperando peor')
+      +grp('naranja','Con un ojo encima','jugó mucho, jugó algo y no llega del todo bien, o tiene dolor o tratamiento')
+      +grp('verde',T.verde||'Puede empezar la semana normal','jugó poco, o jugó algo y llega bien')
+      +grp('sin','Falta su parte','el color depende de cómo llegue');
+    if(G.fuera.length)p3+='<p class="isw-otros"><b>Fuera:</b> '+G.fuera.map(x=>E(cvCorto(x.n))+' ('+E((PHYSTAT[x.st]||{}).lab||'fuera')+')').join(', ')+'.</p>';
+  return {G,html:p3};
+}
+function iswSemRegla(S,pie){
+  const E=bmEsc;let p3='';
+    const rdDias=S.rdDks.map(d=>ISW_DIA[dkToDate(d).getDay()]);
+    p3+='<h2>Cómo se decide el color</h2><div class="isw-rg">'
+      +'<div class="h"></div><div class="h c">Llega bien<br><small>readiness 75 o más</small></div><div class="h c">Llega regular<br><small>de 55 a 74</small></div><div class="h c">Llega mal<br><small>menos de 55</small></div>'
+      +'<div class="h">Jugó poco<br><small>menos de '+COMP_POCO+'′</small></div><div class="ok">Verde</div><div class="ok">Verde</div><div class="ok">Verde<br><small>y preguntarle</small></div>'
+      +'<div class="h">Jugó algo<br><small>de '+COMP_POCO+' a '+(SEM_MUCHO-1)+'′</small></div><div class="ok">Verde</div><div class="warn">Naranja</div><div class="warn">Naranja</div>'
+      +'<div class="h">Jugó mucho<br><small>'+SEM_MUCHO+'′ o más</small></div><div class="warn">Naranja</div><div class="warn">Naranja<br><small>rojo si venía con carga</small></div><div class="bad">Rojo</div>'
+      +'<div class="h">Con dolor o<br>en tratamiento</div><div class="warn isw-rg-all">Como mínimo naranja, juegue lo que juegue y llegue como llegue</div></div>'
+      +'<p class="isw-pie">Minutos del acta de Handball AI (o los apuntados a cada jugador)'+(S.k>1?', por partido':'')+'. El readiness es el del último parte después del partido'+(rdDias.length?' ('+rdDias.join(' o ')+')':'')+(pie||'')+'. «Venía con carga» es el ACWR de su ficha al acabar el día del partido por encima de 1,3. Con dolor o en tratamiento, como mínimo naranja. Quien está fuera no entra en el semáforo; el estado del día va al lado del nombre.</p>';
+  return p3;
+}
 /* ══ v1009 · La hoja del entrenador del informe de la semana ═════════════════
    Daniel, 7/12/2026: el informe de la semana en dos paquetes, uno para el
    entrenador y otro para el cuerpo técnico. La del entrenador es la lámina
@@ -23601,41 +23744,13 @@ function iswHTML(R,S){
   const lun=S.lunes||dkSumaDias(R.dks[6],1);
   if(!S.k){p3='<p class="isw-lead">'+(S.P.length?'Falta saber cuánto jugó cada uno en el partido contra '+E(S.P[S.P.length-1].rival||'el rival')+': importa su acta de Handball AI (Cargas › Perfil de partido) o apunta los minutos de cada jugador en el día del partido.':(R.enCurso?'La semana está en curso y aún no se ha jugado el partido: el semáforo sale con los minutos del partido y el parte del día siguiente.':'Esta semana no hubo partido: el semáforo va por los minutos de partido y el readiness de después.'))+'</p>';}
   else{
-    const G={rojo:[],naranja:[],verde:[],sin:[],fuera:[]};S.cls.forEach(x=>G[x.c].push(x));
-    Object.keys(G).forEach(c=>G[c].sort((a,b)=>b.min-a.min||a.n.localeCompare(b.n,'es')));
+    const SG=iswSemGrupos(S),G=SG.G;
     const partTx=S.conMin.map(p=>'contra '+E(p.rival||'el rival')+' ('+iswDia(p.dk)+(p.gf!=null&&p.gc!=null?', '+p.gf+'-'+p.gc:'')+')').join(' y ');
     const cuenta=[G.rojo.length?'<b class="isw-c-bad">'+G.rojo.length+' en rojo</b>':'',G.naranja.length?'<b class="isw-c-warn">'+G.naranja.length+' en naranja</b>':'',G.verde.length?'<b class="isw-c-ok">'+G.verde.length+' en verde</b>':''].filter(Boolean);
     const cuentaTx=cuenta.length>1?cuenta.slice(0,-1).join(', ')+' y '+cuenta[cuenta.length-1]:cuenta.join('');
     p3='<p class="isw-lead">Tras el partido '+partTx+': '+(cuentaTx||'nadie clasificado')+(G.sin.length?'; a '+G.sin.length+' les falta el parte':'')+(G.fuera.length?'; '+G.fuera.length+(G.fuera.length===1?' está fuera':' están fuera'):'')+'. Es una ayuda para empezar la semana: la decisión es vuestra.</p>';
-    const COL={rojo:'var(--bad)',naranja:'var(--warn)',verde:'var(--ok)',sin:'#aeaeb2',fuera:'#aeaeb2'};
-    const chips=x=>{const c=[];c.push('<i>'+(x.min>0?(x.min<1?'&lt;1′':Math.round(x.min)+'′'):(x.de==='hai'&&!x.acta?'no convocado':'no jugó'))+'</i>');
-      if(x.rd!=null)c.push('<i><u style="background:var(--'+x.rs+')"></u>'+ISW_DIA[dkToDate(x.rdDk).getDay()]+' '+x.rd+'</i>');else c.push('<i class="isw-mu">sin parte</i>');
-      if(x.ac!=null)c.push('<i style="color:'+acCol(iswAcR(x.ac))+'">ACWR '+fmt(x.ac,2)+'</i>');return '<span class="isw-ch">'+c.join('')+'</span>';};
-    /* la nota sólo cuando dice algo que los minutos y el readiness de al lado no dicen */
-    const nota=x=>{
-      if(x.sube)return 'Como mínimo naranja';
-      if(x.c==='verde'&&x.mz==='poco'&&x.rs==='bad')return 'Llega mal sin haber jugado: no es por el partido; quizá preguntarle';
-      if(x.c==='naranja'&&x.mz==='mucho'&&x.rs==='ok')return 'Llega bien, pero lleva mucho partido encima';
-      if(x.c==='rojo'&&x.rs==='warn')return 'Llega regular y venía con carga';
-      if(x.c==='sin')return 'Sin parte: '+(x.mz==='mucho'?'naranja o rojo, según cómo llegue':'verde o naranja, según cómo llegue');
-      return '';};
-    const tag=x=>x.st&&x.st!=='disp'&&!x.fuera&&PHYSTAT[x.st]?' <em class="isw-tag" style="color:'+colTinta(PHYSTAT[x.st].c)+'">'+E(PHYSTAT[x.st].lab)+'</em>':'';
-    const card=x=>{const nt=nota(x);return '<div class="isw-j">'+cara(x.n,'',COL[x.c])+'<div class="isw-jt"><b>'+E(cvCorto(x.n))+tag(x)+'</b>'+chips(x)+(nt?'<small>'+nt+'</small>':'')+'</div></div>';};
-    /* sin <header>: dentro de un documento heredaría el estilo de la barra de la app (§9) */
-    const grp=(c,t,s)=>G[c].length?'<section class="isw-grp isw-grp--'+c+'"><div class="isw-gh"><u style="background:'+COL[c]+'"></u><b>'+t+'</b><span>'+s+'</span><strong>'+G[c].length+'</strong></div><div class="isw-js">'+G[c].map(card).join('')+'</div></section>':'';
-    p3+=grp('rojo','Le vendría bien empezar suave','jugó mucho y se está recuperando peor')
-      +grp('naranja','Con un ojo encima','jugó mucho, jugó algo y no llega del todo bien, o tiene dolor o tratamiento')
-      +grp('verde','Puede empezar la semana normal','jugó poco, o jugó algo y llega bien')
-      +grp('sin','Falta su parte','el color depende de cómo llegue');
-    if(G.fuera.length)p3+='<p class="isw-otros"><b>Fuera:</b> '+G.fuera.map(x=>E(cvCorto(x.n))+' ('+E((PHYSTAT[x.st]||{}).lab||'fuera')+')').join(', ')+'.</p>';
-    const rdDias=S.rdDks.map(d=>ISW_DIA[dkToDate(d).getDay()]);
-    p3+='<h2>Cómo se decide el color</h2><div class="isw-rg">'
-      +'<div class="h"></div><div class="h c">Llega bien<br><small>readiness 75 o más</small></div><div class="h c">Llega regular<br><small>de 55 a 74</small></div><div class="h c">Llega mal<br><small>menos de 55</small></div>'
-      +'<div class="h">Jugó poco<br><small>menos de '+COMP_POCO+'′</small></div><div class="ok">Verde</div><div class="ok">Verde</div><div class="ok">Verde<br><small>y preguntarle</small></div>'
-      +'<div class="h">Jugó algo<br><small>de '+COMP_POCO+' a '+(SEM_MUCHO-1)+'′</small></div><div class="ok">Verde</div><div class="warn">Naranja</div><div class="warn">Naranja</div>'
-      +'<div class="h">Jugó mucho<br><small>'+SEM_MUCHO+'′ o más</small></div><div class="warn">Naranja</div><div class="warn">Naranja<br><small>rojo si venía con carga</small></div><div class="bad">Rojo</div>'
-      +'<div class="h">Con dolor o<br>en tratamiento</div><div class="warn isw-rg-all">Como mínimo naranja, juegue lo que juegue y llegue como llegue</div></div>'
-      +'<p class="isw-pie">Minutos del acta de Handball AI (o los apuntados a cada jugador)'+(S.k>1?', por partido':'')+'. El readiness es el del último parte después del partido'+(rdDias.length?' ('+rdDias.join(' o ')+')':'')+'. «Venía con carga» es el ACWR de su ficha al acabar el día del partido por encima de 1,3. Con dolor o en tratamiento, como mínimo naranja. Quien está fuera no entra en el semáforo; el estado del día va al lado del nombre.</p>';
+    p3+=SG.html;
+    p3+=iswSemRegla(S);
   }
   /* v1009 · dos paquetes: para el entrenador (su semana y el semáforo) y para el cuerpo técnico */
   const pg1={tit:tit,sub:'Informe de la semana · las cargas del equipo',c:p1},pg2={tit:'Jugador a jugador',sub:tit+' · la carga de cada uno',c:p2},
@@ -24076,6 +24191,28 @@ function ijDatos(n,mes){
   return {n,p,mes,ini,fin,ds,dias,carga,normalDia,wkMes,normalSem,acwr,fueraBanda,fuera,molestia,estados,recMedia,nRec:rec.length,partidos,minutos,pruebas,salud,parcial:fin<finMes};
 }
 function ijTitMes(mes){return IJ_MES[+mes.slice(5,7)-1]+' de '+mes.slice(0,4);}
+/* v1010 · su mes, día a día: la tabla de «semana a semana» (`ctDocHTML`) con SU carga de
+   cada día (`contDailyTo`, la de siempre) y, en los partidos, sus minutos (`ptMinutos`).
+   Las semanas que tocan el mes, enteras hasta su domingo o hasta hoy. */
+function ijCiclo(D){
+  if(D.vacio)return null;
+  const n=D.n,hoy=dkey(new Date()),w0=weekKey(dkToDate(D.ini)),wF=weekKey(dkToDate(D.fin));
+  /* se corta en el último día del mes (o en hoy): la semana a caballo de dos meses dice la misma
+     cifra que la barra de «Su carga, semana a semana» de encima */
+  const corte=D.fin;
+  const ua={};try{contDailyTo(n,new Date(dkToDate(corte).getTime()+86399000)).forEach(d=>{if(d.ua>0)ua[dkey(d.date)]=d.ua;});}catch(e){}
+  let ps=[];try{ps=calPartidosDks();}catch(e){}
+  const cal=STATE.calendar||{},T=[];
+  for(let w=w0;w<=wF;w=dkSumaDias(w,7)){
+    const dias=dkRango(w,dkSumaDias(w,6)).map(dk=>{const m=ps.length?calMd(dk,ps):null,ev=(cal[dk]||[]).find(evEsPartido);
+      const par=m&&m.md===0&&dk<=corte?(evRival(ev)||'Partido'):null;let pm;if(par){try{pm=ptMinutos(dk,n)||0;}catch(e){pm=0;}}
+      return {dk,ua:dk<=corte&&ua[dk]?ua[dk]:null,reg:false,m,par,ev,plan:null,fut:dk>hoy,parMin:pm};});
+    const fw=dkSumaDias(w,6);
+    T.push({w,dias,tot:dias.reduce((a,x)=>a+(x.ua||0),0),parcial:fw>corte,hasta:fw>corte&&corte<hoy?corte:null,reg:dias.some(x=>x.ua)});
+  }
+  T.forEach((s,i)=>{const p=T[i-1];s.chg=(!s.parcial&&p&&!p.parcial&&p.tot>0&&s.tot>0)?(s.tot/p.tot-1)*100:null;});
+  return T.some(s=>s.tot>0||s.dias.some(x=>x.par))?T:null;
+}
 function ijHTML(D,doc){
   const E=bmEsc,f0=v=>Math.round(v).toLocaleString('es'),ddmm=dk=>+dk.slice(8,10)+'/'+(+dk.slice(5,7));
   if(D.vacio)return '<p class="ij-nada">Ese mes todavía no ha empezado.</p>';
@@ -24087,7 +24224,7 @@ function ijHTML(D,doc){
     +k('Carga del mes',D.carga?f0(D.carga)+' UA':'—',mediaDia!=null?'media '+f0(mediaDia)+' UA por día'+(D.normalDia!=null?' · su normal '+f0(D.normalDia):''):'sin carga calculable','')
     +k('Recuperación',D.recMedia!=null?Math.round(D.recMedia)+' %':'—',D.nRec?D.nRec+(D.nRec===1?' parte':' partes'):'sin partes',rsev?'var(--'+rsev+')':'')
     +k('ACWR al cierre',D.acwr!=null?fmt(D.acwr,2):'—',D.fueraBanda?D.fueraBanda+(D.fueraBanda===1?' día':' días')+' fuera de 0,8–1,3':'siempre en banda',D.acwr!=null?'var(--'+acwrClass(D.acwr)+')':'')
-    +k('Minutos jugados',D.partidos.length?D.minutos+'′':'—',D.partidos.length?D.partidos.length+(D.partidos.length===1?' partido':' partidos'):'sin partidos','')
+    +k('Minutos jugados',D.partidos.length?Math.round(D.minutos)+'′':'—',D.partidos.length?D.partidos.length+(D.partidos.length===1?' partido':' partidos'):'sin partidos','')
     +k('Disponibilidad',D.fuera||D.molestia?(D.fuera+D.molestia)+(D.fuera+D.molestia===1?' día':' días'):'Todos',D.fuera||D.molestia?D.fuera+' fuera · '+D.molestia+' con molestia':'sin días fuera ni con molestia',D.fuera?'var(--bad)':(D.molestia?'var(--warn)':'var(--ok)'));
   /* semanas */
   const WJ=((CONFIG.load&&CONFIG.load.weekJump)||0.15)*100;
@@ -24104,14 +24241,16 @@ function ijHTML(D,doc){
     sem='<section class="ij-s"><h3>Su carga, semana a semana</h3><svg class="ij-svg" viewBox="0 0 '+W+' '+Hh+'" role="img" aria-label="Carga semanal del mes">'+g+'</svg>'
       +'<p class="ij-pie">Las semanas en ámbar suben más de un '+Math.round(WJ)+' % sobre la anterior. La raya es su semana normal: la mediana de sus semanas de esta temporada.</p></section>';
   }
-  const par=D.partidos.length?'<section class="ij-s"><h3>Partidos</h3>'+D.partidos.map(x=>'<div class="ij-f"><span>'+ddmm(x.dk)+'</span><b>'+E(x.riv)+'</b><em>'+(x.min!=null?x.min+'′':'sin minutos apuntados')+'</em></div>').join('')+'</section>':'';
+  let cic='';try{const T=ijCiclo(D);if(T)cic='<section class="ij-s"><h3>Su mes, día a día</h3><div class="ij-ctd">'+ctDocHTML(T,{media:D.normalSem,mediaLab:'Su semana normal'})+'</div>'
+    +'<p class="ij-pie">Cada día, su carga con el color del semáforo de carga (baja menos de 600, media hasta 900, alta más); en los partidos, sus minutos.</p></section>';}catch(e){console.error('bmnava · su mes día a día',e);}
+  const par=D.partidos.length?'<section class="ij-s"><h3>Partidos</h3>'+D.partidos.map(x=>'<div class="ij-f"><span>'+ddmm(x.dk)+'</span><b>'+E(x.riv)+'</b><em>'+(x.min!=null?(x.min>0&&x.min<1?'&lt;1':Math.round(x.min))+'′':'sin minutos apuntados')+'</em></div>').join('')+'</section>':'';
   const neu=['peso','talla'];
   const pru=D.pruebas.length?'<section class="ij-s"><h3>Pruebas físicas</h3>'+D.pruebas.map(x=>{const u=x.def.unit?' '+x.def.unit:'';let dl='';
       if(x.prev!=null){const d=x.v-x.prev;const mejor=x.def.lowerBetter?d<0:d>0;const c=Math.abs(d)<1e-9||neu.indexOf(x.k)>=0?'var(--muted)':(mejor?'var(--ok-text)':'var(--warn-text)');
         dl='<em style="color:'+c+'">'+(d>0?'▲ +':d<0?'▼ −':'= ')+fmt(Math.abs(d),2)+'</em>';}
       return '<div class="ij-f"><span>'+ddmm(x.dk)+'</span><b>'+E(x.def.name)+'</b><strong>'+fmt(x.v,2)+E(u)+'</strong>'+dl+'</div>';}).join('')+'</section>':'';
   const sal=D.salud.length?'<section class="ij-s"><h3>Salud</h3>'+D.salud.map(x=>'<div class="ij-f"><span>'+ddmm(x.dk)+'</span><b>'+E(x.tit)+(x.zona?' · '+E(x.zona):'')+'</b><em>'+(x.open?'abierto':(x.cierre?'alta '+ddmm(x.cierre):'cerrado'))+'</em></div>').join('')+'</section>':'';
-  return '<div class="ij-ks">'+kp+'</div>'+sem+'<div class="ij-dos">'+par+pru+sal+'</div>'
+  return '<div class="ij-ks">'+kp+'</div>'+sem+cic+'<div class="ij-dos">'+par+pru+sal+'</div>'
     +'<p class="ij-pie">Carga = RPE × minutos. Su día normal: la mediana de sus días con carga de esta temporada; un día sin cuestionario no cuenta como cero.</p>';
 }
 function ijCab(D,conMes){
@@ -34943,7 +35082,7 @@ function gymSum(a,b){for(let i=0;i<b.length;i++)a[i]=(a[i]||0)+(b[i]||0);return 
 function gymFuerza(p){let t=0;p.forEach((v,i)=>{if(GYM_PAT[i]&&GYM_PAT[i][0]!=='mo')t+=v||0;});return t;}
 /* Todo lo que la pantalla necesita, una vez por versión de los datos */
 function gymVista(){
-  const k=(window.BM_DV||0)+'|'+gymLoad().reg.length+'|'+dkey(new Date());
+  const k=(typeof BM_DV!=='undefined'?BM_DV:0)+'|'+gymLoad().reg.length+'|'+dkey(new Date());
   if(GYMV.memo&&GYMV.k===k)return GYMV.memo;
   const F=gymLoad().reg.filter(r=>r&&r.dk&&r.nombre&&gymEnPlantilla(r.nombre)&&r.d&&Array.isArray(r.d.p));
   const sinDet=gymLoad().reg.filter(r=>r&&r.dk&&r.nombre&&gymEnPlantilla(r.nombre)&&!(r.d&&Array.isArray(r.d.p))).length;
@@ -63763,6 +63902,48 @@ html.bmit-on,html.bmit-on body{overflow:hidden}
 .ise-res .se-t span{font-size:10px;color:#6e6e73}
 .ise-res .se-t span i{font-style:normal}
 .ise-res .se-t--no b{color:#6e6e73}
+/* v1010 · el informe del partido, físico (documento: colores fijos) */
+.ipt-hero{display:flex;align-items:center;justify-content:center;gap:26px;margin:2px 0 4px}
+.ipt-hero img{width:64px;height:64px;object-fit:contain;flex:none}
+.ipt-res{display:flex;flex-direction:column;align-items:center;min-width:120px}
+.ipt-res b{font-size:34px;font-weight:800;line-height:1;color:#1d1d1f;font-variant-numeric:tabular-nums}
+.ipt-res span{margin-top:3px;font-size:12px;color:#6e6e73}
+.ipt-nava,.ipt-rv{font-size:16px;font-weight:700;color:#1d1d1f}
+.ipt-meta{margin:0 0 12px;text-align:center;font-size:12px;color:#6e6e73}
+.isw-ks.ipt-ks{grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:4px}
+.ipt-ks .isw-k b{font-size:22px}
+.ipt-t{width:100%;border-collapse:collapse;font-size:11.5px;font-variant-numeric:tabular-nums}
+.ipt-t th,.ipt-t td{padding:5px 5px;border-bottom:1px solid #eeeef0;text-align:left;vertical-align:middle;color:#1d1d1f}
+.ipt-t thead th{font-size:10.5px;font-weight:700;vertical-align:bottom;border-bottom:1px solid #d1d1d6}
+.ipt-t thead th small{display:block;font-size:9px;font-weight:500;color:#6e6e73}
+.ipt-t tbody th{font-weight:600;white-space:nowrap}
+.ipt-j{display:flex;align-items:center;gap:7px}
+.ipt-t tbody th small{display:block;font-size:9.5px;font-weight:500;color:#6e6e73}
+.ipt-t .isw-av{width:28px;height:28px;border:2.5px solid #c7c7cc}
+.ipt-t td small{font-size:9.5px;color:#6e6e73}
+.ipt-t tr.nj td,.ipt-t tr.nj th span{color:#6e6e73}
+.ipt-mn{display:flex;align-items:center;gap:6px;min-width:110px}
+.ipt-mb{position:relative;display:block;flex:1;height:6px;border-radius:3px;background:#e5e5ea;min-width:40px}
+.ipt-mb i{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:#3056c4}
+.ipt-mn b{min-width:28px;font-weight:700}
+.ipt-rp{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.ipt-rc{padding:8px 8px 6px;border-radius:10px;background:#f5f5f7;border:1.5px solid transparent}
+.ipt-rc.sel{border-color:#3056c4;background:#eef2fb}
+.ipt-rh{display:flex;align-items:center;gap:6px;min-width:0}
+.ipt-rh img{width:22px;height:22px;object-fit:contain;flex:none}
+.ipt-rh span{min-width:0}
+.ipt-rh b{display:block;font-size:10.5px;font-weight:700;color:#1d1d1f;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ipt-rh small{display:block;font-size:9px;color:#6e6e73}
+.ipt-rx{display:block;width:22px;height:22px;border-radius:50%;background:#e5e5ea;flex:none}
+.ipt-rbs{display:flex;gap:8px;margin-top:6px}
+.ipt-rb{flex:1;display:flex;flex-direction:column;align-items:center}
+.ipt-rb span{position:relative;display:block;width:100%;height:54px;border-radius:5px;background:#e5e5ea;overflow:hidden}
+.ipt-rb span i{position:absolute;left:0;right:0;bottom:0;border-radius:5px 5px 0 0}
+.ipt-rb b{margin-top:3px;font-size:12px;font-weight:700;color:#1d1d1f}
+.ipt-rb small{font-size:8.5px;color:#6e6e73}
+/* v1010 · la tabla de su mes, en papel también dentro de la hoja (colores fijos) */
+.ij-ctd{background:#fff;border-radius:12px;padding:10px 10px 8px;color:#1d1d1f}
+html[data-theme="dark"] .ij-ctd{box-shadow:0 0 0 1px rgba(255,255,255,.08)}
 /* con un documento abierto, las tarjetas flotantes («Hoy», «Desde tu última visita») se
    apartan: van por encima (z-index 9000) y en el móvil tapaban los botones del visor */
 html.bmit-on #bm-pila{display:none!important}
@@ -71866,7 +72047,7 @@ function viajeNormal(){const W={};(STATE.wellness||[]).forEach(w=>{if(!w||!w.dk|
     med[n]={rec:mm(w=>recPct(twVal(w))),fatiga:mm(w=>+w.fatiga||null),doms:mm(w=>+w.doms||null),sueno:mm(w=>+w.sueno||null),horas:mm(w=>w.horas_sueno>0?+w.horas_sueno:null)};});
   return {W,med};}
 function viajeDatos(){
-  const k=(window.BM_DV||0)+'|'+dkey(new Date())+'|'+Object.keys(STATE.calendar||{}).length;
+  const k=(typeof BM_DV!=='undefined'?BM_DV:0)+'|'+dkey(new Date())+'|'+Object.keys(STATE.calendar||{}).length;
   if(VJ.memo&&VJ.k===k)return VJ.memo;
   const hoy=dkey(new Date()),N=viajeNormal(),todos=[];
   calPartidosDks().filter(dk=>dk>=TEMP_INICIO).forEach(dk=>{
@@ -73570,7 +73751,7 @@ function infxPinta(){
   h+=sec('Cada partido','',[
     card({ic:'balon',col:'violeta',t:'Previa del partido',d:'Quién está fuera ese día y quién en duda, cómo llegan, la carga del ciclo y el viaje.',para:[EN,CT],forma:'En pantalla',
       st:D.sig?'Próximo: '+(D.sig.riv?E(D.sig.riv)+' · ':'')+infxFecha(D.sig.dk):'Sin partido próximo en el calendario',ahora:!!(D.sig&&D.sig.dias<=6),a:D.sig?btn('Abrir','previa',true):''}),
-    card({ic:'balon',col:'azul',t:'Informe del partido',d:'Minutos, carga, cómo llegó cada uno y cómo se recuperó al día siguiente.',para:[CT,EN],forma:'Imagen',
+    card({ic:'balon',col:'azul',t:'Informe del partido',d:'Cómo acabaron: minutos de cada uno, cómo llegó, cómo se levantó al día siguiente y el semáforo; y cómo se recupera el equipo partido a partido.',para:[EN,CT],forma:'2 hojas A4 · imagen o PDF',
       st:D.ult?'Último: '+(D.ult.riv?E(D.ult.riv)+' · ':'')+infxFecha(D.ult.dk)+(D.ult.res?' · '+D.ult.res:''):'Ningún partido jugado esta temporada',ahora:!!(D.ult&&D.ult.dias<=7),a:D.ult?btn('Abrir','par',true):''}),
     card({ic:'balon',col:'teal',t:'Compensatorio',d:'Quién jugó poco o no jugó, para el trabajo compensatorio, y cómo se levantaron los que más jugaron.',para:[EN,CT],forma:'En pantalla · mensaje',
       st:D.comp?'Último: '+(D.comp.riv?E(D.comp.riv)+' · ':'')+infxFecha(D.comp.dk):'Sin partidos con minutos por jugador',a:D.comp?btn('Abrir','comp',true):''})]);
@@ -73665,8 +73846,8 @@ window.infxPinta=infxPinta;window.infxDatos=infxDatos;
    ============================================================ */
 (function(){
 'use strict';
-/*BUILD:2026-12-07.6*/
-const VER_ACTUAL='2026-12-07.6';
+/*BUILD:2026-12-07.7*/
+const VER_ACTUAL='2026-12-07.7';
 window.__BUILD=VER_ACTUAL;
 /* v791 · La marca de ESTE archivo, leída de su propio texto. El 17/11/2026 se
    subió la versión cambiando VER_ACTUAL y no la marca de arriba: el servidor
