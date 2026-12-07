@@ -23314,7 +23314,11 @@ function iswClasifica(S){
     else if(rs==null)c='sin';
     else if(mz==='algo')c=rs==='ok'?'verde':'naranja';
     else c=rs==='ok'?'naranja':rs==='bad'?'rojo':(carga?'rojo':'naranja');
-    return {n,min,acta,de,mz,rd,rdDk,rs,ac,carga,st,fuera,care,c};
+    /* v1005 · con dolor o en tratamiento, como mínimo naranja (Daniel, 7/12/2026). Sin parte y con
+       «algo» de minutos el color ya sólo puede ser naranja; con «mucho», sigue dependiendo del parte */
+    let sube=false;
+    if(care&&(c==='verde'||(c==='sin'&&mz!=='mucho'))){c='naranja';sube=true;}
+    return {n,min,acta,de,mz,rd,rdDk,rs,ac,carga,st,fuera,care,sube,c};
   });
 }
 function iswDatos(mon){
@@ -23424,17 +23428,18 @@ function iswHTML(R,S){
       if(x.ac!=null)c.push('<i style="color:'+acCol(iswAcR(x.ac))+'">ACWR '+fmt(x.ac,2)+'</i>');return '<span class="isw-ch">'+c.join('')+'</span>';};
     /* la nota sólo cuando dice algo que los minutos y el readiness de al lado no dicen */
     const nota=x=>{
+      if(x.sube)return 'Como mínimo naranja';
       if(x.c==='verde'&&x.mz==='poco'&&x.rs==='bad')return 'Llega mal sin haber jugado: no es por el partido; quizá preguntarle';
       if(x.c==='naranja'&&x.mz==='mucho'&&x.rs==='ok')return 'Llega bien, pero lleva mucho partido encima';
-      if(x.c==='rojo'&&x.rs==='warn')return 'Llega regular y venía con carga (ACWR por encima de 1,3)';
+      if(x.c==='rojo'&&x.rs==='warn')return 'Llega regular y venía con carga';
       if(x.c==='sin')return 'Sin parte: '+(x.mz==='mucho'?'naranja o rojo, según cómo llegue':'verde o naranja, según cómo llegue');
       return '';};
-    const tag=x=>x.care&&PHYSTAT[x.st]?' <em class="isw-tag" style="color:'+colTinta(PHYSTAT[x.st].c)+'">'+E(PHYSTAT[x.st].lab)+'</em>':'';
+    const tag=x=>x.st&&x.st!=='disp'&&!x.fuera&&PHYSTAT[x.st]?' <em class="isw-tag" style="color:'+colTinta(PHYSTAT[x.st].c)+'">'+E(PHYSTAT[x.st].lab)+'</em>':'';
     const card=x=>{const nt=nota(x);return '<div class="isw-j">'+cara(x.n,'',COL[x.c])+'<div class="isw-jt"><b>'+E(cvCorto(x.n))+tag(x)+'</b>'+chips(x)+(nt?'<small>'+nt+'</small>':'')+'</div></div>';};
     /* sin <header>: dentro de un documento heredaría el estilo de la barra de la app (§9) */
     const grp=(c,t,s)=>G[c].length?'<section class="isw-grp isw-grp--'+c+'"><div class="isw-gh"><u style="background:'+COL[c]+'"></u><b>'+t+'</b><span>'+s+'</span><strong>'+G[c].length+'</strong></div><div class="isw-js">'+G[c].map(card).join('')+'</div></section>':'';
     p3+=grp('rojo','Le vendría bien empezar suave','jugó mucho y se está recuperando peor')
-      +grp('naranja','Con un ojo encima','jugó mucho, o jugó algo y no llega del todo bien')
+      +grp('naranja','Con un ojo encima','jugó mucho, jugó algo y no llega del todo bien, o tiene dolor o tratamiento')
       +grp('verde','Puede empezar la semana normal','jugó poco, o jugó algo y llega bien')
       +grp('sin','Falta su parte','el color depende de cómo llegue');
     if(G.fuera.length)p3+='<p class="isw-otros"><b>Fuera:</b> '+G.fuera.map(x=>E(cvCorto(x.n))+' ('+E((PHYSTAT[x.st]||{}).lab||'fuera')+')').join(', ')+'.</p>';
@@ -23443,8 +23448,9 @@ function iswHTML(R,S){
       +'<div class="h"></div><div class="h c">Llega bien<br><small>readiness 75 o más</small></div><div class="h c">Llega regular<br><small>de 55 a 74</small></div><div class="h c">Llega mal<br><small>menos de 55</small></div>'
       +'<div class="h">Jugó poco<br><small>menos de '+COMP_POCO+'′</small></div><div class="ok">Verde</div><div class="ok">Verde</div><div class="ok">Verde<br><small>y preguntarle</small></div>'
       +'<div class="h">Jugó algo<br><small>de '+COMP_POCO+' a '+(SEM_MUCHO-1)+'′</small></div><div class="ok">Verde</div><div class="warn">Naranja</div><div class="warn">Naranja</div>'
-      +'<div class="h">Jugó mucho<br><small>'+SEM_MUCHO+'′ o más</small></div><div class="warn">Naranja</div><div class="warn">Naranja<br><small>rojo si venía con carga</small></div><div class="bad">Rojo</div></div>'
-      +'<p class="isw-pie">Minutos del acta de Handball AI (o los apuntados a cada jugador)'+(S.k>1?', por partido':'')+'. El readiness es el del último parte después del partido'+(rdDias.length?' ('+rdDias.join(' o ')+')':'')+'. «Venía con carga» es el ACWR de su ficha al acabar el día del partido por encima de 1,3. Quien está fuera no entra en el semáforo; el estado del día (dolor, tratamiento) va al lado del nombre y no cambia el color.</p>';
+      +'<div class="h">Jugó mucho<br><small>'+SEM_MUCHO+'′ o más</small></div><div class="warn">Naranja</div><div class="warn">Naranja<br><small>rojo si venía con carga</small></div><div class="bad">Rojo</div>'
+      +'<div class="h">Con dolor o<br>en tratamiento</div><div class="warn isw-rg-all">Como mínimo naranja, juegue lo que juegue y llegue como llegue</div></div>'
+      +'<p class="isw-pie">Minutos del acta de Handball AI (o los apuntados a cada jugador)'+(S.k>1?', por partido':'')+'. El readiness es el del último parte después del partido'+(rdDias.length?' ('+rdDias.join(' o ')+')':'')+'. «Venía con carga» es el ACWR de su ficha al acabar el día del partido por encima de 1,3. Con dolor o en tratamiento, como mínimo naranja. Quien está fuera no entra en el semáforo; el estado del día va al lado del nombre.</p>';
   }
   const pags=[{tit:tit,sub:'Informe de la semana · las cargas del equipo',c:p1},{tit:'Jugador a jugador',sub:tit+' · la carga de cada uno',c:p2},{tit:'De cara al lunes '+(+lun.slice(8))+'/'+(+lun.slice(5,7)),sub:'Semáforo por minutos de partido y readiness',c:p3,id:'isw-sem'}];
   const tot=pags.length,hoyMon=dkey(calWeekStart(new Date()));
@@ -23469,9 +23475,23 @@ async function bmInformeSemana(mon){
   ISW.S=D.S;
   v.innerHTML=H;v.classList.add('on');document.documentElement.classList.add('bmit-on');
   const pg=v.querySelector('.bmit-pages');if(pg)pg.style.zoom='';
-  const ajusta=()=>v.querySelectorAll('.bmit-p.isw>.bmit-c').forEach(c=>{const i=c.querySelector(':scope>.bie-in');if(!i)return;
-    for(let t=0;t<3&&i.getBoundingClientRect().height>c.clientHeight+.5;t++){const z=Math.max(.8,(+i.style.zoom||1)*c.clientHeight/i.getBoundingClientRect().height*.99);i.style.zoom=z.toFixed(3);}});
-  ajusta();
+  /* si una hoja no cabe, se encoge con `transform:scale` y no con `zoom`: con `zoom`, html2canvas
+     junta las palabras en la imagen («Le vendríabien empezarsuave»). El ancho se abre en la misma
+     proporción para que la hoja escalada siga ocupando todo el ancho. */
+  const ajusta=()=>{const z0=pg?pg.style.zoom:'';if(pg)pg.style.zoom='';
+    v.querySelectorAll('.bmit-p.isw>.bmit-c').forEach(c=>{const i=c.querySelector(':scope>.bie-in');if(!i)return;
+      /* con el alto de maquetación (`offsetHeight`), que no cambia con el zoom del visor ni con la escala */
+      i.style.transform='';i.style.width='';
+      const ch=c.clientHeight;let H=i.offsetHeight;if(H<=ch+.5)return;
+      /* al abrir el ancho la hoja crece menos: se repite hasta que el escalado cuadra */
+      let k=1;i.style.transformOrigin='0 0';
+      for(let t=0;t<6;t++){const nk=Math.max(.7,Math.min(1,ch/H*.985));if(Math.abs(nk-k)<.004)break;k=nk;
+        i.style.transform='scale('+k.toFixed(3)+')';i.style.width=(100/k).toFixed(2)+'%';H=i.offsetHeight;}
+      /* el texto parte en líneas a saltos y el escalado puede quedarse oscilando: se cierra encogiendo hasta que quepa */
+      for(let t=0;t<35&&H*k>ch+.5&&k>.7;t++){k=Math.max(.7,k-.01);i.style.transform='scale('+k.toFixed(3)+')';i.style.width=(100/k).toFixed(2)+'%';H=i.offsetHeight;}});
+    if(pg)pg.style.zoom=z0;};
+  /* se repite al rato: las pasadas de la app (la escala de letra, los logos) pueden cambiar el alto después de pintar */
+  ajusta();setTimeout(()=>{if(tok===ISW.tok)ajusta();},80);setTimeout(()=>{if(tok===ISW.tok)ajusta();},500);
   try{Promise.all([...v.querySelectorAll('img')].map(im=>im.complete?null:(im.decode?im.decode().catch(()=>{}):null)).concat(document.fonts&&document.fonts.ready?[document.fonts.ready]:[])).then(()=>{ajusta();try{bmItAjusta();}catch(e){}});}catch(e){}
   bmItAjusta();
 }
@@ -63227,7 +63247,7 @@ html.bmit-on,html.bmit-on body{overflow:hidden}
 .isw-mb>div{padding:10px 12px;border-radius:12px;background:#f5f5f7;font-size:11px;line-height:1.45;color:#3a3a3c}
 .isw-mb>div>b{display:block;margin-bottom:2px;font-size:12px;font-weight:700;color:#1d1d1f}
 /* el semáforo */
-.isw-grp{margin-top:10px;padding:10px 12px 12px;border-radius:14px;background:#f5f5f7}
+.isw-grp{margin-top:8px;padding:9px 11px 10px;border-radius:14px;background:#f5f5f7}
 .isw-grp--rojo{background:#fdf0ef}.isw-grp--naranja{background:#fdf6e3}.isw-grp--verde{background:#eef8f2}
 .isw-gh{display:flex;align-items:center;gap:9px;margin-bottom:8px}
 .isw-gh u{flex:none;width:14px;height:14px;border-radius:50%;text-decoration:none}
@@ -63247,12 +63267,13 @@ html.bmit-on,html.bmit-on body{overflow:hidden}
 .isw-otros{margin:10px 0 0;font-size:11.5px;line-height:1.5;color:#3a3a3c}
 .isw-otros b{color:#1d1d1f}
 .isw-rg{display:grid;grid-template-columns:110px repeat(3,1fr);gap:3px;font-size:10.5px}
-.isw-rg>div{padding:5px 6px;border-radius:6px;line-height:1.25;text-align:center}
+.isw-rg>div{padding:4px 6px;border-radius:6px;line-height:1.25;text-align:center}
 .isw-rg small{font-size:9.5px;font-weight:500}
 .isw-rg .h{text-align:left;font-weight:700;color:#3a3a3c}.isw-rg .h small{color:#6e6e73}.isw-rg .h.c{text-align:center}
 .isw-rg .ok{background:rgba(30,168,99,.16);color:var(--ok-text);font-weight:700}
 .isw-rg .warn{background:rgba(224,168,0,.22);color:var(--warn-text);font-weight:700}
 .isw-rg .bad{background:rgba(226,59,50,.14);color:var(--bad-text);font-weight:700}
+.isw-rg .isw-rg-all{grid-column:span 3;font-weight:600}
 html.bm-exp .bmit-p.isw,html.bm-exp .bmit-p.isw *{letter-spacing:0!important}
 /* en el móvil la barra del visor esconde su texto; las flechas de semana (y las de «El mes en una hoja») se quedan */
 @media (max-width:760px),(max-height:500px) and (orientation:landscape) and (pointer:coarse){
@@ -72820,8 +72841,8 @@ window.entPinta=entPinta;window.entDatos=entDatos;
    ============================================================ */
 (function(){
 'use strict';
-/*BUILD:2026-12-07.1*/
-const VER_ACTUAL='2026-12-07.1';
+/*BUILD:2026-12-07.2*/
+const VER_ACTUAL='2026-12-07.2';
 window.__BUILD=VER_ACTUAL;
 /* v791 · La marca de ESTE archivo, leída de su propio texto. El 17/11/2026 se
    subió la versión cambiando VER_ACTUAL y no la marca de arriba: el servidor
