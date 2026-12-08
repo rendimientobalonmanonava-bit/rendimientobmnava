@@ -18595,7 +18595,8 @@ function bmInformeCiclo(){
    el zoom del visor. */
 function bmitEncaja(v,sel){
   const una=()=>v.querySelectorAll(sel+'>.bmit-c').forEach(c=>{const i=c.querySelector(':scope>.bie-in');if(!i)return;
-    i.style.transform='';i.style.width='';i.style.zoom='';
+    /* v1012 · sin transiciones: con una transición de anchura, `offsetHeight` medía el ancho de antes y la hoja se quedaba larga */
+    i.style.transition='none';i.style.transform='';i.style.width='';i.style.zoom='';
     const ch=c.clientHeight;let H=i.offsetHeight;if(H<=ch+.5)return;
     let k=1;i.style.transformOrigin='0 0';
     for(let t=0;t<6;t++){const nk=Math.max(.7,Math.min(1,ch/H*.985));if(Math.abs(nk-k)<.004)break;k=nk;
@@ -19441,31 +19442,37 @@ function iptHTML(dk,L,S,rd0){
   const eqR2=J.length?media(J.map(f=>r2de(f.n))):null;
   const sev=v=>recSev(Math.round(v));
   const cifraRec=(v,nrm)=>v==null?'—':'<b style="color:var(--'+sev(v)+'-text)">'+Math.round(v)+'</b>'+(nrm!=null?'<small> · lo suyo '+Math.round(nrm)+'</small>':'');
-  /* ══ hoja 1 · cómo acabaron ══ */
-  let p1='<div class="ipt-hero">'+'<img class="ipt-club" src="escudo.png" alt="BM Nava" onerror="this.remove()">'
-    +'<div class="ipt-res">'+(res?'<b>'+res.t+'</b><span>'+res.w+'</span>':'<b>vs</b><span>'+(dk>hoy?'por jugar':'sin acta')+'</span>')+'</div>'
-    +(escRival(riv)?escRivalHTML(riv,64,'ipt-esc'):'<b class="ipt-rv">'+E(riv)+'</b>')+'</div>'
-    +'<p class="ipt-meta">'+E([fecha,comp,sede].filter(Boolean).join(' · '))+'</p>';
+  /* ══ hoja 1 · cómo acabaron · v1012: la portada con sus anillos, las 3 claves, el reparto y el plano ══ */
+  const cap=t=>t?t.charAt(0).toUpperCase()+t.slice(1):t;
+  let viaje='';try{if(sede==='fuera'){const iT=vjIdaTxt(ev,dk),vT=vjVtaTxt(ev,dk);viaje=[iT?'ida '+iT:'',vT?'vuelta '+vT:''].filter(Boolean).join(' · ');}}catch(e){}
+  const chips=[fecha,comp,sede?cap(sede):'',viaje?'Viaje: '+viaje:'',res?cap(res.w):''].filter(Boolean);
+  const nDisp=todos.filter(f=>!f.fuera).length;
+  const aro=(p,col,val,lab,sub)=>'<div class="ipt2-a">'+bieAro(p,col,78,'<b>'+val+'</b>')+'<div><b>'+lab+'</b><span>'+sub+'</span></div></div>';
+  const colRec=v=>v!=null?ALR.sev[sev(v)]:'#c7c7cc';
+  const nm=a=>a.slice(0,4).map(x=>E(alrNom(x.n))).join(', ')+(a.length>4?' y '+(a.length-4)+' más':'');
+  let p1='<div class="ipt2-por"><div class="ipt2-meta">'+chips.map(c=>'<span>'+E(c)+'</span>').join('')+'</div>';
+  if(S.k)p1+='<div class="ipt2-aros">'
+    +aro(nDisp?jug.length/nDisp:0,'#3056c4',jug.length+'<small>/'+nDisp+'</small>','Jugaron',minTot?n0(minTot)+' minutos repartidos':'sin minutos')
+    +aro(jug.length?mucho.length/jug.length:0,'#3056c4',String(mucho.length),SEM_MUCHO+'′ o más',mucho.length?nm(mucho):'nadie')
+    +aro(eqR1!=null?eqR1/100:0,colRec(eqR1),eqR1!=null?String(Math.round(eqR1)):'—','Se levantaron',eqR1!=null?'el día siguiente, de 0 a 100'+(eqN1!=null?' · lo suyo, '+Math.round(eqN1):''):(d1>hoy?'el parte llega mañana':'sin partes'))
+    +aro(eqR2!=null?eqR2/100:0,colRec(eqR2),eqR2!=null?String(Math.round(eqR2)):'—','A los dos días',eqR2!=null?'los que jugaron '+COMP_POCO+'′ o más':(d2>hoy?'todavía no':'sin partes'))
+    +'</div>';
+  p1+='</div>';
   if(!S.k){
     p1+='<p class="isw-lead">Falta saber cuánto jugó cada uno: importa el acta de Handball AI (Cargas › Perfil de partido) o apunta los minutos de cada jugador en el día del partido.</p>';
   } else {
     const SG=iswSemGrupos(S,{rojo:'Le vendría bien un día suave',verde:'Puede seguir normal'}),G=SG.G;
-    const L1=[];
-    L1.push('Jugaron <b>'+jug.length+'</b>'+(mucho.length?', '+mucho.length+' de ellos '+SEM_MUCHO+'′ o más':''));
-    if(eqR1!=null)L1.push('la mañana siguiente los que jugaron declararon una recuperación de <b style="color:var(--'+sev(eqR1)+'-text)">'+Math.round(eqR1)+'</b> de 100'+(eqN1!=null?' (lo suyo, '+Math.round(eqN1)+')':''));
-    else if(d1>hoy)L1.push('el parte del día siguiente llega mañana');
-    const cuenta=[G.rojo.length?'<b class="isw-c-bad">'+G.rojo.length+' en rojo</b>':'',G.naranja.length?'<b class="isw-c-warn">'+G.naranja.length+' en naranja</b>':'',G.verde.length?'<b class="isw-c-ok">'+G.verde.length+' en verde</b>':''].filter(Boolean);
-    if(cuenta.length)L1.push((cuenta.length>1?cuenta.slice(0,-1).join(', ')+' y '+cuenta[cuenta.length-1]:cuenta[0])+(G.sin.length?' (a '+G.sin.length+' les falta el parte)':''));
-    p1+='<p class="isw-lead">'+L1.join('; ')+'. Es una ayuda para los próximos días: la decisión es vuestra.</p>';
-    const k=(lab,val,sub)=>'<div class="isw-k"><em>'+lab+'</em><b>'+val+'</b><span>'+(sub||'')+'</span></div>';
-    p1+='<div class="isw-ks ipt-ks">'
-      +k('Jugaron',String(jug.length),minTot?n0(minTot)+' minutos repartidos':'sin minutos')
-      +k(SEM_MUCHO+'′ o más',String(mucho.length),mucho.length?E(mucho.slice(0,4).map(f=>cvCorto(f.n)).join(', '))+(mucho.length>4?' y '+(mucho.length-4)+' más':''):'nadie')
-      +k('Recuperación, día sig.',eqR1!=null?'<span style="color:var(--'+sev(eqR1)+'-text)">'+Math.round(eqR1)+'</span>':'—',eqR1!=null?'la que declararon, de 0 a 100'+(eqN1!=null?' · lo suyo, '+Math.round(eqN1):''):(d1>hoy?'llega mañana':'sin partes'))
-      +k('A los dos días',eqR2!=null?'<span style="color:var(--'+sev(eqR2)+'-text)">'+Math.round(eqR2)+'</span>':'—',eqR2!=null?'recuperación de los que jugaron '+COMP_POCO+'′ o más':(d2>hoy?'todavía no':'sin partes'))
-    +'</div>';
-    p1+='<h2>Cómo están<small>minutos de este partido × cómo se levantaron al día siguiente</small></h2>'+SG.html;
-    p1+=iswSemRegla(S,', el día siguiente al partido');
+    const otros=iptRecPartidos(N).filter(x=>x.dk!==dk&&x.r1!=null),hab=otros.length?media(otros.map(x=>x.r1)):null;
+    const LC=[];
+    if(G.rojo.length)LC.push({ic:'gente',col:ALR.sem.rojo,t:G.rojo.length+(G.rojo.length===1?' al que le vendría':' a los que les vendría')+' bien un día suave',s:nm(G.rojo)});
+    else LC.push({ic:'gente',col:G.sin.length&&!G.verde.length&&!G.naranja.length?ALR.navy:ALR.sem.verde,t:G.sin.length&&!G.verde.length&&!G.naranja.length?'El semáforo sale con el parte de mañana':'Nadie en rojo después del partido',s:G.verde.length||G.naranja.length?G.naranja.length+' en naranja y '+G.verde.length+' en verde':''});
+    LC.push(G.naranja.length?{ic:'semaforo',col:ALR.sem.naranja,t:G.naranja.length+' con un ojo encima',s:nm(G.naranja)}:{ic:'semaforo',col:ALR.navy,t:'Nadie en naranja',s:''});
+    LC.push(eqR1!=null?{ic:'bateria',col:ALR.navy,t:'Se levantaron en '+Math.round(eqR1)+' de 100',s:hab!=null?'tras los otros partidos, '+Math.round(hab)+' de media':'los que jugaron '+COMP_POCO+'′ o más'}
+      :{ic:'bateria',col:ALR.navy,t:d1>hoy?'El parte de mañana dirá cómo se levantan':'Sin partes del día siguiente',s:''});
+    p1+=alrClaves(LC);
+    const pl=iswPlanoHTML(S,{h:256,yLab:'readiness la mañana siguiente'});
+    if(pl)p1+='<h2>Cómo están<small>minutos de este partido × cómo se levantaron al día siguiente</small></h2>'+pl;
+    p1+=SG.html+'<p class="isw-pie">Es una ayuda para los próximos días: la decisión es vuestra.</p>';
   }
   /* ══ hoja 2 · jugador a jugador y cómo recuperan ══ */
   const zon={};try{ptFilas().filter(r=>r.dk===dk).forEach(r=>{const t=(r.z||[]).reduce((s,v)=>s+(+v||0),0);if(t>0)zon[r.name]=((r.z[3]||0)+(r.z[4]||0))/t*100;});}catch(e){}
@@ -19485,24 +19492,29 @@ function iptHTML(dk,L,S,rd0){
       +'<td>'+cifraRec(r1,rn)+'</td><td>'+(r2!=null?'<b style="color:var(--'+sev(r2)+'-text)">'+Math.round(r2)+'</b>':'—')+'</td>'
       +'<td>'+(f.ac!=null?'<b style="color:'+acCol(iswAcR(f.ac))+'">'+fmt(f.ac,2)+'</b>':'—')+'</td>'
       +'<td>'+(rpe!=null?fmt(rpe,1):'—')+'</td>'+(hayZ?'<td>'+(zon[f.n]!=null?fmt(zon[f.n],0)+' %':'—')+'</td>':'')+'</tr>';}).join('');
-  let p2='<table class="ipt-t"><thead><tr><th>Jugador<small>aro: su color del semáforo</small></th><th>Minutos</th><th>Readiness<small>mañana del partido → la siguiente</small></th><th>Recuperación, día sig.<small>la que declaró · lo suyo</small></th><th>A los dos días<small>recuperación</small></th><th>ACWR<small>al acabar el día</small></th><th>RPE<small>del partido</small></th>'+(hayZ?'<th>% Z4+Z5<small>pulsómetros</small></th>':'')+'</tr></thead><tbody>'+filas+'</tbody></table>';
-  /* cómo recupera el equipo, partido a partido */
-  const RP=iptRecPartidos(N).slice(-10);
+  /* v1012 · antes y después: el readiness de la mañana del partido contra el de la siguiente */
+  const TXTS={ok:'#116b44',warn:'#8a5400',bad:'#b42b23'};
+  const PI=todos.filter(f=>f.min>0).map(f=>{const c=clsDe[f.n];const a=rd0[f.n]!=null?Math.round(rd0[f.n]):null,b=c&&c.rd!=null?Math.round(c.rd):null;
+    return {n:f.n,a,b,d:a!=null&&b!=null?b-a:null,col:c?ALR.sem[c.c]:'#8e8e93',tcol:b!=null?TXTS[sev(b)]:null,fuerte:f.min>=SEM_MUCHO};}).filter(x=>x.a!=null&&x.b!=null);
+  let p2=PI.length?'<h2>Antes y después<small>readiness la mañana del partido → la mañana siguiente · raya gruesa: '+SEM_MUCHO+'′ o más</small></h2>'
+    +alrPendiente(PI,{h:Math.max(240,Math.min(400,PI.length*21+56)),a:'mañana del partido',b:'la mañana siguiente'}):'';
+  let p3='<table class="ipt-t"><thead><tr><th>Jugador<small>aro: su color del semáforo</small></th><th>Minutos</th><th>Readiness<small>mañana del partido → la siguiente</small></th><th>Recuperación, día sig.<small>la que declaró · lo suyo</small></th><th>A los dos días<small>recuperación</small></th><th>ACWR<small>al acabar el día</small></th><th>RPE<small>del partido</small></th>'+(hayZ?'<th>% Z4+Z5<small>pulsómetros</small></th>':'')+'</tr></thead><tbody>'+filas+'</tbody></table>';
+  /* cómo recupera el equipo, partido a partido · v1012: una línea con el escudo de cada rival */
+  const RP=iptRecPartidos(N).slice(-12);
   if(RP.some(x=>x.r1!=null)){
     const nrm=media(RP.map(x=>x.r1));
-    p2+='<h2>Cómo se recupera el equipo, partido a partido<small>recuperación declarada de los que jugaron '+COMP_POCO+'′ o más · de 0 a 100</small></h2><div class="ipt-rp">'
-      +RP.map(x=>{const dd=dkToDate(x.dk);
-        const bar=(v,l)=>'<div class="ipt-rb"><span><i style="height:'+(v!=null?Math.max(3,v):0).toFixed(1)+'%;background:var(--'+(v!=null?sev(v):'ok')+')"></i></span><b>'+(v!=null?Math.round(v):'—')+'</b><small>'+l+'</small></div>';
-        return '<div class="ipt-rc'+(x.dk===dk?' sel':'')+'"><div class="ipt-rh">'+(escRival(x.rival)?escRivalHTML(x.rival,22):'<span class="ipt-rx"></span>')+'<span><b>'+E(x.rival||'Partido')+'</b><small>'+dd.getDate()+'/'+(dd.getMonth()+1)+(x.gf!=null&&x.gc!=null?' · '+x.gf+'–'+x.gc:'')+'</small></span></div>'
-          +'<div class="ipt-rbs">'+bar(x.r1,'día sig.')+bar(x.r2,'a los 2')+'</div></div>';}).join('')
-      +'</div>'+(nrm!=null?'<p class="isw-pie">De media, el día siguiente a un partido los que jugaron declaran una recuperación de '+Math.round(nrm)+'. Con menos de 3 partes, el partido sale sin cifra.</p>':'');
+    const pts=RP.map(x=>{const dd=dkToDate(x.dk);return {v:x.r1,esc:x.rival,lab:dd.getDate()+'/'+(dd.getMonth()+1),sel:x.dk===dk,col:x.r1!=null?ALR.sev[sev(x.r1)]:'#c7c7cc'};});
+    p2+='<h2>Cómo se levanta el equipo tras cada partido<small>recuperación declarada el día siguiente por los que jugaron '+COMP_POCO+'′ o más · de 0 a 100</small></h2>'
+      +alrLinea(pts,{h:270,ref:nrm})
+      +(nrm!=null?'<p class="isw-pie">La raya es la media de estos partidos, '+Math.round(nrm)+'. Con menos de 3 partes, el partido sale sin punto. Este partido, más grande.</p>':'');
   }
-  p2+='<p class="isw-pie">Minutos: el acta de Handball AI (o los apuntados a cada jugador). El readiness, el de la mañana del partido y el de la siguiente (el del semáforo), sólo si respondió el parte. La recuperación es la que declaró en el parte del día siguiente y del de después (de 0 a 100), con los colores del readiness; «lo suyo», su media de la temporada. El ACWR, el de su ficha al acabar el día del partido. El RPE, el de su cuestionario del partido'+(hayZ?'; las zonas, del partido medido':'')+'.</p>';
+  p3+='<p class="isw-pie">Minutos: el acta de Handball AI (o los apuntados a cada jugador). El readiness, el de la mañana del partido y el de la siguiente (el del semáforo), sólo si respondió el parte. La recuperación es la que declaró en el parte del día siguiente y del de después (de 0 a 100), con los colores del readiness; «lo suyo», su media de la temporada. El ACWR, el de su ficha al acabar el día del partido. El RPE, el de su cuestionario del partido'+(hayZ?'; las zonas, del partido medido':'')+'.</p>';
   const ix=L.indexOf(dk),tit='BM Nava – '+riv+(res?' · '+res.t:'');
-  const pags=[{t:tit,s:'Informe del partido · cómo acabaron · '+fecha,c:p1},{t:'Jugador a jugador',s:tit+' · minutos y cómo recuperan',c:p2}];
+  if(!p2)p2='<p class="isw-lead">Todavía no hay partes de la mañana siguiente: esta hoja se completa con ellos.</p>';
+  const pags=[{t:'BM Nava – '+riv,s:'Cómo acabaron · '+fecha,c:p1},{t:'Cómo se levantaron',s:'BM Nava – '+riv+' · antes y después',c:p2},{t:'Jugador a jugador',s:'BM Nava – '+riv+' · la cifra de cada uno',c:p3}];
   return '<div class="bmit-bar"><b>Informe del partido</b><span class="bim-nav"><button type="button" class="btn ghost" data-ipt="'+(L[ix-1]||'')+'"'+(ix>0?'':' disabled')+' aria-label="Partido anterior">‹</button><span>'+E(riv)+' · '+d.getDate()+'/'+(d.getMonth()+1)+'</span><button type="button" class="btn ghost" data-ipt="'+(L[ix+1]||'')+'"'+(ix>=0&&ix<L.length-1?'':' disabled')+' aria-label="Partido siguiente">›</button></span>'
     +'<button type="button" class="btn ghost" data-ipt-png="1"><span class="bil-lg">Exportar imagen</span><span class="bil-co">Imagen</span></button><button type="button" class="btn" data-bmit="print"><span class="bil-lg">Imprimir o guardar en PDF</span><span class="bil-co">PDF</span></button><button type="button" class="btn ghost" data-bmit="x">Cerrar</button></div>'
-    +'<div class="bmit-pages" id="bmip-doc">'+pags.map((p,i)=>'<section class="bmit-p bie isw ipt">'+hd(p.t,p.s)
+    +'<div class="bmit-pages" id="bmip-doc">'+pags.map((p,i)=>'<section class="bmit-p bie isw ipt">'+alrCab({eyebrow:'Informe del partido',titulo:p.t,sub:p.s,riv:riv==='el rival'?'':riv,res:res?res.t:''})
       +'<div class="bmit-c"><div class="bie-in">'+p.c+'</div></div><div class="bmit-ft"><span>BM Nava · Informe del partido · '+E(riv)+' · '+d.getDate()+'/'+(d.getMonth()+1)+'</span><span>'+(i+1)+' / '+pags.length+'</span></div></section>').join('')+'</div>';
 }
 function bmInformePartidoPNG(){const v=document.getElementById('bmit');const pg=v&&v.querySelector('.bmit-pages');const z=pg?pg.style.zoom:'';if(pg)pg.style.zoom='';
@@ -19511,6 +19523,94 @@ document.addEventListener('click',e=>{if(!e.target||!e.target.closest)return;
   const b=e.target.closest('#bmit [data-ipt]');if(b&&!b.disabled&&b.dataset.ipt){bmInformePartido(b.dataset.ipt);return;}
   if(e.target.closest('#bmit [data-ipt-png]'))bmInformePartidoPNG();});
 window.bmInformePartido=bmInformePartido;window.bmInformePartidoPNG=bmInformePartidoPNG;
+/* ═══ v1012 · LA PREVIA DEL PARTIDO, EN UNA HOJA ═══
+   Daniel, 8/12/2026, propuesta 15 de la tanda de los informes del entrenador:
+   la previa (v626) como documento para mandar o colgar. Una hoja A4 con la
+   cabecera de club y los dos escudos, cuándo y dónde se juega con el viaje,
+   tres anillos (pueden jugar, llegan bien hoy y la carga del ciclo), las 3
+   claves, **la plantilla en la pista** con cuántos pueden jugar en cada puesto
+   y, debajo, quién está en duda y quién fuera con su cara y su motivo. **Ni un
+   cálculo nuevo**: todo sale de `bmPreviaDatos`, lo mismo que la previa en
+   pantalla; los puestos, de `posDetailOf` y las posiciones de la pista de
+   Disponibilidad (`BMBDP_POS`). La pista se dibuja con colores fijos: es papel
+   y html2canvas no resuelve variables dentro de un SVG. */
+const BMIPV={dk:null};
+function ipvCancha(){const L='#b9c2d0';
+  return '<svg class="ipv-svg" viewBox="0 0 1000 560" preserveAspectRatio="none" aria-hidden="true">'
+    +'<rect x="2" y="2" width="996" height="556" rx="16" fill="#eef2f8" stroke="'+L+'" stroke-width="2"/>'
+    +'<path d="M-25 558A450 450 0 0 1 425 108L575 108A450 450 0 0 1 1025 558" fill="none" stroke="'+L+'" stroke-width="2" stroke-dasharray="10 9"/>'
+    +'<path d="M125 558A300 300 0 0 1 425 258L575 258A300 300 0 0 1 875 558Z" fill="#dfe6f1" stroke="'+L+'" stroke-width="2.5"/>'
+    +'<line x1="475" y1="208" x2="525" y2="208" stroke="'+L+'" stroke-width="2.5"/>'
+    +'<line x1="425" y1="556" x2="575" y2="556" stroke="#6e6e73" stroke-width="7" stroke-linecap="round"/></svg>';}
+function ipvHTML(dk){
+  const E=bmEsc,D=bmPreviaDatos(dk);const {hora,comp,d,cuando,fuera,duda,dispo,enJuego,dudaSet,mc,acw}=D;
+  const rv=seRiv(D.riv||'');
+  const WD=['domingo','lunes','martes','miércoles','jueves','viernes','sábado'];
+  const cap=t=>t?t.charAt(0).toUpperCase()+t.slice(1):t;
+  let sede='',viaje='';try{const q=evSedeDe(D.ev,dk),sv=q&&q.s;sede=sv?({casa:'En casa',fuera:'Fuera',neutral:'Campo neutral'})[sv]||'':'';
+    if(sv&&sv!=='casa'){const iT=vjIdaTxt(D.ev,dk),vT=vjVtaTxt(D.ev,dk);viaje=[iT?'ida '+iT:'',vT?'vuelta '+vT:''].filter(Boolean).join(' · ');}}catch(e){}
+  const fecha=WD[d.getDay()]+' '+d.getDate()+'/'+(d.getMonth()+1);
+  const chips=[cuando,cap(fecha)+(hora?' · '+hora:''),comp,sede,viaje?'Viaje: '+viaje:''].filter(Boolean);
+  const tot=fuera.length+duda.length+dispo.length;
+  const rdOf=x=>{const r=x.p&&x.p.readiness;return r!=null&&isFinite(r)?Math.round(r):null;};
+  const conR=enJuego.filter(x=>rdOf(x)!=null),bien=conR.filter(x=>recSev(rdOf(x))==='ok');
+  const aro=(p,col,val,lab,sub)=>'<div class="ipt2-a">'+bieAro(p,col,78,'<b>'+val+'</b>')+'<div><b>'+lab+'</b><span>'+sub+'</span></div></div>';
+  const dv=mc&&mc.dv;
+  const nm=a=>a.slice(0,4).map(x=>E(alrNom(x.n))).join(', ')+(a.length>4?' y '+(a.length-4)+' más':'');
+  let c='<div class="ipt2-por"><div class="ipt2-meta">'+chips.map(x=>'<span>'+E(x)+'</span>').join('')+'</div><div class="ipt2-aros ipv-aros">'
+    +aro(tot?enJuego.length/tot:0,'#3056c4',enJuego.length+'<small>/'+tot+'</small>','Pueden jugar',dispo.length+' sin dudas · '+duda.length+' en duda')
+    +aro(conR.length?bien.length/conR.length:0,ALR.sev.ok,bien.length+'<small>/'+conR.length+'</small>','Llegan bien hoy','readiness de 75 o más, de los que han mandado el parte')
+    +(dv?aro(mc.P?Math.min(1,mc.R/mc.P):0,'#3056c4',(dv.pct>0?'+':'')+dv.pct+'<small>%</small>','La carga del ciclo',E(String(dv.lab||'').toLowerCase())+' · hasta hoy, contra lo programado')
+      :aro(0,'#c7c7cc','—','La carga del ciclo','sin días con plan y carga todavía'))
+    +'</div></div>';
+  c+=alrClaves([
+    {ic:'gente',col:ALR.navy,t:enJuego.length+' pueden jugar de '+tot,s:fuera.length?'fuera: '+nm(fuera):'nadie fuera'},
+    duda.length?{ic:'semaforo',col:ALR.sem.naranja,t:duda.length+' en duda',s:nm(duda)}:{ic:'semaforo',col:ALR.navy,t:'Nadie en duda',s:''},
+    acw.length?{ic:'pulso',col:ALR.navy,t:acw.length+(acw.length===1?' llega':' llegan')+' con el ACWR fuera de 0,8–1,3',s:acw.slice(0,4).map(x=>E(alrNom(x.n))+' '+fmt(x.v,2)).join(', ')}
+      :{ic:'pulso',col:ALR.navy,t:'Todos con el ACWR entre 0,8 y 1,3',s:'los que pueden jugar'}]);
+  /* la plantilla en la pista: cada uno en su puesto, con el aro de cómo llega */
+  const pos=n=>{try{return posDetailOf(n)||'';}catch(e){return '';}};
+  const todos=[].concat(dispo.map(x=>({x,k:'d'})),duda.map(x=>({x,k:'u'})),fuera.map(x=>({x,k:'f'})));
+  const aroCol=o=>o.k==='f'?'#aeaeb2':o.k==='u'?ALR.sem.naranja:(rdOf(o.x)!=null?ALR.sev[recSev(rdOf(o.x))]:'#c7c7cc');
+  const cara=o=>'<div class="ipv-j'+(o.k==='f'?' f':'')+'">'+alrCara(o.x.n,aroCol(o),34,o.k==='u'?'alr-av--duda':'')+'<span>'+E(String(o.x.n).split(' ')[0])+'</span></div>';
+  const usados=new Set();let slots='';
+  BMBDP_POS.forEach(([P,x,y])=>{const L=todos.filter(o=>pos(o.x.n)===P).sort((a,b)=>(a.k==='f')-(b.k==='f')||a.x.n.localeCompare(b.x.n,'es'));if(!L.length)return;L.forEach(o=>usados.add(o.x.n));
+    const n=L.filter(o=>o.k!=='f').length;
+    slots+='<div class="ipv-s" style="left:'+x+'%;top:'+y+'%"><div class="ipv-st">'+E(P)+' <b>'+n+'/'+L.length+'</b></div><div class="ipv-fs">'+L.map(cara).join('')+'</div></div>';});
+  const resto=todos.filter(o=>!usados.has(o.x.n));
+  c+='<h2>La plantilla en la pista<small>cuántos pueden jugar en cada puesto · el aro, cómo llega hoy</small></h2>'
+    +'<div class="ipv-c">'+ipvCancha()+slots+'</div>'
+    +(resto.length?'<div class="ipv-resto"><span>Sin puesto en la plantilla</span>'+resto.map(cara).join('')+'</div>':'')
+    +'<p class="ipv-ley"><span><i style="border-color:'+ALR.sev.ok+'"></i>llega bien</span><span><i style="border-color:'+ALR.sev.warn+'"></i>regular</span><span><i style="border-color:'+ALR.sev.bad+'"></i>mal</span><span><i style="border-color:'+ALR.sem.naranja+';border-style:dashed"></i>en duda</span><span><i style="border-color:#aeaeb2"></i>fuera ese día</span><span>· el readiness es el de hoy</span></p>';
+  const fila=(x,col,cl)=>'<div class="ipv-p">'+alrCara(x.n,col,30,cl)+'<div><b>'+E(cvCorto(x.n))+'</b><span>'+E(x.lab||'')+'</span>'+(x.extra?'<small>'+E(x.extra)+'</small>':'')+'</div></div>';
+  if(duda.length||fuera.length)c+='<div class="ipv-ls">'
+    +(duda.length?'<div><h3>En duda<em>'+duda.length+'</em></h3>'+duda.map(x=>fila(x,ALR.sem.naranja,'alr-av--duda')).join('')+'</div>':'')
+    +(fuera.length?'<div><h3>Fuera ese día<em>'+fuera.length+'</em></h3>'+fuera.map(x=>fila(x,'#aeaeb2')).join('')+'</div>':'')+'</div>';
+  if(mc&&mc.nq)c+='<p class="isw-pie">Lo que queda hasta el partido: '+mc.nq+(mc.nq===1?' día':' días')+' con sesión planificada.</p>';
+  c+='<p class="isw-pie">Fuera: quien ese día no puede entrenar o está con su selección (Médico y Disponibilidad). En duda: con dolor o en tratamiento, con un aviso de la fisio o con el readiness en rojo hoy. Es la misma previa que en la app.</p>';
+  return {c,rv,fecha};
+}
+async function bmInformePrevia(dk){
+  if(!dk){try{const ps=calPartidosDks(),h0=dkey(new Date());dk=ps.find(x=>x>=h0);}catch(e){}}
+  if(!dk){toast('No hay ningún partido próximo en el calendario');return;}
+  try{document.querySelectorAll('.bmh.on').forEach(x=>bmHojaCierra(x.id));}catch(e){}
+  for(let i=0;i<40&&window.__RD_CALC;i++)await new Promise(r=>setTimeout(r,150));
+  BMIPV.dk=dk;
+  let v=document.getElementById('bmit');if(!v){v=document.createElement('div');v.id='bmit';v.setAttribute('role','dialog');document.body.appendChild(v);}
+  v.setAttribute('aria-label','Previa del partido');
+  let R;try{R=ipvHTML(dk);}catch(err){console.error('bmnava · previa en hoja',err);toast('No he podido montar la previa');return;}
+  const E=bmEsc;
+  v.innerHTML='<div class="bmit-bar"><b>Previa del partido</b><span>'+E(R.rv||'Partido')+' · '+E(R.fecha)+'</span>'
+    +'<button type="button" class="btn ghost" data-ipv-png="1"><span class="bil-lg">Exportar imagen</span><span class="bil-co">Imagen</span></button><button type="button" class="btn" data-bmit="print"><span class="bil-lg">Imprimir o guardar en PDF</span><span class="bil-co">PDF</span></button><button type="button" class="btn ghost" data-bmit="x">Cerrar</button></div>'
+    +'<div class="bmit-pages" id="ipv-doc"><section class="bmit-p bie isw ipv">'+alrCab({eyebrow:'Previa del partido',titulo:'BM Nava – '+(R.rv||'Partido'),sub:R.fecha.charAt(0).toUpperCase()+R.fecha.slice(1)+' · cómo llegamos',riv:R.rv})
+    +'<div class="bmit-c"><div class="bie-in">'+R.c+'</div></div><div class="bmit-ft"><span>BM Nava · Previa del partido · '+E(R.rv||'')+' · '+E(R.fecha)+'</span><span>1 / 1</span></div></section></div>';
+  v.classList.add('on');document.documentElement.classList.add('bmit-on');
+  bmitEncaja(v,'.bmit-p.ipv');bmItAjusta();
+}
+function bmInformePreviaPNG(){const v=document.getElementById('bmit');const pg=v&&v.querySelector('.bmit-pages');const z=pg?pg.style.zoom:'';if(pg)pg.style.zoom='';
+  const r=exportNodePNG('ipv-doc','previa_'+(BMIPV.dk||dkey(REF()))+'.png',{bg:'#e9e9ee'});const vuelve=()=>{if(pg)pg.style.zoom=z;};if(r&&r.then)r.then(vuelve,vuelve);else vuelve();}
+document.addEventListener('click',e=>{if(e.target&&e.target.closest&&e.target.closest('#bmit [data-ipv-png]'))bmInformePreviaPNG();});
+window.bmInformePrevia=bmInformePrevia;window.bmInformePreviaPNG=bmInformePreviaPNG;
 /* ═══ v819 · EL INFORME DE LA TEMPORADA, EN PDF ═══
    Daniel, 18/11/2026, propuesta 7. Un documento de club, de varias páginas
    A4, para la directiva o el 50 aniversario: portada, disponibilidad y
@@ -23579,18 +23679,6 @@ function iswSemGrupos(S,T){
     if(G.fuera.length)p3+='<p class="isw-otros"><b>Fuera:</b> '+G.fuera.map(x=>E(cvCorto(x.n))+' ('+E((PHYSTAT[x.st]||{}).lab||'fuera')+')').join(', ')+'.</p>';
   return {G,html:p3};
 }
-function iswSemRegla(S,pie){
-  const E=bmEsc;let p3='';
-    const rdDias=S.rdDks.map(d=>ISW_DIA[dkToDate(d).getDay()]);
-    p3+='<h2>Cómo se decide el color</h2><div class="isw-rg">'
-      +'<div class="h"></div><div class="h c">Llega bien<br><small>readiness 75 o más</small></div><div class="h c">Llega regular<br><small>de 55 a 74</small></div><div class="h c">Llega mal<br><small>menos de 55</small></div>'
-      +'<div class="h">Jugó poco<br><small>menos de '+COMP_POCO+'′</small></div><div class="ok">Verde</div><div class="ok">Verde</div><div class="ok">Verde<br><small>y preguntarle</small></div>'
-      +'<div class="h">Jugó algo<br><small>de '+COMP_POCO+' a '+(SEM_MUCHO-1)+'′</small></div><div class="ok">Verde</div><div class="warn">Naranja</div><div class="warn">Naranja</div>'
-      +'<div class="h">Jugó mucho<br><small>'+SEM_MUCHO+'′ o más</small></div><div class="warn">Naranja</div><div class="warn">Naranja<br><small>rojo si venía con carga</small></div><div class="bad">Rojo</div>'
-      +'<div class="h">Con dolor o<br>en tratamiento</div><div class="warn isw-rg-all">Como mínimo naranja, juegue lo que juegue y llegue como llegue</div></div>'
-      +'<p class="isw-pie">Minutos del acta de Handball AI (o los apuntados a cada jugador)'+(S.k>1?', por partido':'')+'. El readiness es el del último parte después del partido'+(rdDias.length?' ('+rdDias.join(' o ')+')':'')+(pie||'')+'. «Venía con carga» es el ACWR de su ficha al acabar el día del partido por encima de 1,3. Con dolor o en tratamiento, como mínimo naranja. Quien está fuera no entra en el semáforo; el estado del día va al lado del nombre.</p>';
-  return p3;
-}
 /* ══ v1009 · La hoja del entrenador del informe de la semana ═════════════════
    Daniel, 7/12/2026: el informe de la semana en dos paquetes, uno para el
    entrenador y otro para el cuerpo técnico. La del entrenador es la lámina
@@ -24685,6 +24773,7 @@ function bmPreviaPartido(dk){
        código sigue entero (`bmConvoc`, `cvPinta`, `cvPNG`, `bmnava_convoc`):
        para devolverla basta con poner aquí su botón, que era:
        +'<button type="button" class="pv-cal pv-cv" onclick="bmHojaCierra(\'bmh-previa\');bmConvoc(\''+dk+'\')">'+(cvDe(dk)&&(cvDe(dk).jug||[]).length?'Ver la convocatoria · '+cvDe(dk).jug.length:'Preparar la convocatoria')+'</button>' */
+    +'<button type="button" class="pv-cal" onclick="bmHojaCierra(\'bmh-previa\');bmInformePrevia(\''+dk+'\')">En una hoja, para mandar o imprimir</button>'
     +'<button type="button" class="pv-cal" onclick="bmHojaCierra(\'bmh-previa\');bmProxAbre(\''+dk+'\')">Ver el día en el calendario</button>'
     +'</div>';
   bmHoja({id:'previa',titulo:'Previa del partido',html,clase:'bm-pvh'});
@@ -52093,18 +52182,26 @@ function alrPlano(items,o){
   /* colocar las caras */
   const R=o.r||15,BW=2*R+8,BH=2*R+16,cell=(x,y)=>{let i=x<COMP_POCO?0:x<SEM_MUCHO?1:2,j=y<55?0:y<75?1:2;return {x0:X(xs[i])+R+2,x1:X(xs[i+1])-R-2,y0:Y(ys[j+1])+R+2,y1:Y(ys[j])-R-14};};
   const puestos=[],out=[];
-  items.slice().sort((a,b)=>(b.x||0)-(a.x||0)).forEach(it=>{
-    const c=cell(it.x||0,it.y),cx0=X(it.x||0),cy0=Y(it.y);
-    const lo=(v,a,b)=>a>b?(a+b)/2:Math.max(a,Math.min(b,v));
-    let best=null;
-    for(let r=0;r<=220&&!best;r+=4){const pasos=r===0?1:Math.max(8,Math.round(r/3));
-      for(let k=0;k<pasos;k++){const a=k/pasos*Math.PI*2,cx=lo(cx0+Math.cos(a)*r,c.x0,c.x1),cy=lo(cy0+Math.sin(a)*r,c.y0,c.y1);
-        if(puestos.every(q=>Math.abs(q.x-cx)>=BW||Math.abs(q.y-cy)>=BH)){best={x:cx,y:cy};break;}}}
-    /* si la espiral no encuentra hueco, se prueba toda la zona y se coge el hueco libre más cercano */
-    if(!best){let d0=1e9;for(let gx=c.x0;gx<=c.x1+0.1;gx+=2)for(let gy=c.y0;gy<=c.y1+0.1;gy+=2){if(puestos.every(q=>Math.abs(q.x-gx)>=BW||Math.abs(q.y-gy)>=BH)){const dd=(gx-cx0)*(gx-cx0)+(gy-cy0)*(gy-cy0);if(dd<d0){d0=dd;best={x:gx,y:gy};}}}}
-    if(!best)best={x:lo(cx0,c.x0,c.x1),y:lo(cy0,c.y0,c.y1)};
-    puestos.push(best);
-    out.push('<div class="alr-pj" style="left:'+(best.x-R).toFixed(1)+'px;top:'+(best.y-R).toFixed(1)+'px">'+alrCara(it.n,it.col,2*R)+'<span>'+E(it.lab||alrNom(it.n))+'</span></div>');
+  const lo=(v,a,b)=>a>b?(a+b)/2:Math.max(a,Math.min(b,v));
+  const libre=(x,y)=>puestos.every(q=>Math.abs(q.x-x)>=BW||Math.abs(q.y-y)>=BH);
+  const ckey=(x,y)=>(x<COMP_POCO?0:x<SEM_MUCHO?1:2)+'|'+(y<55?0:y<75?1:2);
+  const zonas={};items.forEach(it=>{const k=ckey(it.x||0,it.y);(zonas[k]=zonas[k]||[]).push(it);});
+  Object.keys(zonas).forEach(k=>{const L=zonas[k].slice().sort((a,b)=>(b.x||0)-(a.x||0)),c=cell(L[0].x||0,L[0].y),base=puestos.length,pos=[];let ok=true;
+    L.forEach(it=>{if(!ok)return;const cx0=X(it.x||0),cy0=Y(it.y);let best=null;
+      for(let r=0;r<=220&&!best;r+=4){const pasos=r===0?1:Math.max(8,Math.round(r/3));
+        for(let q=0;q<pasos;q++){const a=q/pasos*Math.PI*2,cx=lo(cx0+Math.cos(a)*r,c.x0,c.x1),cy=lo(cy0+Math.sin(a)*r,c.y0,c.y1);if(libre(cx,cy)){best={x:cx,y:cy};break;}}}
+      if(!best){let d0=1e9;for(let gx=c.x0;gx<=c.x1+0.1;gx+=2)for(let gy=c.y0;gy<=c.y1+0.1;gy+=2){if(libre(gx,gy)){const dd=(gx-cx0)*(gx-cx0)+(gy-cy0)*(gy-cy0);if(dd<d0){d0=dd;best={x:gx,y:gy};}}}}
+      if(!best){ok=false;return;}
+      puestos.push(best);pos.push(best);});
+    /* si no caben a su aire, se reparten en filas por orden de minutos: así nunca se montan si hay sitio */
+    if(!ok){puestos.length=base;pos.length=0;const A=L.slice().sort((a,b)=>(a.x||0)-(b.x||0)),W0=Math.max(0,c.x1-c.x0),H0=Math.max(0,c.y1-c.y0);
+      const cols=Math.max(1,Math.floor(W0/BW)+1),filas=Math.ceil(A.length/cols);
+      A.forEach((it,q)=>{const f=Math.floor(q/cols),col=q%cols,enF=Math.min(cols,A.length-f*cols);
+        const x=enF>1?c.x0+col*Math.min(W0/(enF-1),BW*1.6):lo(X(it.x||0),c.x0,c.x1);
+        const y=filas>1?c.y0+f*(H0/(filas-1)):lo(Y(it.y),c.y0,c.y1);
+        const p={x,y};puestos.push(p);pos.push(p);});
+      L.splice(0,L.length,...A);}
+    L.forEach((it,q)=>{const b=pos[q];out.push('<div class="alr-pj" style="left:'+(b.x-R).toFixed(1)+'px;top:'+(b.y-R).toFixed(1)+'px">'+alrCara(it.n,it.col,2*R)+'<span>'+E(it.lab||alrNom(it.n))+'</span></div>');});
   });
   return '<div class="alr-plano" style="width:'+W+'px;height:'+H+'px">'+zon
     +'<div class="alr-pg" style="left:'+pl+'px;top:'+pt+'px;width:'+iw+'px;height:'+ih+'px"></div>'+ejes+out.join('')+'</div>';
@@ -52147,7 +52244,7 @@ function alrPendiente(items,o){
     +'<line x1="'+xa+'" x2="'+xa+'" y1="'+pt+'" y2="'+(pt+ih)+'" stroke="#d1d1d6"/><line x1="'+xb+'" x2="'+xb+'" y1="'+pt+'" y2="'+(pt+ih)+'" stroke="#d1d1d6"/>'
     +[55,75].map(v=>v>lo?'<line x1="'+xa+'" x2="'+xb+'" y1="'+Y(v).toFixed(1)+'" y2="'+Y(v).toFixed(1)+'" stroke="#e5e5ea" stroke-dasharray="3 4"/>':'').join('')+ln+'</svg>';
   const h=der.map(l=>'<div class="alr-sd" style="left:'+(xb+8)+'px;top:'+(l.y-9).toFixed(1)+'px">'+alrCara(l.x.n,l.x.col,18)+'<b style="color:'+(l.x.tcol||ALR.ink)+'">'+l.x.b+'</b><span>'+E(alrNom(l.x.n))+(l.x.d!=null?' <em>'+(l.x.d>0?'+':l.x.d<0?'−':'±')+Math.abs(l.x.d)+'</em>':'')+'</span></div>').join('')
-    +izq.map(l=>'<span class="alr-si" style="left:'+(xa-44)+'px;top:'+(l.y-7).toFixed(1)+'px">'+l.x.a+'</span>').join('')
+    +[lo,55,75,100].filter((v,q,a)=>v>=lo&&a.indexOf(v)===q).map(v=>'<span class="alr-si" style="left:'+(xa-46)+'px;top:'+(Y(v)-7).toFixed(1)+'px">'+v+'</span>').join('')
     +'<span class="alr-sh" style="left:'+(xa-70)+'px">'+E(o.a||'antes')+'</span><span class="alr-sh" style="left:'+(xb-60)+'px">'+E(o.b||'después')+'</span>';
   return '<div class="alr-pend" style="width:'+W+'px;height:'+H+'px">'+svg+h+'</div>';
 }
@@ -64045,15 +64142,6 @@ html.bmit-on,html.bmit-on body{overflow:hidden}
 .ise-res .se-t span i{font-style:normal}
 .ise-res .se-t--no b{color:#6e6e73}
 /* v1010 · el informe del partido, físico (documento: colores fijos) */
-.ipt-hero{display:flex;align-items:center;justify-content:center;gap:26px;margin:2px 0 4px}
-.ipt-hero img{width:64px;height:64px;object-fit:contain;flex:none}
-.ipt-res{display:flex;flex-direction:column;align-items:center;min-width:120px}
-.ipt-res b{font-size:34px;font-weight:800;line-height:1;color:#1d1d1f;font-variant-numeric:tabular-nums}
-.ipt-res span{margin-top:3px;font-size:12px;color:#6e6e73}
-.ipt-nava,.ipt-rv{font-size:16px;font-weight:700;color:#1d1d1f}
-.ipt-meta{margin:0 0 12px;text-align:center;font-size:12px;color:#6e6e73}
-.isw-ks.ipt-ks{grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:4px}
-.ipt-ks .isw-k b{font-size:22px}
 .ipt-t{width:100%;border-collapse:collapse;font-size:11.5px;font-variant-numeric:tabular-nums}
 .ipt-t th,.ipt-t td{padding:5px 5px;border-bottom:1px solid #eeeef0;text-align:left;vertical-align:middle;color:#1d1d1f}
 .ipt-t thead th{font-size:10.5px;font-weight:700;vertical-align:bottom;border-bottom:1px solid #d1d1d6}
@@ -64068,21 +64156,6 @@ html.bmit-on,html.bmit-on body{overflow:hidden}
 .ipt-mb{position:relative;display:block;flex:1;height:6px;border-radius:3px;background:#e5e5ea;min-width:40px}
 .ipt-mb i{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:#3056c4}
 .ipt-mn b{min-width:28px;font-weight:700}
-.ipt-rp{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
-.ipt-rc{padding:8px 8px 6px;border-radius:10px;background:#f5f5f7;border:1.5px solid transparent}
-.ipt-rc.sel{border-color:#3056c4;background:#eef2fb}
-.ipt-rh{display:flex;align-items:center;gap:6px;min-width:0}
-.ipt-rh img{width:22px;height:22px;object-fit:contain;flex:none}
-.ipt-rh span{min-width:0}
-.ipt-rh b{display:block;font-size:10.5px;font-weight:700;color:#1d1d1f;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ipt-rh small{display:block;font-size:9px;color:#6e6e73}
-.ipt-rx{display:block;width:22px;height:22px;border-radius:50%;background:#e5e5ea;flex:none}
-.ipt-rbs{display:flex;gap:8px;margin-top:6px}
-.ipt-rb{flex:1;display:flex;flex-direction:column;align-items:center}
-.ipt-rb span{position:relative;display:block;width:100%;height:54px;border-radius:5px;background:#e5e5ea;overflow:hidden}
-.ipt-rb span i{position:absolute;left:0;right:0;bottom:0;border-radius:5px 5px 0 0}
-.ipt-rb b{margin-top:3px;font-size:12px;font-weight:700;color:#1d1d1f}
-.ipt-rb small{font-size:8.5px;color:#6e6e73}
 /* v1010 · la tabla de su mes, en papel también dentro de la hoja (colores fijos) */
 .ij-ctd{background:#fff;border-radius:12px;padding:10px 10px 8px;color:#1d1d1f}
 html[data-theme="dark"] .ij-ctd{box-shadow:0 0 0 1px rgba(255,255,255,.08)}
@@ -64259,6 +64332,42 @@ html.bmit-on #bm-pila{display:none!important}
 .ise2-ley i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px}
 .ise2-an{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;padding:10px 12px;border-radius:12px;background:#f5f5f7;margin-bottom:8px}
 .alr-plano-pie{margin-top:6px}
+/* v1012 · los documentos A4 del visor, en Inter (como manda §3): con la letra del sistema, html2canvas la mide con otra y en la imagen se pegaban palabras («Jugadora jugador») */
+#bmit .bmit-p,#bmit .bmit-p *{font-family:Inter,sans-serif!important}
+/* v1012 · la portada del partido y de la previa: dónde, cuándo y los anillos */
+.ipt2-por{margin:0 0 12px}
+.ipt2-meta{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin:0 0 10px}
+.ipt2-meta span{font-size:11.5px;font-weight:600;color:#3a3a3c;background:#f0f1f5;border-radius:999px;padding:3px 11px}
+.ipt2-aros{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;padding:12px 10px;border-radius:14px;background:#f5f5f7}
+.ipv-aros{grid-template-columns:repeat(3,minmax(0,1fr))}
+.ipt2-a{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;min-width:0}
+.ipt2-a .bv-aro>span>b{font-size:22px;font-weight:800;color:#1d1d1f;font-variant-numeric:tabular-nums}
+.ipt2-a .bv-aro>span>b small{font-size:11px;font-weight:700;color:#6e6e73}
+.ipt2-a>div>b{display:block;font-size:12.5px;font-weight:800;color:#1d1d1f}
+.ipt2-a>div>span{display:block;font-size:10.5px;line-height:1.3;color:#5b6575}
+/* la previa: la plantilla en la pista */
+.ipv-c{position:relative;width:100%;aspect-ratio:1000/560;margin:2px 0 6px}
+.ipv-svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+.ipv-s{position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:3px}
+.ipv-st{font-size:10.5px;font-weight:700;color:#3a3a3c;white-space:nowrap;background:#fff;border-radius:999px;padding:1px 8px;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.ipv-st b{color:#1d1d1f;font-variant-numeric:tabular-nums}
+.ipv-fs{display:flex;gap:4px}
+.ipv-j{display:flex;flex-direction:column;align-items:center;gap:2px;width:44px}
+.ipv-j>span:not(.alr-av){font-size:9.5px;font-weight:700;color:#1d1d1f;max-width:46px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ipv-j.f>span:not(.alr-av){color:#6e6e73}
+.ipv-resto{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 6px}
+.ipv-resto>span{font-size:10.5px;color:#5b6575;margin-right:4px}
+.ipv-ley{display:flex;flex-wrap:wrap;gap:3px 12px;margin:0 0 12px;font-size:10px;color:#5b6575}
+.ipv-ley i{display:inline-block;width:10px;height:10px;border-radius:50%;border:2.5px solid;box-sizing:border-box;margin-right:4px;vertical-align:-1px}
+.ipv-ls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:0 0 8px}
+.ipv-ls h3{display:flex;align-items:center;gap:6px;margin:0 0 6px;font-size:13px;font-weight:800;color:#1d1d1f}
+.ipv-ls h3 em{font-style:normal;font-size:10.5px;font-weight:800;padding:1px 7px;border-radius:999px;background:#e4e8f0;color:#3d4757}
+.ipv-p{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:10px;background:#f5f5f7;margin-bottom:4px}
+.ipv-p b{display:block;font-size:12px;font-weight:800;color:#1d1d1f}
+.ipv-p span{display:block;font-size:10.5px;color:#3a3a3c}
+.ipv-p small{display:block;font-size:10px;color:#5b6575}
+.alr-av.alr-av--duda{border-style:dashed}
+.ipv-ls h3{text-transform:none;letter-spacing:0}
 .ise2-c .alr-t--par{column-gap:4px;padding:4px 3px}.ise2-c .alr-t--par img{width:22px;height:22px}.ise2-c .alr-t--par b{font-size:13px;white-space:nowrap}.ise2-c .alr-t--par small{max-width:58px;font-size:8.5px}
 .alr-sv-p{display:flex;flex-direction:column;align-items:flex-start;gap:2px;font-size:9.5px;font-weight:700;color:#1d1d1f;min-width:0}
 .alr-sv-p span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -64397,14 +64506,6 @@ html.bmit-on #bm-pila{display:none!important}
 .isw-tag{font-style:normal;font-size:10px;font-weight:700;margin-left:4px}
 .isw-otros{margin:10px 0 0;font-size:11.5px;line-height:1.5;color:#3a3a3c}
 .isw-otros b{color:#1d1d1f}
-.isw-rg{display:grid;grid-template-columns:110px repeat(3,1fr);gap:3px;font-size:10.5px}
-.isw-rg>div{padding:4px 6px;border-radius:6px;line-height:1.25;text-align:center}
-.isw-rg small{font-size:9.5px;font-weight:500}
-.isw-rg .h{text-align:left;font-weight:700;color:#3a3a3c}.isw-rg .h small{color:#6e6e73}.isw-rg .h.c{text-align:center}
-.isw-rg .ok{background:rgba(30,168,99,.16);color:var(--ok-text);font-weight:700}
-.isw-rg .warn{background:rgba(224,168,0,.22);color:var(--warn-text);font-weight:700}
-.isw-rg .bad{background:rgba(226,59,50,.14);color:var(--bad-text);font-weight:700}
-.isw-rg .isw-rg-all{grid-column:span 3;font-weight:600}
 html.bm-exp .bmit-p.isw,html.bm-exp .bmit-p.isw *{letter-spacing:0!important}
 /* en el móvil la barra del visor esconde su texto; las flechas de semana (y las de «El mes en una hoja») se quedan */
 @media (max-width:760px),(max-height:500px) and (orientation:landscape) and (pointer:coarse){
@@ -74039,7 +74140,7 @@ function infxPinta(){
   if(D.semHay&&D.sem)ya.push({t:'Informe de la semana',s:D.sem.txt,act:'sem'});
   if(D.ult&&D.ult.dias<=7)ya.push({t:'Informe del partido',s:(D.ult.riv?E(D.ult.riv)+' · ':'')+infxFecha(D.ult.dk),act:'par'});
   if(D.mesHay&&D.mes)ya.push({t:'El mes en una hoja',s:E(D.mes.txt),act:'mes'});
-  if(D.sig&&D.sig.dias<=6)ya.push({t:'Previa del partido',s:(D.sig.riv?E(D.sig.riv)+' · ':'')+(D.sig.dias===0?'hoy':D.sig.dias===1?'mañana':'en '+D.sig.dias+' días'),act:'previa'});
+  if(D.sig&&D.sig.dias<=6)ya.push({t:'Previa del partido',s:(D.sig.riv?E(D.sig.riv)+' · ':'')+(D.sig.dias===0?'hoy':D.sig.dias===1?'mañana':'en '+D.sig.dias+' días'),act:'previa-doc'});
   if(D.val&&D.val.dk>=dkSumaDias(D.hoy,-7))ya.push({t:'Cartas e informes de la valoración',s:infxFecha(D.val.dk)+' · '+D.val.n+(D.val.n===1?' jugador':' jugadores'),act:'val'});
   let h='';
   if(ya.length)h+='<section class="infx-ya"><div class="infx-sh"><h2>Para mandar ahora</h2><p>Lo que toca según el día.</p></div><div class="infx-yl">'
@@ -74060,9 +74161,9 @@ function infxPinta(){
       st:D.lam?'La del calendario: '+D.lam:'',a:btn('Imagen','lamina')+btn('Imprimir','lamina-imp')+btn('Ver en el calendario','lamina-ver')})]);
   /* ── cada partido ── */
   h+=sec('Cada partido','',[
-    card({ic:'balon',col:'violeta',t:'Previa del partido',d:'Quién está fuera ese día y quién en duda, cómo llegan, la carga del ciclo y el viaje.',para:[EN,CT],forma:'En pantalla',
-      st:D.sig?'Próximo: '+(D.sig.riv?E(D.sig.riv)+' · ':'')+infxFecha(D.sig.dk):'Sin partido próximo en el calendario',ahora:!!(D.sig&&D.sig.dias<=6),a:D.sig?btn('Abrir','previa',true):''}),
-    card({ic:'balon',col:'azul',t:'Informe del partido',d:'Cómo acabaron: minutos de cada uno, cómo llegó, cómo se levantó al día siguiente y el semáforo; y cómo se recupera el equipo partido a partido.',para:[EN,CT],forma:'2 hojas A4 · imagen o PDF',
+    card({ic:'balon',col:'violeta',t:'Previa del partido',d:'Quién está fuera ese día y quién en duda, cómo llegan, la plantilla en la pista, la carga del ciclo y el viaje.',para:[EN,CT],forma:'1 hoja A4 · imagen o PDF · o en pantalla',
+      st:D.sig?'Próximo: '+(D.sig.riv?E(D.sig.riv)+' · ':'')+infxFecha(D.sig.dk):'Sin partido próximo en el calendario',ahora:!!(D.sig&&D.sig.dias<=6),a:D.sig?btn('Hoja A4','previa-doc',true)+btn('En pantalla','previa'):''}),
+    card({ic:'balon',col:'azul',t:'Informe del partido',d:'Cómo acabaron con el semáforo en la pista de minutos y readiness, cómo se levantaron (antes y después) y tras cada partido de la temporada, y jugador a jugador.',para:[EN,CT],forma:'3 hojas A4 · imagen o PDF',
       st:D.ult?'Último: '+(D.ult.riv?E(D.ult.riv)+' · ':'')+infxFecha(D.ult.dk)+(D.ult.res?' · '+D.ult.res:''):'Ningún partido jugado esta temporada',ahora:!!(D.ult&&D.ult.dias<=7),a:D.ult?btn('Abrir','par',true):''}),
     card({ic:'balon',col:'teal',t:'Compensatorio',d:'Quién jugó poco o no jugó, para el trabajo compensatorio, y cómo se levantaron los que más jugaron.',para:[EN,CT],forma:'En pantalla · mensaje',
       st:D.comp?'Último: '+(D.comp.riv?E(D.comp.riv)+' · ':'')+infxFecha(D.comp.dk):'Sin partidos con minutos por jugador',a:D.comp?btn('Abrir','comp',true):''})]);
@@ -74111,6 +74212,7 @@ document.addEventListener('click',ev=>{const b=ev.target&&ev.target.closest&&ev.
   else if(a==='lamina-ent-imp')tr(()=>calSemConVer('ent',calSemanaA4Imprimir));
   else if(a==='lamina-ver')tr(()=>{go('cal');calSetMode('semana');});
   else if(a==='previa'&&D.sig)tr(()=>bmPreviaPartido(D.sig.dk));
+  else if(a==='previa-doc'&&D.sig)tr(()=>bmInformePrevia(D.sig.dk));
   else if(a==='par')tr(()=>bmInformePartido());
   else if(a==='comp')tr(()=>{go('carga');cargasTab('partidos');setTimeout(()=>{const x=document.getElementById('comp-box');if(x)x.scrollIntoView({block:'start'});},400);});
   else if(a==='mes')tr(()=>bmInformeMes());
@@ -74157,8 +74259,8 @@ window.infxPinta=infxPinta;window.infxDatos=infxDatos;
    ============================================================ */
 (function(){
 'use strict';
-/*BUILD:2026-12-08.1*/
-const VER_ACTUAL='2026-12-08.1';
+/*BUILD:2026-12-08.2*/
+const VER_ACTUAL='2026-12-08.2';
 window.__BUILD=VER_ACTUAL;
 /* v791 · La marca de ESTE archivo, leída de su propio texto. El 17/11/2026 se
    subió la versión cambiando VER_ACTUAL y no la marca de arriba: el servidor
