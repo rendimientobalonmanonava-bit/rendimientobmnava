@@ -171,9 +171,10 @@ Cada calibración aplicada queda fechada en `hist`: un modelo que no sabe cuánd
 | Color | Uso exclusivo |
 |---|---|
 | Rojo `#e23b32` | **Solo alertas**, nunca decorativo ni en gráficos neutros. **Dos excepciones, las dos autorizadas por Daniel y las dos significan «mucho», no «peligro»**: el %Z4+Z5 de la casilla del mes y de la lámina (15/10/2026), donde el rojo es coherente con el ALTA del semáforo de al lado; y el **grado del desvío** de `calDesvio` (20/10/2026), donde quiere decir «muy lejos de lo que se pidió». En la lámina conviven las dos escalas verde/ámbar/rojo —intensidad y desvío— y por eso **el pie rotula cada una** |
-| Oro `#e8b04b` | **Solo sidebar** |
+| Oro `#e8b04b` | **El sidebar y la cabecera de club de los informes del entrenador.** *Daniel, 8/12/2026: autorizó el azul marino (`#1c2a47` → `#0e1628`) y el oro del escudo del 50 aniversario en la cabecera de los documentos (`alrCab`, v1011)*. En ningún otro sitio |
 | Azul EHF `#15224a` + dorado `#c9a227`/`#f0d98a` | **Solo el nivel Champions** del Perfil físico. Tomados del logo de la EHF Champions League. *Autorizado por Daniel el 15/09/2026; no confundir con el oro del club, que sigue siendo exclusivo del sidebar* |
 | Índigo `#3056c4` | Color de acción (botones, enlaces activos) |
+| Verde · ámbar · rojo del semáforo del lunes | El **semáforo para empezar la semana** (informe de la semana, v1004, y su plano de minutos × readiness, v1011) usa el rojo para «le vendría bien empezar suave»: es una sugerencia de carga, no una alerta médica. *Autorizado por Daniel el 8/12/2026* |
 
 ### 2.3.1 Borrados y sincronización
 
@@ -2389,6 +2390,21 @@ Daniel, 7/12/2026: *«el informe del partido me gustaría enfocarlo más hacia l
 | De paso | `viajeDatos` y la memoria de gimnasio usaban `window.BM_DV`, que no existe (`BM_DV` es un `let`): su clave no cambiaba en todo el día. Ya leen `BM_DV` (el arreglo de `compDatos` en la v1004) |
 | Comprobado | Con los datos de Daniel, en memoria en su app: el partido del 5/12 contra Granollers y el informe de Pablo de noviembre, exportados a imagen y revisados; el visor a 375 px |
 
+
+#### 6.59 Los informes del entrenador, a lo grande (v1011–)
+
+Daniel, 8/12/2026, tras pedir propuestas para que los informes del entrenador fueran *«algo espectacular y a un nivel brutal de alto rendimiento»*, ante diecinueve: *«Vamos con todas y le damos el visto bueno a todo»*. Con dos permisos: el azul marino y el oro del escudo en la cabecera de los documentos, y el rojo del semáforo en las zonas del plano (§2.3). **El parte de wellness no se toca** (Daniel, 7/12/2026: *«es perfecto»*).
+
+| Elemento | Regla |
+|---|---|
+| Piezas comunes (v1011) | Un solo bloque, `/* ══ v1011 · LOS INFORMES DEL ENTRENADOR`: `alrCab` (la cabecera de club: escudo del 50 aniversario, título, y el rival con su escudo y el resultado si el documento es de un partido; Handball Performance a la derecha), `alrClaves` (las 3 claves, con un icono fijo por idea: `ALR_IC`), `alrTile` (la casilla: **relleno = lo que salió, borde = lo que se pidió**, ▲ ▼ si no coinciden), `alrPlano` (minutos × readiness con las zonas de la regla del semáforo), `alrLinea` (una línea con el escudo de cada rival), `alrPendiente` (antes y después), `alrReparto` (la barra de reparto con caras) y `alrCara`. Colores fijos: son papel. Ningún cálculo nuevo |
+| La lámina del entrenador (v1011) | `calSemanaEntA4` rehecha como **tablero**: una columna por día y una fila por pregunta (`ALR_FILAS`: intensidad, esfuerzo que notan, cardio, contacto y carga total), quién estuvo fuera ese día con su cara (`alrFueraDia`: `NOAV_ST` y la selección), el **próximo partido** en la cabecera con los dos escudos y cuánto falta (`alrProx`, por el reloj), «La semana» en anillos (`alrAnillos`: cuántos días salieron como se pidió) y **la semana que viene** programada (`alrSemanaQueViene`). Mismo cálculo que la v1008 (`calEntSemana`) |
+| La hoja del entrenador del informe de la semana (v1011) | El mismo tablero en vertical (`iswEntHTML(R,W)`: una fila por día), con las 3 claves arriba (`iswClavesEnt`: cómo salió la semana, quién está en rojo de cara al lunes, la carga contra lo programado) y los anillos debajo |
+| El semáforo, dibujado (v1011) | La hoja del lunes pasa de la tabla «Cómo se decide el color» al **plano** (`iswPlanoHTML`): cada cara en su zona por sus minutos y su readiness del día siguiente, con el aro de su color final. **Las zonas son la regla, no otra**: 15 y 30 minutos (`COMP_POCO`, `SEM_MUCHO`) y readiness 55 y 75 (`recSev`). El readiness va **por tramos** —«llega bien» se lleva la mitad del alto, como el cuadrante de la v963— y cada cara se coloca en el hueco libre más cercano **sin salir de su zona** (espiral y, si no basta, toda la zona). Encima, la barra de reparto con caras (`alrReparto`); debajo, los grupos de siempre (`iswSemGrupos`) |
+| Cabecera de club en todo el informe de la semana | Las cuatro hojas. La del lunes lleva el resultado y el escudo del rival; la de las cargas se titula «Las cargas del equipo» (el título largo partía en dos líneas). **La hoja de las cargas no lleva 3 claves**: sus seis recuadros ya lo son, y repetirlas era decir lo mismo tres veces |
+| Trampas de esta tanda | Un selector de etiqueta (`.alr-pj span`) le caía a la cara (`span.alr-av`) y la dejaba cuadrada: va con `>span:not(.alr-av)`. Y la colocación por espiral dejaba caras montadas en una zona llena: se probaba sólo un ángulo por radio |
+| Comprobado | Con los datos de Daniel en memoria, sin guardar nada: la semana del 30/11 en los tres paquetes y la lámina, exportadas e inspeccionadas; 0 caras montadas en el plano |
+
 ---
 
 ## 7. Flujo de trabajo
@@ -2422,6 +2438,7 @@ Español neutro, técnico, directo. **Sin adulación.** Daniel especifica requis
 - **La monotonía de la tabla semanal del Calendario en el ORDENADOR** sigue saliendo de `calWeekSummary`, que se salta los días libres (11,58 contra 2,02 del Dashboard en la semana del 26/10). En el móvil ya usa la del Dashboard (v630); en el ordenador no se ha tocado porque Daniel pidió no cambiar nada ahí. Falta que decida si se iguala
 
 **Trabajo pendiente:**
+- **Lo de la v1011–** (§6.59): que Daniel mande al entrenador la lámina y el informe de la semana nuevos y diga si se entienden de un vistazo.
 - **Lo de la v1008–v1010** (§6.56–§6.58): que Daniel mande al entrenador la lámina en su versión y el paquete «Entrenador» del informe de la semana, y diga si le sirve; y que mire el informe del partido nuevo tras el próximo partido (el semáforo sale con el parte del día siguiente).
 - **Lo de la v1004** (§6.54): que Daniel saque el informe de la semana el domingo o el lunes con el partido importado de Handball AI y diga si el semáforo le cuadra; y si readaptación y entrenamiento modificado deben contar como dolor y tratamiento (como mínimo naranja).
 - **El parte de wellness repetido el mismo día** (§6.51): en la hoja hay 14 días con dos partes del mismo jugador. **Siete son de Alfredo**; seis, de fines de semana de agosto y septiembre con el mismo patrón: uno por la mañana sin horas de sueño y con el sueño en 4–5, y otro por la tarde con horas y el sueño en 2–4. Cuatro son el mismo parte enviado dos veces (Josu, Pablo, Mateus y Brais) y tres, de Mateus, Óscar y Pancho, con cifras distintas. La app no los junta: cuenta los dos en la línea base del jugador y el del día es el último. Decisión de Daniel: dejarlo, quedarse con el primero del día o borrar los sobrantes en la hoja.
