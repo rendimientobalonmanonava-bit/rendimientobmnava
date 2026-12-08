@@ -18527,10 +18527,13 @@ function ctDocHTML(T,o){
   const WJ=((CONFIG.load&&CONFIG.load.weekJump)||0.15)*100;
   const ddmm=w=>{const d=dkToDate(w);return d.getDate()+'/'+(d.getMonth()+1);};
   const mx=Math.max(1,o.media||0,...T.map(s=>s.tot))*1.04;
+  let mesAnt='';
   const filas=T.map(s=>{
+    /* v1013 · un separador cada vez que cambia el mes (la semana es del mes de su jueves) */
+    let sep='';if(o.meses){const mk=dkSumaDias(s.w,3).slice(0,7);if(mk!==mesAnt){mesAnt=mk;sep='<div class="ctd-mes"><b>'+CAL_MES[+mk.slice(5,7)-1]+'</b><span>'+mk.slice(0,4)+'</span></div>';}}
     const chR=s.chg==null?null:Math.round(s.chg);
     const ch=s.parcial?(s.hasta?'hasta el '+ddmm(s.hasta):'en curso'):(chR==null?'':(s.chg>WJ?'↑ ':'')+(chR>0?'+':chR<0?'−':'')+Math.abs(chR)+' %');
-    return '<div class="ctd-r'+(s.w===o.sel?' sel':'')+(s.parcial?' cur':'')+'">'
+    return sep+'<div class="ctd-r'+(s.w===o.sel?' sel':'')+(s.parcial?' cur':'')+'">'
       +'<div class="ctd-w"><b>'+ddmm(s.w)+'</b><small>al '+ddmm(dkSumaDias(s.w,6))+'</small></div>'
       +s.dias.map(ctdCelda).join('')
       +'<div class="ctd-t"><div><b>'+(s.tot>0?preMiles(s.tot):(s.reg?'min?':'—'))+'</b><small'+(s.chg>WJ&&!s.parcial?' class="sube"':'')+'>'+ch+'</small></div>'
@@ -18557,6 +18560,49 @@ window.ctDocHTML=ctDocHTML;window.ctMediaCerradas=ctMediaCerradas;
    partido con su escudo y su marcador, y la carga de la semana. Hasta 22
    semanas por hoja. Ni un cálculo nuevo: `ctTabla` y `ctDocHTML`. */
 const BICI={n:0};
+/* v1013 · la portada: la carga de cada semana como una curva, sobre la mitad
+   central de vuestras semanas (franja) y su media (raya), con los bloques de la
+   temporada detrás (v826) y el escudo de cada partido encima. Todo de `ctTabla`
+   y `blqOrden`: ni un cálculo nuevo. Los escudos, en HTML encima del SVG
+   (html2canvas no pinta un <image> dentro de un SVG, §9). */
+function bciCurva(T,med){
+  const E=bmEsc,W=682,H=540,pl=44,pr=14,pt=74,pb=34,iw=W-pl-pr,ih=H-pt-pb;
+  const n=T.length;if(n<2)return '';
+  const cer=T.filter(s=>!s.parcial&&s.tot>0).map(s=>s.tot).sort((a,b)=>a-b);
+  const q=f=>cer.length?cer[Math.min(cer.length-1,Math.max(0,Math.round((cer.length-1)*f)))]:null;
+  let blq=[];try{blq=blqOrden();}catch(e){}
+  const vals=T.map(s=>s.tot).filter(v=>v>0).concat(blq.map(b=>+b.max||0).filter(v=>v>0),blq.map(b=>+b.min||0).filter(v=>v>0));
+  const vmax=Math.max(1,...vals),vmin=Math.min(vmax,...vals),step=vmax>6000?1000:500;
+  const ymax=Math.ceil(vmax*1.04/step)*step,ymin=Math.max(0,Math.floor((vmin-(vmax-vmin)*.25)/step)*step);
+  const X=i=>pl+(i+.5)*iw/n,Y=v=>pt+ih-(Math.max(ymin,v)-ymin)/((ymax-ymin)||1)*ih,cw=iw/n;
+  let g='';
+  for(let v=ymin;v<=ymax;v+=step)g+='<line x1="'+pl+'" x2="'+(W-pr)+'" y1="'+Y(v).toFixed(1)+'" y2="'+Y(v).toFixed(1)+'" stroke="#eceef2"/><text x="'+(pl-6)+'" y="'+(Y(v)+3.5).toFixed(1)+'" text-anchor="end" font-size="10" fill="#6e6e73">'+preMiles(v)+'</text>';
+  /* los bloques: su tramo, en azul muy claro, y su objetivo si lo tiene */
+  let bl='',blL='';
+  blq.forEach(b=>{const idx=T.map((s,i)=>(s.w>=weekKey(dkToDate(b.desde))&&s.w<=b.hasta)?i:-1).filter(i=>i>=0);if(!idx.length)return;
+    const x0=pl+idx[0]*cw,x1=pl+(idx[idx.length-1]+1)*cw;
+    bl+='<rect x="'+x0.toFixed(1)+'" y="'+pt+'" width="'+(x1-x0).toFixed(1)+'" height="'+ih+'" fill="#eef2fb"/>';
+    const lo=+b.min,hi=+b.max;if(isFinite(lo)&&isFinite(hi)&&hi>=lo&&hi>0)bl+='<rect x="'+x0.toFixed(1)+'" y="'+Y(hi).toFixed(1)+'" width="'+(x1-x0).toFixed(1)+'" height="'+Math.max(1,Y(lo)-Y(hi)).toFixed(1)+'" fill="none" stroke="#9fb1dc" stroke-dasharray="4 3"/>';
+    blL+='<span class="bci-bl" style="left:'+(x0+4).toFixed(1)+'px;top:'+(pt+3)+'px;max-width:'+Math.max(30,x1-x0-8).toFixed(1)+'px">'+E(b.nombre||'Bloque')+'</span>';});
+  /* la franja: la mitad central de vuestras semanas cerradas; la raya, su media */
+  const p25=q(.25),p75=q(.75);
+  const fr=(p25!=null&&p75!=null&&cer.length>=WZ_MIN_SEM)?'<rect x="'+pl+'" y="'+Y(p75).toFixed(1)+'" width="'+iw+'" height="'+Math.max(1,Y(p25)-Y(p75)).toFixed(1)+'" fill="#1c2a47" opacity=".07"/>':'';
+  const rm=med?'<line x1="'+pl+'" x2="'+(W-pr)+'" y1="'+Y(med).toFixed(1)+'" y2="'+Y(med).toFixed(1)+'" stroke="#1d1d1f" stroke-dasharray="5 4" opacity=".55"/>':'';
+  let d='',pts='';
+  T.forEach((s,i)=>{if(!(s.tot>0))return;const x=X(i),y=Y(s.tot);d+=(d?'L':'M')+x.toFixed(1)+' '+y.toFixed(1);
+    pts+='<circle cx="'+x.toFixed(1)+'" cy="'+y.toFixed(1)+'" r="'+(s.parcial?3.5:3)+'" fill="'+(s.parcial?'#fff':'#3056c4')+'" stroke="#3056c4" stroke-width="'+(s.parcial?2:1.5)+'"/>';});
+  /* el mes debajo, en la primera semana de cada uno */
+  let mx='',mAnt='';T.forEach((s,i)=>{const mk=dkSumaDias(s.w,3).slice(0,7);if(mk===mAnt)return;mAnt=mk;
+    mx+='<line x1="'+(pl+i*cw).toFixed(1)+'" x2="'+(pl+i*cw).toFixed(1)+'" y1="'+(pt+ih)+'" y2="'+(pt+ih+5)+'" stroke="#c7c7cc"/><text x="'+(pl+i*cw+3).toFixed(1)+'" y="'+(pt+ih+17)+'" font-size="10.5" font-weight="700" fill="#3a3a3c">'+CAL_MES[+mk.slice(5,7)-1].slice(0,3)+'</text>';});
+  const svg='<svg viewBox="0 0 '+W+' '+H+'" width="'+W+'" height="'+H+'" aria-hidden="true">'+bl+fr+g+rm+'<path d="'+d+'" fill="none" stroke="#3056c4" stroke-width="2.5" stroke-linejoin="round"/>'+pts+mx+'</svg>';
+  /* los partidos de cada semana: el escudo arriba, en su columna */
+  let esc='';T.forEach((s,i)=>{const P=s.dias.filter(x=>x.par&&!x.fut);if(!P.length)return;
+    P.slice(0,2).forEach((x,k)=>{const nom=String(x.par).replace(/^\s*vs\.?\s+/i,'');let r='';try{const o=haiIdx()[x.dk],m=o&&o.m;if(m&&m.gf!=null&&m.gc!=null)r=m.gf>m.gc?'G':m.gf<m.gc?'P':'E';}catch(e){}
+      esc+='<span class="bci-p" style="left:'+X(i).toFixed(1)+'px;top:'+(4+k*34)+'px">'+(escRival(nom)?escRivalHTML(nom,20):'<i>'+E(nom.charAt(0))+'</i>')+(r?'<em class="bci-r bci-r--'+r+'">'+r+'</em>':'')+'</span>';});});
+  return '<div class="bci-cv" style="width:'+W+'px;height:'+H+'px">'+svg+blL+esc+'</div>'
+    +'<p class="bci-ley"><span><i class="ln"></i>carga de la semana · UA por jugador</span>'+(fr?'<span><i class="fr"></i>la mitad central de vuestras semanas</span>':'')+(med?'<span><i class="md"></i>vuestra media ('+preMiles(med)+')</span>':'')
+      +(blq.length?'<span><i class="bq"></i>bloques de la temporada (raya: su objetivo)</span>':'')+'<span><em class="bci-r bci-r--G">G</em><em class="bci-r bci-r--E">E</em><em class="bci-r bci-r--P">P</em> ganado, empate, perdido</span></p>';
+}
 function bmInformeCiclo(){
   const E=bmEsc;
   let T=[];try{T=ctTabla(dkey(new Date()));}catch(e){}
@@ -18570,16 +18616,22 @@ function bmInformeCiclo(){
   const L=[];
   if(cer.length)L.push('<b>'+cer.length+(cer.length===1?' semana cerrada':' semanas cerradas')+'</b> con carga desde el 1 de julio, de <b>'+preMiles(med)+' UA por jugador</b> de media'+(maxS?'; la más alta, la del '+ddmm(maxS.w)+' con '+preMiles(maxS.tot):''));
   if(nPar)L.push('<b>'+nPar+(nPar===1?' partido':' partidos')+'</b>'+(G+P+Em?' ('+[G?G+(G===1?' ganado':' ganados'):'',Em?Em+(Em===1?' empate':' empates'):'',P?P+(P===1?' perdido':' perdidos'):''].filter(Boolean).join(', ')+' con acta)':''));
-  const POR=22,pags=[];
+  const POR=20,pags=[];
   const R=T.slice().reverse();
   for(let i=0;i<R.length;i+=POR)pags.push(R.slice(i,i+POR));
   if(!pags.length)pags.push([]);
-  const tot=pags.length;
-  const html=pags.map((ws,i)=>'<section class="bmit-p bie bici">'+hd(i?'La temporada, semana a semana (sigue)':'La temporada, semana a semana','La carga del equipo cada día · UA por jugador · la más reciente arriba')
-    +'<div class="bmit-c"><div class="bie-in">'+(i===0&&L.length?'<p class="isw-lead">'+L.join('. ')+'.</p>':'')
-      +(ws.length?ctDocHTML(ws,{media:med,mediaLab:'Media de las semanas cerradas'}):'<p class="bmit-nada">Sin carga del equipo registrada desde el 1 de julio.</p>')
-      +(i===tot-1?'<p class="isw-pie">Cada casilla es un día con la carga del equipo del Dashboard (la media de quien la registró) y el color del semáforo de carga. Encima, su posición respecto al partido más cercano. El partido no lleva color: su cuestionario no describe lo que pesa; lleva el escudo del rival y el marcador del acta de Handball AI. «min?»: hay cuestionarios pero faltan los minutos. El ↑ marca una semana que sube más del '+fmt(((CONFIG.load&&CONFIG.load.weekJump)||0.15)*100,0)+' % sobre la anterior.</p>':'')
-    +'</div></div><div class="bmit-ft"><span>BM Nava · La temporada, semana a semana</span><span>'+(i+1)+' / '+tot+'</span></div></section>').join('');
+  /* v1013 · la portada: la temporada de un vistazo */
+  let cv='';try{cv=bciCurva(T,med);}catch(e){console.error('bmnava · portada de la temporada',e);}
+  const tot=pags.length+(cv?1:0);
+  const por=cv?'<section class="bmit-p bie bici">'+alrCab({eyebrow:'La temporada, semana a semana',titulo:'Temporada '+(+TEMP_INICIO.slice(2,4))+'/'+(+TEMP_INICIO.slice(2,4)+1),sub:'La carga de cada semana desde el 1 de julio'})
+    +'<div class="bmit-c"><div class="bie-in">'+(L.length?'<p class="isw-lead">'+L.join('. ')+'.</p>':'')+cv
+    +'<p class="isw-pie">La carga de la semana es la del Dashboard: la media por jugador de cada día, sumada. La semana en curso va en hueco. En las hojas siguientes, cada día de cada semana, la más reciente arriba.</p>'
+    +'</div></div><div class="bmit-ft"><span>BM Nava · La temporada, semana a semana</span><span>1 / '+tot+'</span></div></section>':'';
+  const html=por+pags.map((ws,i)=>'<section class="bmit-p bie bici">'+alrCab({eyebrow:'La temporada, semana a semana',titulo:'Día a día'+(i?' (sigue)':''),sub:'La carga del equipo cada día · UA por jugador · la más reciente arriba'})
+    +'<div class="bmit-c"><div class="bie-in">'+(i===0&&L.length&&!cv?'<p class="isw-lead">'+L.join('. ')+'.</p>':'')
+      +(ws.length?ctDocHTML(ws,{media:med,mediaLab:'Media de las semanas cerradas',meses:true}):'<p class="bmit-nada">Sin carga del equipo registrada desde el 1 de julio.</p>')
+      +(i===pags.length-1?'<p class="isw-pie">Cada casilla es un día con la carga del equipo del Dashboard (la media de quien la registró) y el color del semáforo de carga. Encima, su posición respecto al partido más cercano. El partido no lleva color: su cuestionario no describe lo que pesa; lleva el escudo del rival y el marcador del acta de Handball AI. «min?»: hay cuestionarios pero faltan los minutos. El ↑ marca una semana que sube más del '+fmt(((CONFIG.load&&CONFIG.load.weekJump)||0.15)*100,0)+' % sobre la anterior.</p>':'')
+    +'</div></div><div class="bmit-ft"><span>BM Nava · La temporada, semana a semana</span><span>'+(i+1+(cv?1:0))+' / '+tot+'</span></div></section>').join('');
   let v=document.getElementById('bmit');if(!v){v=document.createElement('div');v.id='bmit';v.setAttribute('role','dialog');document.body.appendChild(v);}
   v.setAttribute('aria-label','La temporada, semana a semana');
   v.innerHTML='<div class="bmit-bar"><b>La temporada, semana a semana</b><span>'+T.length+(T.length===1?' semana':' semanas')+'</span>'
@@ -64367,6 +64419,62 @@ html.bmit-on #bm-pila{display:none!important}
 .ipv-p span{display:block;font-size:10.5px;color:#3a3a3c}
 .ipv-p small{display:block;font-size:10px;color:#5b6575}
 .alr-av.alr-av--duda{border-style:dashed}
+/* v1013 · el mes: la racha con sus escudos, el mejor del mes y los anillos */
+.bim2-racha{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:8px;margin:0 0 12px}
+.bim2-pt{display:flex;flex-direction:column;align-items:center;gap:3px;text-align:center;padding:10px 6px 8px;border-radius:14px;background:#f5f5f7;min-width:0}
+.bim2-pt img{width:40px;height:40px;object-fit:contain}
+.bim2-ne{width:40px;height:40px;border-radius:50%;background:#e5e5ea;display:flex;align-items:center;justify-content:center;font-weight:800;color:#6e6e73}
+.bim2-r{font-size:20px;font-weight:800;color:#1d1d1f;font-variant-numeric:tabular-nums;line-height:1.1}
+.bim2-l{font-size:10px;font-weight:800;padding:1px 8px;border-radius:999px}
+.bim2-l--G{background:#1c2a47;color:#fff}.bim2-l--E{background:#dfe4ee;color:#1c2a47}.bim2-l--P{background:#fff;color:#3a3a3c;box-shadow:0 0 0 1.5px #c7c7cc}.bim2-l--x{background:#eceef2;color:#6e6e73}
+.bim2-pt>small{font-size:10px;color:#5b6575;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bim2-pt>em{font-style:normal;font-size:10.5px;font-weight:600;color:#1d1d1f;display:inline-flex;align-items:center;gap:4px;max-width:100%;white-space:nowrap;overflow:hidden}
+.bim2-pt>em .bim-av{width:20px;height:20px}
+.bim2-pt>i{font-style:normal;font-size:10px;color:#5b6575;display:inline-flex;align-items:center;gap:4px}
+.bim2-pt>i u{display:inline-block;width:8px;height:8px;border-radius:50%}
+.bim2-hero{display:grid;grid-template-columns:220px minmax(0,1fr);gap:12px;margin:0 0 14px}
+.bim2-hero.sin{grid-template-columns:1fr}
+.bim2-mej{display:flex;flex-direction:column;align-items:center;text-align:center;gap:3px;padding:12px 10px;border-radius:16px;background:linear-gradient(160deg,#1c2a47 0%,#0e1628 100%) no-repeat;color:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.bim2-mej small{font-size:10px;font-weight:800;color:#e8b04b;text-transform:uppercase}
+.bim2-mf{width:112px;height:112px;border-radius:50%;overflow:hidden;background:#2b3a5c;border:3px solid #e8b04b;margin:4px 0 2px;display:flex;align-items:center;justify-content:center}
+.bim2-mf img{width:100%;height:100%;object-fit:cover;object-position:50% 12%}.bim2-mf i{font-style:normal;font-size:34px;font-weight:800;color:#fff}
+.bim2-mej>b{font-size:16px;font-weight:800;color:#fff}
+.bim2-mej>span{font-size:11px;color:rgba(255,255,255,.85)}.bim2-mej>span strong{font-size:15px;color:#fff}
+.bim2-aros{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:12px 10px;border-radius:16px;background:#f5f5f7}
+.bim2-a{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;min-width:0}
+.bim2-a .bv-aro>span>b{font-size:20px;font-weight:800;color:#1d1d1f;font-variant-numeric:tabular-nums}
+.bim2-a .bv-aro>span>b small{font-size:10.5px;color:#6e6e73}
+.bim2-a>div>b{display:block;font-size:12px;font-weight:800;color:#1d1d1f}
+.bim2-a>div>span{display:block;font-size:10px;line-height:1.3;color:#5b6575}
+.bim2-gs{grid-template-columns:repeat(2,minmax(0,1fr))}
+/* «semana a semana» a página completa: casillas más altas y cifras más grandes */
+.ctd-g .ctd-r{grid-template-columns:66px repeat(7,minmax(0,1fr)) 124px;gap:4px}
+.ctd-g .ctd-c{height:94px;border-radius:10px}
+.ctd-g .ctd-c b{font-size:18px;margin-top:10px}
+.ctd-g .ctd-d,.ctd-g .ctd-md{font-size:10px;top:4px}
+.ctd-g .ctd-p{flex-direction:column;gap:2px;margin-top:12px}
+.ctd-g .ctd-p img{width:26px;height:26px}
+.ctd-g .ctd-p b{font-size:13px}
+.ctd-g .ctd-w b{font-size:13px}.ctd-g .ctd-t b{font-size:14px}
+.ctd-g .ctd-r+.ctd-r{margin-top:2px}
+/* los meses en la tabla de la temporada */
+.ctd-mes{display:flex;align-items:baseline;gap:6px;margin:10px 0 3px;padding:0 0 3px 6px;border-bottom:1.5px solid #1c2a47}
+.ctd-mes b{font-size:12.5px;font-weight:800;color:#1c2a47}.ctd-mes span{font-size:10.5px;color:#6e6e73}
+.ctd>.ctd-mes:nth-child(2){margin-top:4px}
+/* la portada de la temporada: la curva */
+.bci-cv{position:relative;margin:6px 0 4px;font-variant-numeric:tabular-nums}
+.bci-cv svg{display:block}
+.bci-bl{position:absolute;font-size:9.5px;font-weight:800;color:#3d5a9c;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bci-p{position:absolute;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:2px}
+.bci-p img{width:20px;height:20px;object-fit:contain}
+.bci-p>i{font-style:normal;width:18px;height:18px;border-radius:50%;background:#e5e5ea;font-size:9px;font-weight:800;color:#6e6e73;display:flex;align-items:center;justify-content:center}
+#bmit .bci-r{display:inline-block;min-width:13px;height:12px;font-style:normal;font-size:8px;font-weight:800;line-height:12px;text-align:center;border-radius:4px;padding:0 2px;margin:0}
+.bci-r--G{background:#1c2a47;color:#fff}.bci-r--E{background:#dfe4ee;color:#1c2a47}.bci-r--P{background:#fff;color:#3a3a3c;box-shadow:0 0 0 1px #c7c7cc}
+.bci-ley{display:flex;flex-wrap:wrap;gap:4px 14px;margin:6px 0 10px;font-size:10px;color:#5b6575}
+.bci-ley span{display:inline-flex;align-items:center;gap:5px}
+#bmit .bci-ley .bci-r{margin-right:2px}
+.bci-ley i{display:inline-block;width:14px;height:8px;border-radius:2px}
+.bci-ley i.ln{height:3px;background:#3056c4}.bci-ley i.fr{background:rgba(28,42,71,.14)}.bci-ley i.md{height:0;border-top:1.5px dashed #6e6e73}.bci-ley i.bq{background:#eef2fb;border:1px solid #9fb1dc;box-sizing:border-box}
 .ipv-ls h3{text-transform:none;letter-spacing:0}
 .ise2-c .alr-t--par{column-gap:4px;padding:4px 3px}.ise2-c .alr-t--par img{width:22px;height:22px}.ise2-c .alr-t--par b{font-size:13px;white-space:nowrap}.ise2-c .alr-t--par small{max-width:58px;font-size:8.5px}
 .alr-sv-p{display:flex;flex-direction:column;align-items:flex-start;gap:2px;font-size:9.5px;font-weight:700;color:#1d1d1f;min-width:0}
@@ -72878,32 +72986,43 @@ function bimHTML(k){
   const G=D.partidos.filter(p=>p.res==='G').length,Em=D.partidos.filter(p=>p.res==='E').length,P=D.partidos.filter(p=>p.res==='P').length,conR=G+Em+P;
   const hai=D.jug.filter(j=>!j.gk).sort((a,b)=>b.pt-a.pt);
   const top=hai[0];
-  /* ── hoja 1 · los partidos ── */
-  const sinR=D.partidos.length-conR;
-  let l1=[];if(D.partidos.length)l1.push('<b>'+D.partidos.length+(D.partidos.length===1?' partido':' partidos')+'</b>'+(conR||sinR?': '+[G?G+(G===1?' ganado':' ganados'):'',Em?Em+(Em===1?' empate':' empates'):'',P?P+(P===1?' perdido':' perdidos'):'',sinR?sinR+' sin acta'+(sinR===1?' ('+E(D.partidos.find(p=>!p.res).rival||'')+')':''):''].filter(Boolean).join(', '):''));
+  /* ── hoja 1 · v1013: la portada (la racha con sus escudos, el mejor del mes y tres anillos) y quién rindió ── */
+  const sinR=D.partidos.length-conR,m=D.mes,a=D.ant;
+  let l1=[];if(D.partidos.length)l1.push('<b>'+D.partidos.length+(D.partidos.length===1?' partido':' partidos')+'</b>'+(conR||sinR?': '+[G?G+(G===1?' ganado':' ganados'):'',Em?Em+(Em===1?' empate':' empates'):'',P?P+(P===1?' perdido':' perdidos'):'',sinR?sinR+' sin acta':''].filter(Boolean).join(', '):''));
   if(top)l1.push('el que más rindió según Handball AI, <b>'+E(top.n)+'</b> ('+fmt(top.pt,1)+' puntos)');
   let p1=lead(l1.length?l1.join('; ')+'.':'Este mes no hay partidos jugados.');
-  if(D.partidos.length)p1+=sec('Los partidos','El resultado y quién rindió más en cada uno, según Handball AI.')
-    +'<div class="bim-ps">'+D.partidos.map(p=>'<div class="bim-p">'+(escRival(p.rival)?escRivalHTML(p.rival,40):'<span class="bim-noesc"></span>')
-      +'<b>'+E(p.rival||'Partido')+'</b><span>'+gymFechaCorta(p.dk)+(PARTIDO_SEDE[p.sede]?' · '+PARTIDO_SEDE[p.sede].toLowerCase():'')+'</span>'
-      +(p.res?'<strong class="bim-res bim-res--'+p.res+'">'+p.gf+'-'+p.gc+'</strong><small>'+{G:'ganado',E:'empate',P:'perdido'}[p.res]+'</small>':'<small>sin acta</small>')
-      +(p.top?'<em>'+cara(p.top.name)+E(corto(p.top.name))+' · '+fmt(+p.top.pt,1)+'</em>':'')
-      +(p.r1!=null?'<i class="bim-r1" title="La recuperación media del parte del día siguiente, de 0 a 100"><u style="background:var(--'+recSev(Math.round(p.r1))+')"></u>al día siguiente, '+Math.round(p.r1)+'</i>':'')+'</div>').join('')+'</div>';
+  if(D.partidos.length)p1+='<div class="bim2-racha">'+D.partidos.map(p=>{const L={G:'Ganado',E:'Empate',P:'Perdido'}[p.res]||'Sin acta';
+      return '<div class="bim2-pt">'+(escRival(p.rival)?escRivalHTML(p.rival,40):'<span class="bim2-ne">'+E(String(seRiv(p.rival)||'?').charAt(0))+'</span>')
+        +'<b class="bim2-r">'+(p.res?p.gf+'–'+p.gc:'—')+'</b><span class="bim2-l bim2-l--'+(p.res||'x')+'">'+L+'</span>'
+        +'<small>'+E(seRiv(p.rival)||'Partido')+' · '+gymFechaCorta(p.dk)+'</small>'
+        +(p.top?'<em>'+cara(p.top.name)+E(corto(p.top.name))+' · '+fmt(+p.top.pt,1)+'</em>':'')
+        +(p.r1!=null?'<i><u style="background:'+ALR.sev[recSev(Math.round(p.r1))]+'"></u>día sig. '+Math.round(p.r1)+'</i>':'')+'</div>';}).join('')+'</div>';
+  const aro=(pp,col,val,lab,sub)=>'<div class="bim2-a">'+bieAro(pp,col,72,'<b>'+val+'</b>')+'<div><b>'+lab+'</b><span>'+sub+'</span></div></div>';
+  const rec=m&&m.rec!=null?Math.round(m.rec):null;
+  let cg;
+  if(m&&m.uaSem!=null&&a&&a.uaSem){const d=Math.round((m.uaSem/a.uaSem-1)*100);
+    cg=aro(Math.min(1,m.uaSem/Math.max(m.uaSem,a.uaSem)),'#3056c4',(d>0?'+':d<0?'−':'')+Math.abs(d)+'<small>%</small>','La carga, frente a '+nomA,n0(m.uaSem)+' UA por jugador y semana ('+n0(a.uaSem)+' en '+nomA+')');}
+  else cg=aro(0,'#c7c7cc',m&&m.uaSem!=null?n0(m.uaSem):'—','La carga',m&&m.uaSem!=null?'UA por jugador y semana':'sin carga registrada');
+  const aros='<div class="bim2-aros">'
+    +aro(D.disp!=null?D.disp/100:0,ALR.sev.ok,D.disp!=null?fmt(D.disp,0)+'<small>%</small>':'—','Con el grupo','de las sesiones del equipo'+(D.dispAnt!=null&&D.disp!=null?vs(D.disp,D.dispAnt,0,' puntos',true):''))
+    +aro(rec!=null?rec/100:0,rec!=null?ALR.sev[recSev(rec)]:'#c7c7cc',rec!=null?String(rec):'—','Cómo se levantan','de 0 a 100, de su parte de cada mañana'+(a&&a.rec!=null&&rec!=null?vs(m.rec,a.rec,0,'',true):''))
+    +cg+'</div>';
+  let mej='';
+  if(top){let ph=(window.photoFor&&photoFor(top.n))||'';try{if(ph&&!/^data:/.test(ph)&&window.phGrande)ph=phGrande(ph);}catch(e){}
+    mej='<div class="bim2-mej"><small>El mejor del mes · Handball AI</small><div class="bim2-mf">'+(ph&&!/^data:/.test(ph)?'<img src="'+ph+'" alt="">':'<i>'+E(top.n.charAt(0))+'</i>')+'</div>'
+      +'<b>'+E(top.n)+'</b><span><strong>'+fmt(top.pt,1)+'</strong> puntos'+(top.p10!=null?' · '+fmt(top.p10,1)+' por 10 posesiones':'')+'</span><span>'+top.gol+(top.gol===1?' gol':' goles')+' · '+n0(top.min)+'′ en '+top.pj+(top.pj===1?' partido':' partidos')+'</span></div>';}
+  p1+='<div class="bim2-hero'+(mej?'':' sin')+'">'+mej+aros+'</div>';
   if(hai.length){const mx=Math.max(1,...hai.map(j=>Math.abs(j.pt)));
     p1+=sec('Los que más rindieron','La puntuación de Handball AI suma lo que hace cada uno y crece con lo que juega: por eso va también por cada 10 posesiones.')
       +'<div class="bim-top">'+hai.slice(0,6).map((j,i)=>'<div class="bim-tr"><span class="bim-pos">'+(i+1)+'</span>'+cara(j.n)+'<span class="bim-nm"><b>'+E(j.n)+'</b><small>'+n0(j.min)+'′ en '+j.pj+(j.pj===1?' partido':' partidos')+' · '+j.gol+(j.gol===1?' gol':' goles')+'</small></span>'
         +'<span class="bim-bar"><i style="width:'+Math.max(2,Math.max(0,j.pt)/mx*100).toFixed(1)+'%"></i></span><span class="bim-pt"><b>'+fmt(j.pt,1)+'</b><small>'+(j.p10!=null?fmt(j.p10,1)+' por 10 pos.':'pocas posesiones')+'</small></span></div>').join('')+'</div>';
-    const gol=hai.slice().sort((a,b)=>b.gol-a.gol||a.tir-b.tir)[0],gks=D.jug.filter(j=>j.gk&&j.rec>0).sort((a,b)=>b.min-a.min);
-    const p10=hai.filter(j=>j.p10!=null).sort((a,b)=>b.p10-a.p10)[0];
+    const gol=hai.slice().sort((x,y)=>y.gol-x.gol||x.tir-y.tir)[0],gks=D.jug.filter(j=>j.gk&&j.rec>0).sort((x,y)=>y.min-x.min);
+    const p10=hai.filter(j=>j.p10!=null).sort((x,y)=>y.p10-x.p10)[0];
     p1+='<div class="bim-dest">'+(gol&&gol.gol?'<div>'+bieIco('balon',C_VI)+'<span><b>Máximo goleador</b>'+E(corto(gol.n))+' · '+gol.gol+' goles'+(gol.tir?' ('+fmt(gol.gol/gol.tir*100,0)+' % de acierto)':'')+'</span></div>':'')
       +(p10&&p10!==top?'<div>'+bieIco('reloj',C_PI)+'<span><b>El que más rinde por lo que juega</b>'+E(corto(p10.n))+' · '+fmt(p10.p10,1)+' por 10 posesiones</span></div>':'')
-      +(gks.length?'<div>'+bieIco('gente',C_TE)+'<span><b>Porteros</b>'+gks.map(g=>E(corto(g.n))+' '+g.par+' paradas de '+g.rec+' ('+fmt(g.par/g.rec*100,0)+' %)').join(' · ')+'</span></div>':'')+'</div>';
-    const M=D.jug.slice().sort((a,b)=>b.min-a.min),mm=Math.max(1,...M.map(j=>j.min));
-    p1+=sec('Quién ha jugado','Los minutos del mes, del acta de Handball AI.')
-      +'<div class="bim-min">'+M.map(j=>'<div class="bim-mr"><span>'+E(corto(j.n))+'</span><span class="bim-mb"><i style="width:'+(j.min/mm*100).toFixed(1)+'%"></i></span><b>'+n0(j.min)+'′</b></div>').join('')+'</div>';}
+      +(gks.length?'<div>'+bieIco('gente',C_TE)+'<span><b>Porteros</b>'+gks.map(g=>E(corto(g.n))+' '+g.par+' paradas de '+g.rec+' ('+fmt(g.par/g.rec*100,0)+' %)').join(' · ')+'</span></div>':'')+'</div>';}
   else if(D.partidos.length)p1+='<p class="bv-nada">Los partidos de este mes no están importados de Handball AI: sin acta no hay minutos ni puntuación.</p>';
   /* ── hoja 2 · el trabajo y el equipo ── */
-  const m=D.mes,a=D.ant;
   const tile=(ic,c,v,l,cmp)=>'<div class="bv-t">'+bieIco(ic,c)+'<b>'+v+'</b><span>'+l+'</span>'+(cmp||'')+'</div>';
   let l2=[];if(m){l2.push('<b>'+m.ent+' sesiones de pista y '+m.gym+' de gimnasio</b>');if(m.uaSem!=null)l2.push('una semana de '+n0(m.uaSem)+' UA por jugador'+(a&&a.uaSem!=null?' ('+(m.uaSem>=a.uaSem?'más':'menos')+' que en '+nomA+')':''));}
   let p2=lead(l2.length?l2.join(', ')+'.':'');
@@ -72913,32 +73032,34 @@ function bimHTML(k){
       +tile('reloj',C_PI,m&&m.uaSem!=null?n0(m.uaSem):'—','UA por jugador y semana',a?vs(m&&m.uaSem,a.uaSem,0,'',null):'')
       +tile('balon',C_VI,m&&m.rpe!=null?fmt(m.rpe,1):'—','esfuerzo medio (RPE) de las sesiones',a?vs(m&&m.rpe,a.rpe,1,'',null):'')+'</div>';
   if(m&&m.niv){const t=m.niv[0]+m.niv[1]+m.niv[2];if(t)p2+='<div class="bim-niv"><span>Intensidad que salió</span><span class="bim-nb">'+[0,1,2].map(i=>m.niv[i]?'<i style="flex:'+m.niv[i]+';background:'+LV[i][1]+'"></i>':'').join('')+'</span><small>'+['bajas','medias','altas'].map((w,i)=>m.niv[i]+' '+w).join(' · ')+'</small></div>';}
-  /* v1009 · las semanas del mes, con la tabla del ciclo de Cargas › Temporada */
-  try{const y=+k.slice(0,4),mo=+k.slice(5,7),ini=k+'-01',fin=dkey(new Date(y,mo,0)),hoyK=dkey(new Date());
-    /* la última semana del mes, entera (hasta su domingo, o hasta hoy) */
-    const finW=dkSumaDias(weekKey(dkToDate(fin)),6);
-    const T=ctTabla(finW<hoyK?finW:hoyK),Tm=T.filter(s=>s.w<=fin&&dkSumaDias(s.w,6)>=ini);
-    if(Tm.some(s=>s.tot>0||s.dias.some(x=>x.par)))p2+=sec('Semana a semana','La carga del equipo cada día de las semanas del mes, en UA por jugador; el partido, con el escudo del rival y el marcador.')+ctDocHTML(Tm,{media:ctMediaCerradas(T)});}
-  catch(e){console.error('bmnava · semanas del mes',e);}
-  const SVP={ok:'bien',warn:'regular',bad:'mal'};
-  const gk=(aro,t,s)=>'<div class="bv-g">'+aro+'<div><b>'+t+'</b><span>'+s+'</span></div></div>';
-  const rec=m&&m.rec!=null?Math.round(m.rec):null;
-  p2+=sec('Cómo ha estado el equipo','Con el grupo es entrenar con el grupo, sesión a sesión. Cómo se levantan, de su parte de cada mañana.')
-    +'<div class="bv-gs">'+gk(bieAro(D.disp!=null?D.disp/100:0,'var(--ok)',84,'<b>'+(D.disp!=null?fmt(D.disp,0)+'<span class="bv-pc"> %</span>':'—')+'</b>'),'Con el grupo','de las sesiones del equipo'+(D.dispAnt!=null&&D.disp!=null?'<br>'+vs(D.disp,D.dispAnt,0,' puntos',true):''))
-      +gk(bieAro(rec!=null?rec/100:0,rec!=null?'var(--'+recSev(rec)+')':'#d1d1d6',84,'<b>'+(rec!=null?rec:'—')+'</b>'),'Cómo se levantan','de 0 a 100'+(rec!=null?' · <em style="color:var(--'+recSev(rec)+'-text)">'+SVP[recSev(rec)]+'</em>':'')+(a&&a.rec!=null&&rec!=null?'<br>'+vs(m.rec,a.rec,0,'',true):''))
-      +gk('<span class="bv-gn">'+bieIco('luna',C_VI)+'<b>'+(m&&m.sue!=null?fmt(m.sue,1):'—')+'</b></span>','Horas de sueño','de media por noche'+(a&&a.sue!=null&&m&&m.sue!=null?'<br>'+vs(m.sue,a.sue,1,' h',true):''))
+  const gk=(aroH,t,s)=>'<div class="bv-g">'+aroH+'<div><b>'+t+'</b><span>'+s+'</span></div></div>';
+  p2+=sec('El equipo','Con el grupo y cómo se levantan van en la portada; aquí, el sueño y las lesiones.')
+    +'<div class="bv-gs bim2-gs">'+gk('<span class="bv-gn">'+bieIco('luna',C_VI)+'<b>'+(m&&m.sue!=null?fmt(m.sue,1):'—')+'</b></span>','Horas de sueño','de media por noche'+(a&&a.sue!=null&&m&&m.sue!=null?'<br>'+vs(m.sue,a.sue,1,' h',true):''))
       +gk('<span class="bv-gn">'+bieIco('cruz',C_PI)+'<b>'+(m?m.les:0)+'</b></span>',m&&m.les===1?'Lesión nueva':'Lesiones nuevas',(m&&m.mol?'y '+m.mol+(m.mol===1?' molestia':' molestias'):'sin molestias nuevas')+(a?'<br><em class="bim-vs">'+a.les+' en '+nomA+'</em>':''))+'</div>';
-  if(D.faltas.length){const PCL={mod:'readaptación o modificado',fis:'lesión o enfermedad',sel:'con la selección',otro:'otro motivo'},PCC={ent:'var(--ok)',mod:'#0ea5a4',fis:'#c2410c',sel:'#5aa9e6',otro:'#7c9cbf'};
+  if(D.faltas.length){const PCL={mod:'readaptación o modificado',fis:'lesión o enfermedad',sel:'con la selección',otro:'otro motivo'},PCC={ent:'#1ea863',mod:'#0ea5a4',fis:'#c2410c',sel:'#5aa9e6',otro:'#7c9cbf'};
     p2+=sec('Quién no ha estado con el grupo','Las sesiones del equipo de este mes: en verde, las que entrenó con el grupo; en color, por qué no.')
       +'<div class="bim-fal">'+D.faltas.slice(0,8).map(o=>{const mot=['mod','fis','sel','otro'].filter(c=>o.c[c]).map(c=>PCL[c]+' '+o.c[c]).join(' · ');
         return '<div class="bim-fr">'+cara(o.n)+'<span class="bim-nm"><b>'+E(corto(o.n))+'</b><small>'+E(mot)+'</small></span><span class="bim-fb">'+['ent','mod','fis','sel','otro'].map(c=>o.c[c]?'<i style="flex:'+o.c[c]+';background:'+PCC[c]+'"></i>':'').join('')+'</span><b class="bim-fp">'+fmt(o.c.ent/o.t*100,0)+' %</b></div>';}).join('')+'</div>'
       +(D.faltas.length>8?'<p class="bv-pie">Y '+(D.faltas.length-8)+' más.</p>':'');}
+  if(D.jug.length){const M=D.jug.slice().sort((x,y)=>y.min-x.min),mm=Math.max(1,...M.map(j=>j.min));
+    p2+=sec('Quién ha jugado','Los minutos del mes, del acta de Handball AI.')
+      +'<div class="bim-min">'+M.map(j=>'<div class="bim-mr"><span>'+E(corto(j.n))+'</span><span class="bim-mb"><i style="width:'+(j.min/mm*100).toFixed(1)+'%"></i></span><b>'+n0(j.min)+'′</b></div>').join('')+'</div>';}
   p2+='<p class="bv-pie">Cada cifra es la del mes'+(D.enCurso?' hasta hoy (el mes está en curso)':'')+'. La flecha compara con '+nomA+'; en verde o rojo sólo donde se sabe qué lado es mejor.</p>';
-  const pags=[{tit:nom+' · los partidos',sub:'El mes en una hoja · Handball AI',cuerpo:p1},{tit:nom+' · el trabajo y el equipo',sub:'El mes en una hoja',cuerpo:p2}];
+  /* ── hoja 3 · v1013: semana a semana, a página completa ── */
+  let p3='';
+  try{const y=+k.slice(0,4),mo=+k.slice(5,7),ini=k+'-01',fin=dkey(new Date(y,mo,0)),hoyK=dkey(new Date());
+    const finW=dkSumaDias(weekKey(dkToDate(fin)),6);
+    const T=ctTabla(finW<hoyK?finW:hoyK),Tm=T.filter(s=>s.w<=fin&&dkSumaDias(s.w,6)>=ini);
+    if(Tm.some(s=>s.tot>0||s.dias.some(x=>x.par))){const med=ctMediaCerradas(T),cer=Tm.filter(s=>!s.parcial&&s.tot>0),mx=cer.slice().sort((x,y)=>y.tot-x.tot)[0];
+      p3=lead('La carga del equipo cada día de las semanas de '+nom.toLowerCase().replace(/ \d+$/,'')+(mx?'; la más cargada, la del '+(+mx.w.slice(8))+'/'+(+mx.w.slice(5,7))+' con <b>'+n0(mx.tot)+' UA por jugador</b>':'')+(med?' (vuestra media, '+n0(med)+')':'')+'.')
+        +'<div class="ctd-g">'+ctDocHTML(Tm,{media:med})+'</div>'
+        +'<p class="bv-pie">Cada casilla, la carga del equipo ese día en UA por jugador, con el color de su nivel (baja, media, alta) y su posición en el ciclo. El partido, con el escudo del rival y el marcador del acta. A la derecha, la carga de la semana y su cambio sobre la anterior (↑ si sube más del '+Math.round(((CONFIG.load&&CONFIG.load.weekJump)||.15)*100)+' %).</p>';}}
+  catch(e){console.error('bmnava · semanas del mes',e);}
+  const pags=[{tit:nom,sub:'Los partidos y el equipo',cuerpo:p1},{tit:'El trabajo',sub:nom+' · lo programado, la carga y el equipo',cuerpo:p2}].concat(p3?[{tit:'Semana a semana',sub:nom+' · la carga de cada día',cuerpo:p3}]:[]);
   const tot=pags.length;
   return '<div class="bmit-bar"><b>El mes en una hoja</b><span class="bim-nav"><button type="button" class="btn ghost" data-bim="-1" aria-label="Mes anterior">‹</button><span>'+E(nom)+'</span><button type="button" class="btn ghost" data-bim="1" aria-label="Mes siguiente"'+(bimMesSig(k)>bimMesK(dkey(new Date()))?' disabled':'')+'>›</button></span>'
     +'<button type="button" class="btn ghost" data-bim="png"><span class="bil-lg">Exportar imagen</span><span class="bil-co">Imagen</span></button><button type="button" class="btn" data-bmit="print"><span class="bil-lg">Imprimir o guardar en PDF</span><span class="bil-co">PDF</span></button><button type="button" class="btn ghost" data-bmit="x">Cerrar</button></div>'
-    +'<div class="bmit-pages" id="bim-doc">'+pags.map((p,i)=>'<section class="bmit-p bie bv bim">'+hd(p.tit,p.sub)
+    +'<div class="bmit-pages" id="bim-doc">'+pags.map((p,i)=>'<section class="bmit-p bie bv bim">'+alrCab({eyebrow:'El mes en una hoja',titulo:p.tit,sub:p.sub})
       +'<div class="bmit-c"><div class="bie-in">'+p.cuerpo+'</div></div><div class="bmit-ft"><span>BM Nava · El mes en una hoja · '+E(nom)+'</span><span>'+(i+1)+' / '+tot+'</span></div></section>').join('')+'</div>';
 }
 async function bmInformeMes(k){
@@ -74169,7 +74290,7 @@ function infxPinta(){
       st:D.comp?'Último: '+(D.comp.riv?E(D.comp.riv)+' · ':'')+infxFecha(D.comp.dk):'Sin partidos con minutos por jugador',a:D.comp?btn('Abrir','comp',true):''})]);
   /* ── cada mes ── */
   h+=sec('Cada mes','',[
-    card({ic:'graf',col:'pizarra',t:'El mes en una hoja',d:'Los partidos y lo mejor de Handball AI, el trabajo y cómo ha estado el equipo, contra el mes anterior.',para:[CT,EN,DI],forma:'2 hojas A4 · PDF o imagen',
+    card({ic:'graf',col:'pizarra',t:'El mes en una hoja',d:'Los partidos con sus escudos, el mejor del mes, cómo ha estado el equipo, el trabajo y la carga de cada día, contra el mes anterior.',para:[CT,EN,DI],forma:'3 hojas A4 · PDF o imagen',
       st:D.mes?E(D.mes.txt):'',ahora:D.mesHay,a:btn('Abrir','mes',true)})]);
   /* ── de cada jugador ── */
   h+=sec('De cada jugador','Se abren con el jugador que estés viendo; dentro se cambia.',[
@@ -74189,7 +74310,7 @@ function infxPinta(){
   /* ── la temporada ── */
   const tem=[
     card({ic:'sol',col:'azul',t:'Lo que venimos haciendo',d:'Para el entrenador: cómo hemos trabajado, cómo está el equipo y cada jugador.',para:[EN],forma:'3 hojas A4 · PDF',a:btn('Abrir','ent-inf',true)}),
-    card({ic:'cal',col:'teal',t:'La temporada, semana a semana',d:'La tabla de Cargas › Temporada en papel: la carga de cada día de todas las semanas, con los partidos, su escudo y el marcador.',para:[CT,EN],forma:'A4 · imagen o PDF',a:btn('Abrir','ciclo',true)}),
+    card({ic:'cal',col:'teal',t:'La temporada, semana a semana',d:'La temporada de un vistazo (la curva de la carga con los bloques y cada partido) y la carga de cada día de todas las semanas, mes a mes.',para:[CT,EN],forma:'A4 · imagen o PDF',a:btn('Abrir','ciclo',true)}),
     card({ic:'graf',col:'pizarra',t:'Informe de la temporada',d:'Disponibilidad y lesiones, carga de cada jugador, partidos y minutos, y valoraciones por fase.',para:[DI,CT],forma:'5 hojas A4 · PDF',a:btn('Abrir','tem',true)}),
     card({ic:'hoja',col:'teal',t:'Informe a medida',d:'Los bloques que vayas añadiendo con «Añadir al informe» desde cualquier pantalla, en un documento.',para:[CT,DI],forma:'A4 · PDF',
       st:D.medida?D.medida+(D.medida===1?' bloque añadido':' bloques añadidos'):'Todavía no has añadido ningún bloque',a:btn('Abrir','medida',true)})];
@@ -74259,8 +74380,8 @@ window.infxPinta=infxPinta;window.infxDatos=infxDatos;
    ============================================================ */
 (function(){
 'use strict';
-/*BUILD:2026-12-08.2*/
-const VER_ACTUAL='2026-12-08.2';
+/*BUILD:2026-12-08.3*/
+const VER_ACTUAL='2026-12-08.3';
 window.__BUILD=VER_ACTUAL;
 /* v791 · La marca de ESTE archivo, leída de su propio texto. El 17/11/2026 se
    subió la versión cambiando VER_ACTUAL y no la marca de arriba: el servidor
