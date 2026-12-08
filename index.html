@@ -19926,6 +19926,159 @@ function psVaciar(){
   try{bmHecho('Plantilla vaciada',()=>{psGuarda(lun,r=>{r.obj=antes.obj||'';r.dias=antes.dias||{};});if(PSW.lunes===lun)psPinta();});}catch(x){}
 }
 window.bmPlantillaSemana=bmPlantillaSemana;
+/* ═══ v1019 · EL GASTO CALÓRICO DE LA SEMANA, PARA EL NUTRICIONISTA ═══
+   Daniel, 8/12/2026: con la semana planificada, las calorías que esperamos que
+   gaste cada jugador cada día, para mandar la captura al nutricionista. Arriba
+   la semana (sesiones, intensidad, cardio, contacto y contenidos) y debajo una
+   tabla jugador × día. Lo que se estima, y cómo:
+   · PISTA: lo que gasta cada jugador por minuto (Polar, `kcal/dur`) en sus
+     sesiones de esa misma intensidad programada desde el 1 de julio (con menos
+     de 4, su ritmo de todas sus sesiones; sin ninguna, el del equipo y se marca)
+     × los minutos programados. Validado con las sesiones desde octubre: error
+     típico ±13 % por sesión, igual que corregir por la FC prevista o usar su
+     mediana a secas (se eligió lo más sencillo de explicar).
+   · GIMNASIO: no lleva pulsómetro. Elegido por Daniel: tabla de gasto por
+     actividad (fuerza: 3,5 · 5 · 6 MET según la intensidad) × su peso (su
+     última valoración real) × horas. Se rotula «estimado por tabla».
+   · PARTIDO: elegido por Daniel, no se estima: depende de los minutos.
+   · Su plan individual del día (`calAjDe`) se aplica, y quien está fuera ese
+     día (`NOAV_ST`) no suma. Es el gasto de las SESIONES, no el del día entero. */
+const NK_MET={1:3.5,2:5,3:6};
+const NK={lunes:null,idx:null,dv:null};
+function nkMed(a){a=(a||[]).filter(v=>v!=null&&isFinite(v)).sort((x,y)=>x-y);if(!a.length)return null;const m=(a.length-1)/2;return (a[Math.floor(m)]+a[Math.ceil(m)])/2;}
+function nkIdx(){
+  if(NK.idx&&NK.dv===BM_DV)return NK.idx;
+  const C=STATE.calendar||{},by={},eq={1:[],2:[],3:[]},hoy=dkey(new Date());
+  (STATE.hr||[]).forEach(r=>{
+    if(!r||r.session==='Partido'||!(r.kcal>0)||!(r.dur>20)||!r.dk||r.dk<TEMP_INICIO||r.dk>hoy)return;
+    const ev=(C[r.dk]||[]).filter(e=>e&&e.type==='entreno'&&!(typeof evSP==='function'&&evSP(e)));if(!ev.length)return;
+    const e=ev.reduce((a,b)=>evDur(b)>evDur(a)?b:a),i=evIntens(e)||2,k=r.kcal/r.dur;
+    const P=by[r.name]=by[r.name]||{1:[],2:[],3:[],t:[]};P[i].push(k);P.t.push(k);eq[i].push(k);});
+  const peso={};Object.keys(STATE.players||{}).forEach(n=>{
+    try{const H=((STATE.testHist||{})[n]||[]).filter(s=>s&&s.real&&s.vals&&s.vals.peso>0).sort((x,y)=>String(x.date)<String(y.date)?1:-1);if(H.length)peso[n]=+H[0].vals.peso;}catch(e){}});
+  NK.idx={by,eq,peso,pesoEq:nkMed(Object.values(peso))};NK.dv=BM_DV;return NK.idx;
+}
+/* kcal por minuto de un jugador en una sesión de pista de intensidad i */
+function nkRitmo(n,i){
+  const X=nkIdx(),P=X.by[n];
+  if(P&&P[i].length>=4)return {v:nkMed(P[i]),est:false};
+  if(P&&P.t.length>=4)return {v:nkMed(P.t),est:false};
+  const eq=X.eq[i].length?X.eq[i]:[].concat(X.eq[1],X.eq[2],X.eq[3]);
+  return {v:nkMed(eq)||0,est:true};
+}
+function nkPeso(n){const X=nkIdx();return X.peso[n]?{v:X.peso[n],est:false}:{v:X.pesoEq||85,est:true};}
+function nkEvs(dk){return ((STATE.calendar||{})[dk]||[]).filter(e=>e&&!(typeof evSP==='function'&&evSP(e))).slice().sort((a,b)=>(a.time||'99').localeCompare(b.time||'99'));}
+function nkDia(dk,n){
+  const evs=nkEvs(dk);
+  if(evs.some(evEsPartido))return {par:true};
+  let st=null;try{const s=effectiveStatus(n,dk);st=s&&s.status;}catch(e){}
+  if(st&&NOAV_ST.indexOf(st)>=0)return {fuera:true,st};
+  const aj=CAL_AJ[calAjDe(dk,n)]||CAL_AJ.n;
+  let pista=0,gym=0,est=false;
+  evs.forEach(e=>{const b=evBloque(e);if(!b)return;
+    if(aj.b&&aj.b!==b)return;const f=aj.b?1:aj.f;
+    if(b==='pista'&&e.type==='entreno'){const r=nkRitmo(n,evIntens(e)||2);pista+=r.v*evDur(e)*f;est=est||r.est;}
+    else if(b==='gym'){const p=nkPeso(n);gym+=NK_MET[evIntens(e)||2]*p.v*evDur(e)/60*f;est=est||p.est;}});
+  if(!(pista+gym>0))return {nada:true,aj:aj.f===0};
+  return {pista,gym,tot:pista+gym,est};
+}
+function nkHTML(lunes){
+  const E=bmEsc,mon=dkToDate(lunes),dks=calWeekDks(mon),hoy=dkey(new Date());
+  const DIA=['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'],DC=['D','L','M','X','J','V','S'],mes=k=>CAL_MES[k].toLowerCase();
+  const d0=dkToDate(dks[0]),d6=dkToDate(dks[6]);
+  const tit='Semana del '+d0.getDate()+(d0.getMonth()!==d6.getMonth()?' de '+mes(d0.getMonth()):'')+' al '+d6.getDate()+' de '+mes(d6.getMonth());
+  let ps=[];try{ps=calPartidosDks();}catch(e){}
+  const mil=v=>preMiles(Math.round(v/10)*10);
+  const CARD=['','Poco','Algo','Mucho'];
+  /* ── la semana ── */
+  const cab=[],ses=[],cc=[],cont=[];let minP=0,minG=0;
+  dks.forEach(dk=>{
+    const dd=dkToDate(dk),evs=nkEvs(dk),par=evs.find(evEsPartido),c=psDiaCal(dk);
+    let md='';try{const m=ps.length?calMd(dk,ps):null;md=m&&m.txt&&Math.abs(m.md)<=6?m.txt:'';}catch(e){}
+    cab.push('<div class="ps-d'+(par?' par':'')+(dk===hoy?' nk-hoy':'')+'"><b>'+DIA[dd.getDay()]+'<small>'+dd.getDate()+'/'+(dd.getMonth()+1)+'</small></b>'+(md?'<em>'+md+'</em>':'')+'</div>');
+    let s='';
+    if(par)s='<div class="ps-par">'+(escRival(c.riv)?escRivalHTML(c.riv,26):'')+'<span><b>Partido</b><small>'+E(c.riv||'')+(c.hora?' · '+E(c.hora):'')+'</small></span></div>';
+    else if(!evs.length)s='<span class="nk-v">Sin nada programado</span>';
+    else s=evs.map(e=>{const b=evBloque(e);if(e.type==='descanso')return '<div class="nk-s"><span><b>Descanso</b></span></div>';
+      const i=evIntens(e)||2,dur=evDur(e);if(b==='pista')minP+=dur;else if(b==='gym')minG+=dur;
+      const lab=b==='gym'?'Gimnasio':b==='pista'?'Pista':((CAL_TYPES[e.type]||{}).lab||'Sesión');
+      return '<div class="nk-s"><i style="background:'+CAL_INT[i].col+'"></i><span><b>'+lab+'</b>'+(e.time?' '+E(e.time):'')+'<small>'+dur+'′ · '+CAL_INT[i].lab+'</small></span></div>';}).join('');
+    ses.push('<div class="nk-c">'+s+'</div>');
+    const pis=evs.filter(e=>e.type==='entreno');
+    cc.push('<div class="nk-c nk-cc">'+(par?'<span class="nk-v">partido</span>':pis.length?pis.map(e=>'<span>'+(e.card?'Cardio <b>'+CARD[e.card].toLowerCase()+'</b> · ':'')+'Contacto <b>'+evContacto(e)+'</b></span>').join(''):'<span class="nk-v">—</span>')+'</div>');
+    const ob=[].concat(...pis.map(e=>evObjs(e)));
+    cont.push('<div class="nk-c nk-ob">'+(ob.length?ob.slice(0,3).map(o=>{o=String(o);return '<span>'+E(o.length>36?o.slice(0,35).trim()+'…':o)+'</span>';}).join(''):'<span class="nk-v">—</span>')+'</div>');
+  });
+  const L=(t,s)=>'<div class="nk-l"><b>'+t+'</b>'+(s?'<small>'+s+'</small>':'')+'</div>';
+  const sem='<div class="nk-g nk-sem">'
+    +'<div class="nk-l nk-l0"></div>'+cab.join('')+'<div class="nk-tot nk-l0"><b>Semana</b></div>'
+    +L('Sesiones','hora · minutos · intensidad')+ses.join('')+'<div class="nk-c nk-tot"><span>Pista <b>'+minP+'′</b></span><span>Gimnasio <b>'+minG+'′</b></span></div>'
+    +L('Cardio y contacto','lo que se pide en pista')+cc.join('')+'<div class="nk-c nk-tot"></div>'
+    +L('Contenidos','lo que se trabaja')+cont.join('')+'<div class="nk-c nk-tot"></div>'
+    +'</div>';
+  /* ── las calorías ── */
+  const ns=Object.keys(STATE.players||{}).filter(n=>!(typeof esBaja==='function'&&esBaja(n)));
+  const grp=n=>{const p=(STATE.players[n]||{}).pos;const i=JL_GR.findIndex(g=>g[0]===p);return i<0?9:i;};
+  ns.sort((a,b)=>grp(a)-grp(b)||a.localeCompare(b,'es'));
+  const col=dks.map(()=>[]);let hayEst=false,hayPar=false,hayGymTab=false;
+  const fil=ns.map(n=>{let tot=0;const cel=dks.map((dk,j)=>{const r=nkDia(dk,n);
+      if(r.par){hayPar=true;return '<div class="nk-k nk-k--par">partido</div>';}
+      if(r.fuera)return '<div class="nk-k nk-k--na">fuera</div>';
+      if(r.nada)return '<div class="nk-k nk-k--na">'+(r.aj?'no entrena':'—')+'</div>';
+      tot+=r.tot;col[j].push(r.tot);if(r.est)hayEst=true;if(r.gym>0)hayGymTab=true;
+      return '<div class="nk-k'+(r.gym>0?' nk-k--g':'')+'">'+mil(r.tot)+(r.est?'<sup>*</sup>':'')+'</div>';});
+    return '<div class="nk-n"><b>'+E(cvCorto(n))+'</b><small>'+E(((JL_GR.find(g=>g[0]===(STATE.players[n]||{}).pos)||[])[1])||'')+'</small></div>'+cel.join('')+'<div class="nk-k nk-k--tot">'+(tot>0?mil(tot):'—')+'</div>';});
+  const media=dks.map((dk,j)=>col[j].length?mil(col[j].reduce((a,b)=>a+b,0)/col[j].length):'—');
+  const totEq=ns.length?(()=>{const T=col.map(c=>c.length?c.reduce((a,b)=>a+b,0)/c.length:0).reduce((a,b)=>a+b,0);return T>0?mil(T):'—';})():'—';
+  const tab='<div class="nk-tt"><b>Gasto calórico estimado por jugador</b><span>kcal de las sesiones de cada día'+(hayGymTab?' · los días con gimnasio lo incluyen':'')+'</span></div>'
+    +'<div class="nk-g nk-t"><div class="nk-n nk-h">Jugador</div>'+dks.map(dk=>{const dd=dkToDate(dk);return '<div class="nk-k nk-h">'+DC[dd.getDay()]+' '+dd.getDate()+'</div>';}).join('')+'<div class="nk-k nk-h">Semana</div>'
+    +fil.join('')
+    +'<div class="nk-n nk-eq"><b>Media del equipo</b></div>'+media.map(m=>'<div class="nk-k nk-eq">'+m+'</div>').join('')+'<div class="nk-k nk-k--tot nk-eq">'+totEq+'</div></div>';
+  const hp=(()=>{try{return bmHpSrc(true)||'';}catch(e){return '';}})();
+  const par0=dks.map(dk=>({dk,c:psDiaCal(dk)})).find(x=>x.c.par);
+  return '<section class="bmit-p psem nk" id="nk-hoja">'
+    +'<div class="ps-cab"><img class="ps-esc" src="escudo.png" alt="BM Nava" onerror="this.remove()"><div class="ps-t"><small>Gasto calórico estimado · para el nutricionista</small><b>'+E(tit)+'</b></div>'
+    +(par0?'<div class="ps-prox"><small>Partido de la semana</small><span>'+(escRival(par0.c.riv)?escRivalHTML(par0.c.riv,30):'')+'<b>'+E(par0.c.riv||'Partido')+'</b><em>'+DIA[dkToDate(par0.dk).getDay()].toLowerCase()+' '+(+par0.dk.slice(8))+'/'+(+par0.dk.slice(5,7))+(par0.c.hora?' · '+E(par0.c.hora):'')+'</em></span></div>':'')
+    +(hp?'<img class="ps-hp" src="'+hp+'" alt="Handball Performance">':'')+'</div>'
+    +sem+tab
+    +'<div class="ps-ft"><span><b>Pista</b>: lo que gasta cada uno por minuto con pulsómetro en sesiones de esa intensidad × minutos programados. <b>Gimnasio</b>: tabla de gasto por actividad (fuerza 3,5 · 5 · 6 MET) × su peso, no medido. '
+    +(hayPar?'<b>Partido</b>: no se estima, depende de los minutos. ':'')
+    +'Gasto de las sesiones, no del día entero · ±13 % por sesión'+(hayEst?' · <sup>*</sup> sin datos suyos: los del equipo':'')+'.</span><span>BM Nava</span></div>'
+    +'</section>';
+}
+function nkBarra(){
+  const mon=dkToDate(NK.lunes),d6=dkToDate(dkSumaDias(NK.lunes,6));
+  return '<div class="bmit-bar"><b>Gasto calórico de la semana</b><span class="bim-nav"><button type="button" class="btn ghost" data-nk="-1" aria-label="Semana anterior">‹</button><span>'+mon.getDate()+'/'+(mon.getMonth()+1)+' – '+d6.getDate()+'/'+(d6.getMonth()+1)+'</span><button type="button" class="btn ghost" data-nk="1" aria-label="Semana siguiente">›</button></span>'
+    +'<button type="button" class="btn" data-nk="png"><span class="bil-lg">Imagen</span><span class="bil-co">Imagen</span></button>'
+    +'<button type="button" class="btn ghost" data-nk="print"><span class="bil-lg">Imprimir o PDF</span><span class="bil-co">PDF</span></button>'
+    +'<button type="button" class="btn ghost" data-bmit="x">Cerrar</button></div>';
+}
+function nkPinta(){const v=document.getElementById('bmit');if(!v)return;v.innerHTML=nkBarra()+'<div class="bmit-pages" id="nk-doc">'+nkHTML(NK.lunes)+'</div>';bmItAjusta();}
+function bmGastoSemana(lunes){
+  if(!lunes)lunes=dkey(calWeekStart(new Date()));
+  NK.lunes=lunes;
+  try{document.querySelectorAll('.bmh.on').forEach(x=>bmHojaCierra(x.id));}catch(e){}
+  let v=document.getElementById('bmit');if(!v){v=document.createElement('div');v.id='bmit';v.setAttribute('role','dialog');document.body.appendChild(v);}
+  v.setAttribute('aria-label','Gasto calórico de la semana');
+  nkPinta();v.classList.add('on');document.documentElement.classList.add('bmit-on');
+}
+/* la hoja mide 1123 px: en una ventana más estrecha el visor la centra y asoma por la izquierda,
+   así que mientras se hace la imagen se alinea a la izquierda y se exporta la hoja, no el visor */
+function nkPNG(){const v=document.getElementById('bmit');const pg=v&&v.querySelector('.bmit-pages');const z=pg?pg.style.zoom:'',ai=pg?pg.style.alignItems:'';if(pg){pg.style.zoom='';pg.style.alignItems='flex-start';}
+  const r=exportNodePNG('nk-hoja','gasto_calorico_semana_'+NK.lunes+'.png',{bg:'#ffffff'});
+  const vuelve=()=>{if(pg){pg.style.zoom=z;pg.style.alignItems=ai;}};if(r&&r.then)r.then(vuelve,vuelve);else vuelve();}
+function nkImprimir(){
+  bmPagina('landscape');document.body.classList.add('bmit-print','ps-imp');
+  const z=document.querySelector('#bmit .bmit-pages');const zz=z?z.style.zoom:'';if(z)z.style.zoom='';
+  let hecho=false;const fin=()=>{if(hecho)return;hecho=true;window.removeEventListener('afterprint',fin);document.body.classList.remove('bmit-print','ps-imp');bmPagina(null);if(z)z.style.zoom=zz;};
+  window.addEventListener('afterprint',fin);
+  setTimeout(()=>{try{window.print();}finally{setTimeout(fin,800);}},80);
+}
+document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('#bmit [data-nk]');if(!b)return;const a=b.dataset.nk;
+  if(a==='-1'||a==='1'){NK.lunes=dkSumaDias(NK.lunes,a==='1'?7:-7);nkPinta();return;}
+  if(a==='png'){nkPNG();return;}
+  if(a==='print'){nkImprimir();return;}});
+window.bmGastoSemana=bmGastoSemana;
 /* ═══ v819 · EL INFORME DE LA TEMPORADA, EN PDF ═══
    Daniel, 18/11/2026, propuesta 7. Un documento de club, de varias páginas
    A4, para la directiva o el 50 aniversario: portada, disponibilidad y
@@ -64759,6 +64912,37 @@ html.bmit-on #bm-pila{display:none!important}
   body.bmit-print .ps-ta{background-attachment:scroll!important}
   body.bmit-print::before,body.sa-print::before,body.sescal-print::before,body.iso-print::before{display:none!important}
   body.bmit-print .ps-cab{background:linear-gradient(135deg,#1c2a47 0%,#0e1628 100%)!important}}
+/* v1019 · el gasto calórico de la semana, para el nutricionista (misma hoja apaisada que la plantilla) */
+.nk-g{display:grid;grid-template-columns:132px repeat(7,minmax(0,1fr)) 86px;column-gap:6px}
+.nk-sem{flex:none;margin-bottom:10px}
+.nk-sem .ps-d{min-height:38px;padding:0 7px}.nk .ps-d b{font-size:12.5px}.nk .ps-d em{font-size:9.5px;padding:1px 4px}
+.nk-hoy{box-shadow:inset 0 -2px 0 #3056c4}
+.nk-l{display:flex;flex-direction:column;justify-content:center;gap:2px;border-top:1px solid #e3e6ec;padding:5px 4px 5px 0;min-width:0}
+.nk-l0{border-top:0}
+.nk-l b{font-size:12px;font-weight:800;color:#1d1d1f;white-space:nowrap}.nk-l small{font-size:10px;color:#5b6575;white-space:nowrap}
+.nk-c{border-top:1px solid #e3e6ec;padding:5px 6px;background:#f8f8fa;display:flex;flex-direction:column;justify-content:center;gap:3px;min-width:0}
+.nk-tot{background:#eef1f6;display:flex;flex-direction:column;justify-content:center;gap:2px;padding:5px 8px;font-size:10.5px;color:#3d4757}
+.nk-tot.nk-l0{border-radius:10px 10px 0 0;padding:0 8px}.nk-tot b{color:#1d1d1f;font-weight:800}.nk-tot.nk-l0 b{font-size:12.5px}
+.nk-s{display:flex;align-items:flex-start;gap:5px;min-width:0;font-size:10.5px;color:#3d4757;line-height:1.25}
+.nk-s i{flex:none;width:8px;height:8px;border-radius:50%;margin-top:3px}.nk-s b{color:#1d1d1f;font-weight:700}.nk-s small{display:block;font-size:10px;color:#5b6575}
+.nk-v{font-size:10.5px;color:#6e6e73}
+.nk-cc span{font-size:10.5px;color:#3d4757;line-height:1.3}.nk-cc b{color:#1d1d1f;font-weight:700}
+.nk-ob span{font-size:10.5px;line-height:1.3;color:#1d1d1f}
+.nk-tt{flex:none;display:flex;align-items:baseline;gap:10px;margin:0 0 5px}
+.nk-tt b{font-size:14px;font-weight:800;color:#1d1d1f}.nk-tt span{font-size:10.5px;color:#5b6575}
+.nk-t{flex:none}
+.nk-n{display:flex;align-items:baseline;gap:6px;border-top:1px solid #e3e6ec;padding:2px 4px 2px 0;min-width:0;min-height:18px}
+.nk-n b{font-size:11.5px;font-weight:700;color:#1d1d1f;white-space:nowrap}.nk-n small{font-size:9.5px;color:#6e6e73;white-space:nowrap}
+.nk-k{display:flex;align-items:center;justify-content:center;border-top:1px solid #e3e6ec;font-size:12px;font-weight:700;color:#1d1d1f;background:#f8f8fa;min-width:0}
+.nk-k sup{font-size:8.5px;margin-left:1px;color:#6e6e73}
+.nk-k--g{background:#eef6f5}
+.nk-k--par,.nk-k--na{font-size:10px;font-weight:500;color:#6e6e73}
+.nk-k--par{background:#f1f0f7}
+.nk-k--tot{background:#eef1f6;font-weight:800}
+.nk-h{border-top:0;background:transparent;font-size:10.5px;font-weight:700;color:#5b6575;text-transform:uppercase;min-height:18px;padding-bottom:2px}
+.nk-n.nk-h{align-items:flex-end}
+.nk-eq{border-top:1.5px solid #c4cad5;background:#eef1f6;min-height:22px}
+.nk-n.nk-eq b{font-size:11.5px;font-weight:800}
 /* v1014 · las tarjetas para el móvil: 540 × 675 (1080 × 1350 en la imagen), fuera de la vista mientras se preparan */
 #bm-tj{position:fixed;left:-20000px;top:0;z-index:-1}
 #bm-tj>*{position:absolute;left:0;top:0}
@@ -74618,7 +74802,7 @@ function infxPinta(){
     +(o.st?'<p class="infx-st'+(o.ahora?' infx-st--ya':'')+'">'+o.st+'</p>':'')
     +'<div class="infx-a">'+o.a+'</div></article>';
   const sec=(t,s,cards)=>cards.length?'<section class="infx-s"><div class="infx-sh"><h2>'+t+'</h2>'+(s?'<p>'+s+'</p>':'')+'</div><div class="infx-g">'+cards.join('')+'</div></section>':'';
-  const CT='Cuerpo técnico',EN='Entrenador',JU='Jugador',ME='Médico y fisio',DI='Club';
+  const CT='Cuerpo técnico',EN='Entrenador',JU='Jugador',ME='Médico y fisio',DI='Club',NU='Nutricionista';
   /* ── para mandar ahora ── */
   const ya=[];
   if(D.semHay&&D.sem)ya.push({t:'Informe de la semana',s:D.sem.txt,act:'sem'});
@@ -74642,6 +74826,8 @@ function infxPinta(){
       st:D.sem?'Semana del '+D.sem.txt:'',ahora:D.semHay,a:btn('Abrir','sem',true)}),
     card({ic:'cal',col:'violeta',t:'Plantilla para planificar la semana',d:'La semana en blanco para que el entrenador marque cada día la duración, la intensidad, cuánto corren, cuánto se pegan y los contenidos. Se rellena aquí o a mano, y se imprime.',para:[EN],forma:'1 hoja A4 apaisada · rellenar o imprimir',
       st:'Abre la semana que viene; dentro se cambia',a:btn('Abrir','psem',true)}),
+    card({ic:'hoja',col:'violeta',t:'Gasto calórico de la semana',d:'La semana del calendario y, debajo, las calorías que se espera que gaste cada jugador cada día en las sesiones, según lo que gasta con pulsómetro y su peso en el gimnasio.',para:[NU],forma:'1 hoja A4 apaisada · imagen o PDF',
+      st:'Abre esta semana; dentro se cambia',a:btn('Abrir','kcal',true)}),
     card({ic:'hoja',col:'teal',t:'La semana, para el entrenador',d:'Cada día, lo que pedimos y lo que salió en bajo, medio o alto: intensidad, esfuerzo que notan, cardio, contacto y carga. Sin zonas ni cifras.',para:[EN],forma:'1 hoja A4 · imagen o impresa',
       st:D.lam?'La del calendario: '+D.lam:'',a:btn('Imagen','lamina-ent',true)+btn('Imprimir','lamina-ent-imp')}),
     card({ic:'hoja',col:'teal',t:'Lámina técnica de la semana',d:'Los siete días con lo programado, el objetivo de pulso de cada día y el microciclo, para colgar en la oficina.',para:[CT],forma:'1 hoja A4 · imagen o impresa',
@@ -74701,6 +74887,7 @@ document.addEventListener('click',ev=>{const b=ev.target&&ev.target.closest&&ev.
   else if(a==='previa'&&D.sig)tr(()=>bmPreviaPartido(D.sig.dk));
   else if(a==='previa-doc'&&D.sig)tr(()=>bmInformePrevia(D.sig.dk));
   else if(a==='psem')tr(()=>bmPlantillaSemana());
+  else if(a==='kcal')tr(()=>bmGastoSemana());
   else if(a==='par')tr(()=>bmInformePartido());
   else if(a==='comp')tr(()=>{go('carga');cargasTab('partidos');setTimeout(()=>{const x=document.getElementById('comp-box');if(x)x.scrollIntoView({block:'start'});},400);});
   else if(a==='mes')tr(()=>bmInformeMes());
@@ -74747,8 +74934,8 @@ window.infxPinta=infxPinta;window.infxDatos=infxDatos;
    ============================================================ */
 (function(){
 'use strict';
-/*BUILD:2026-12-08.10*/
-const VER_ACTUAL='2026-12-08.10';
+/*BUILD:2026-12-08.11*/
+const VER_ACTUAL='2026-12-08.11';
 window.__BUILD=VER_ACTUAL;
 /* v791 · La marca de ESTE archivo, leída de su propio texto. El 17/11/2026 se
    subió la versión cambiando VER_ACTUAL y no la marca de arriba: el servidor

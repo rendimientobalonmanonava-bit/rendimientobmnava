@@ -2430,6 +2430,18 @@ Daniel, 8/12/2026: *«una especie de plantilla o de hoja muy sencilla de rellena
 | Lo que NO hace | **No pasa nada al calendario**: es una hoja de trabajo entre el entrenador y el preparador físico. Pasarla al calendario (sesiones con su duración, intensidad, objetivo cardíaco y contacto) sería el paso siguiente, si Daniel lo pide |
 | Comprobado | En la copia de prueba: marcar, escribir y volver a abrir (se guarda todo), la hoja en blanco vacía, el descanso, a 1.440 y a 375 px (nada se sale, botones de 44 px). Con los datos de Daniel, en memoria, el partido del 19/12 en la cabecera. **No se ha visto impresa en papel** |
 
+#### 6.61 El gasto calórico de la semana, para el nutricionista (v1019)
+
+Daniel, 8/12/2026: *«con la estimación que yo te hago de la semana, me gustaría que estimaras las calorías que va a gastar cada jugador cada día para mandarle la captura al nutricionista… establece un poco una correlación… una especie de semana tipo en la que, aparte de venir las intensidades, los contenidos y todo lo que haya, … una parte justo abajo en la que vengan las calorías»*. Preguntado: **el gimnasio por tabla MET** y **el partido fuera**.
+
+| Elemento | Regla |
+|---|---|
+| Dónde vive | `bmGastoSemana(lunes)`: una hoja A4 apaisada (la misma `.bmit-p.psem` de la plantilla, así que hereda sus tamaños exactos, su impresión en horizontal y el 93 % al imprimir) en el visor de los documentos. Informes › Cada semana › «Gasto calórico de la semana» (para «Nutricionista»). Abre en la semana en curso; ‹ › cambia. «Imagen» exporta la hoja (`nkPNG`: la alinea a la izquierda mientras se hace, porque en una ventana estrecha el visor la centra y asomaba cortada) y «Imprimir o PDF» la imprime en horizontal |
+| Arriba, la semana | Del **calendario**: cada sesión con su punto de intensidad (`CAL_INT`), tipo, hora, minutos e intensidad; el cardio pedido (si lo hay) y el contacto de la pista; los contenidos (`evObjs`, recortados en el propio texto a 36 caracteres: con `text-overflow` la imagen desordena el texto) y, a la derecha, los minutos de pista y de gimnasio de la semana. El partido con su escudo |
+| Abajo, las calorías | Una fila por jugador (por puesto, `JL_GR`), una columna por día y la semana; al pie la media del equipo. **Pista**: su ritmo (`kcal/dur` de Polar) en sus sesiones de la misma intensidad programada desde `TEMP_INICIO` (con menos de 4, su ritmo de todas; sin ninguna, el del equipo y con `*`) × los minutos programados (`nkRitmo`). *Validado con las sesiones desde octubre: error típico ±13 % por sesión; corregir por la FC prevista o usar su mediana a secas dan lo mismo y se eligió lo más sencillo de explicar.* **Gimnasio** (elegido por Daniel): MET de fuerza 3,5 · 5 · 6 según la intensidad × su peso (su última valoración real; sin ella, la mediana del equipo y con `*`) × horas, rotulado «tabla de gasto por actividad, no medido». **Partido** (elegido por Daniel): no se estima, dice «partido». Su plan individual del día (`calAjDe`) se aplica; quien está fuera (`NOAV_ST`) dice «fuera». Es el gasto de las **sesiones**, no el del día entero, y lo dice el pie |
+| Ningún dato nuevo | Lee el calendario, Polar, el peso de las valoraciones y los estados; no guarda nada. `NK.idx` se recuerda por `BM_DV` |
+| Comprobado | Con los datos de Daniel, en memoria en su app sin guardar nada: los 16 jugadores, de 3.390 a 6.260 kcal en la semana del 7/12, la media del equipo 5.030. Impreso a PDF con el motor de Safari en A4 horizontal: una hoja. En el móvil, la hoja encogida y los botones a 44 px |
+
 ---
 
 ## 7. Flujo de trabajo
@@ -2463,6 +2475,7 @@ Español neutro, técnico, directo. **Sin adulación.** Daniel especifica requis
 - **La monotonía de la tabla semanal del Calendario en el ORDENADOR** sigue saliendo de `calWeekSummary`, que se salta los días libres (11,58 contra 2,02 del Dashboard en la semana del 26/10). En el móvil ya usa la del Dashboard (v630); en el ordenador no se ha tocado porque Daniel pidió no cambiar nada ahí. Falta que decida si se iguala
 
 **Trabajo pendiente:**
+- **Lo de la v1019** (§6.61): que Daniel mande la imagen del gasto calórico de la semana al nutricionista y le pregunte si le sirve así (sólo las sesiones, sin el gasto del día entero), y si quiere que el partido se estime con los minutos que suele jugar cada uno.
 - **Lo de la v1015–v1017** (§6.60): que Daniel imprima la plantilla de la semana (rellena y en blanco), se la dé a César y diga si le sirve, y si quiere que lo que se rellene pase al calendario.
 - **Lo de la v1011–v1014** (§6.59): que Daniel mande al entrenador las tarjetas del móvil por WhatsApp (el botón «Compartir las N» sólo sale si el aparato comparte archivos: en el iPhone sí; en el navegador de pruebas no se ha podido probar) y la lámina, el informe de la semana, el del partido, la previa y el mes nuevos, y diga si se entienden de un vistazo. **No visto en un teléfono**: compartir varias imágenes a la vez.
 - **Lo de la v1008–v1010** (§6.56–§6.58): que Daniel mande al entrenador la lámina en su versión y el paquete «Entrenador» del informe de la semana, y diga si le sirve; y que mire el informe del partido nuevo tras el próximo partido (el semáforo sale con el parte del día siguiente).
