@@ -11421,7 +11421,7 @@ function lsGuardar(clave,valor){
   }
 }
 /* Nombre legible de cada bloque, para que el aviso diga algo entendible. */
-const LS_NOMBRES={bmnava_vhpick:'Perfil físico · pruebas que se enseñan',bmnava_hai:'Handball AI · partidos',bmnava_haialias:'Handball AI · nombres',bmnava_bloques:'Bloques de la temporada',bmnava_objetivos:'Objetivos individuales',bmnava_cargaprevia:'Carga antes de llegar (estimada)',bmnava_notas:'Notas en los gráficos',bmnava_cal:'Calendario',bmnava_calmeta:'Datos del día',bmnava_calaj:'Plan individual',bmnava_caltpl:'Plantillas de microciclo',
+const LS_NOMBRES={bmnava_plansem:'Plantilla de la semana del entrenador',bmnava_vhpick:'Perfil físico · pruebas que se enseñan',bmnava_hai:'Handball AI · partidos',bmnava_haialias:'Handball AI · nombres',bmnava_bloques:'Bloques de la temporada',bmnava_objetivos:'Objetivos individuales',bmnava_cargaprevia:'Carga antes de llegar (estimada)',bmnava_notas:'Notas en los gráficos',bmnava_cal:'Calendario',bmnava_calmeta:'Datos del día',bmnava_calaj:'Plan individual',bmnava_caltpl:'Plantillas de microciclo',
   bmnava_sessdur:'Duraciones de sesión',bmnava_asist:'Asistencia',bmnava_info:'Datos personales',
   bmnava_meddb:'Médico',bmnava_med:'Ficha médica',bmnava_medlog:'Agenda médica',
   bmnava_physio:'Fisioterapia',bmnava_physiodict:'Diccionario de fisioterapia',
@@ -11448,7 +11448,7 @@ function lsNombre(k){return LS_NOMBRES[k]||LS_NOMBRES_INT[k]||k;}
    sincronización: la sincronización reparte el estado actual entre el staff,
    pero no guarda historia, así que si un bloque se vacía se vacía para todos.
    Esto es lo que permite volver atrás. */
-const BKP_CLAVES=['bmnava_vhpick','bmnava_hai','bmnava_haialias','bmnava_bloques','bmnava_objetivos','bmnava_cargaprevia','bmnava_notas','bmnava_cal','bmnava_calmeta','bmnava_calaj','bmnava_caltpl','bmnava_sessdur','bmnava_asist',
+const BKP_CLAVES=['bmnava_plansem','bmnava_vhpick','bmnava_hai','bmnava_haialias','bmnava_bloques','bmnava_objetivos','bmnava_cargaprevia','bmnava_notas','bmnava_cal','bmnava_calmeta','bmnava_calaj','bmnava_caltpl','bmnava_sessdur','bmnava_asist',
   'bmnava_info','bmnava_meddb','bmnava_med','bmnava_medlog','bmnava_physio','bmnava_physiodict',
   'bmnava_testlog','bmnava_expl','bmnava_hr','bmnava_photos','bmnava_reuniones','bmnava_fisiotpl','bmnava_fisiovisto','bmnava_vendajes','bmnava_nutri',
   /* v504 · volumen de gimnasio de BuilderPro. Se teclea fuera de la app y se
@@ -11616,6 +11616,7 @@ function invRender(){
     {k:'bmnava_objetivos',lab:'Objetivos individuales',            porMes:false},
     {k:'bmnava_cargaprevia',lab:'Carga antes de llegar (estimada)', porMes:false},
     {k:'bmnava_bloques',  lab:'Bloques de la temporada',           porMes:false},
+    {k:'bmnava_plansem',  lab:'Plantilla de la semana del entrenador', porMes:false},
     /* v834 · estaban en la copia de seguridad (§9) pero no aquí, y son datos tecleados a mano */
     {k:'bmnava_iso',      lab:'Pruebas isocinéticas',              porMes:false},
     {k:'bmnava_partidos', lab:'Partidos medidos (Polar)',          porMes:false},
@@ -19766,6 +19767,151 @@ document.addEventListener('click',e=>{const t=e.target&&e.target.closest;if(!t)r
   if(e.target.closest('#bmit [data-tj]')){bmTarjetas();return;}
   const s=e.target.closest('[data-tjs]');if(s){if(s.dataset.tjs==='share')tjCompartir();else tjGuardar();}});
 window.bmTarjetas=bmTarjetas;
+/* ═══ v1015 · LA PLANTILLA DE LA SEMANA, PARA EL ENTRENADOR ═══
+   Daniel, 8/12/2026: «una plantilla muy sencilla de rellenar en la que el
+   entrenador simplemente tenga que rellenar cómo va a ser cada día»: la duración,
+   la intensidad, cuánto corren, cuánto se pegan y los contenidos, con la semana
+   en blanco, para imprimirla y dársela (le gusta el papel) y también para
+   rellenarla en la app. Eligió: A4 apaisada con un día por columna (como la
+   lámina), una sesión de pista con una casilla de gimnasio (el gimnasio lo
+   planifica el preparador), rellenable en la app y guardada por semana, y los
+   contenidos con casillas y líneas. **Las opciones son el vocabulario del
+   calendario**, para poder pasarlo después sin traducir nada: intensidad baja ·
+   media · alta (`CAL_INT`), cuánto corren = el objetivo cardíaco bajo · medio ·
+   alto (`e.card`), cuánto se pegan = el contacto de 1 a 5 (`CAL_CONTACT_LAB`) y
+   la duración en minutos. **Ni un umbral nuevo**: la duración se elige en
+   minutos, no en «corta» o «larga». El partido y el descanso del calendario
+   salen ya puestos. Almacén `bmnava_plansem` (una ficha por semana, id
+   `ps|lunes`, sello `upd`); se lee de nuevo cada vez que se abre y cada vez que
+   se guarda, para no pisar lo que haya llegado de otro equipo. */
+const PS_K='bmnava_plansem';
+const PS_MIN=[45,60,75,90,105,120];
+const PS_CONT=[['ata','Ataque'],['def','Defensa'],['tra','Transiciones'],['sup','Superioridad / inferioridad'],['por','Portería'],['esp','Situaciones especiales']];
+const PSW={lunes:null,blank:false,t:0,pend:{}};
+function psLista(){const L=lsLeer(PS_K,[]);return Array.isArray(L)?L:[];}
+function psFicha(lunes){return psLista().find(r=>r&&r.lunes===lunes)||{id:'ps|'+lunes,lunes,obj:'',dias:{}};}
+function psGuarda(lunes,fn){
+  const L=psLista();let r=L.find(x=>x&&x.lunes===lunes);if(!r){r={id:'ps|'+lunes,lunes,obj:'',dias:{}};L.push(r);}
+  if(!r.dias||typeof r.dias!=='object')r.dias={};
+  fn(r);r.upd=Date.now();
+  if(!lsGuardar(PS_K,L))toast('No se ha podido guardar la plantilla');
+}
+function psDiaCal(dk){
+  const evs=((STATE.calendar||{})[dk]||[]).filter(e=>!evSP(e)),par=evs.find(evEsPartido);
+  return {par,riv:par?seRiv(evRival(par)||''):'',hora:par?(par.time||'').trim():'',desc:!par&&evs.length>0&&evs.every(e=>e.type==='descanso')};
+}
+function psHTML(lunes,blank){
+  const E=bmEsc,R=blank?{obj:'',dias:{}}:psFicha(lunes),mon=dkToDate(lunes),dks=calWeekDks(mon);
+  let ps=[];try{ps=calPartidosDks();}catch(e){}
+  const DIA=['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'],mes=k=>CAL_MES[k].toLowerCase();
+  const d0=dkToDate(dks[0]),d6=dkToDate(dks[6]);
+  const tit='Semana del '+d0.getDate()+(d0.getMonth()!==d6.getMonth()?' de '+mes(d0.getMonth()):'')+' al '+d6.getDate()+' de '+mes(d6.getMonth());
+  const pars=dks.map(dk=>({dk,c:psDiaCal(dk)})).filter(x=>x.c.par);
+  const chip=(dk,k,v,lab,on,cls,sty)=>'<button type="button" class="ps-ch'+(on?' on':'')+(cls?' '+cls:'')+'" data-psc="'+dk+'|'+k+'|'+v+'"'+(sty?' style="'+sty+'"':'')+' aria-pressed="'+(on?'true':'false')+'">'+lab+'</button>';
+  const inp=(dk,k,val,ph,cls)=>'<input class="ps-in'+(cls?' '+cls:'')+'" data-psi="'+dk+'|'+k+'" value="'+E(val||'')+'" placeholder="'+E(ph||'')+'" autocomplete="off">';
+  /* lo que se escribe largo (contenidos, notas) va en un cuadro con renglones: en el papel sale entero y partido en líneas */
+  const ta=(dk,k,val,n)=>'<textarea class="ps-ta" rows="'+n+'" style="height:'+(n*20)+'px" data-psi="'+dk+'|'+k+'" spellcheck="false">'+E(val||'')+'</textarea>';
+  const col=dks.map(dk=>{
+    const c=psDiaCal(dk),D=(R.dias||{})[dk]||{},dd=dkToDate(dk);
+    let md='';try{const m=ps.length?calMd(dk,ps):null;md=m&&m.txt&&Math.abs(m.md)<=6?m.txt:'';}catch(e){}
+    const tipo=c.par?'partido':(D.t||(c.desc?'descanso':''));
+    const off=tipo==='descanso';
+    const cab='<div class="ps-d'+(c.par?' par':'')+'"><b>'+DIA[dd.getDay()]+'<small>'+dd.getDate()+'/'+(dd.getMonth()+1)+'</small></b>'+(md?'<em>'+md+'</em>':'')+'</div>';
+    let ses;
+    if(c.par)ses='<div class="ps-par">'+(escRival(c.riv)?escRivalHTML(c.riv,26):'')+'<span><b>Partido</b><small>'+E(c.riv||'')+(c.hora?' · '+E(c.hora):'')+'</small></span></div>';
+    else ses='<div class="ps-row2">'+chip(dk,'t','entreno','Entreno',tipo==='entreno')+chip(dk,'t','descanso','Descanso',tipo==='descanso')+'</div>'
+      +(off?'<span class="ps-dash">—</span>':'<div class="ps-row2"><label class="ps-lb">Hora</label>'+inp(dk,'h',D.h,'__:__','ps-hora')+'</div>'
+      +'<div class="ps-row2">'+chip(dk,'g','1','＋ Gimnasio',!!D.g,'ps-gym')+'</div>');
+    const fila=(cont)=>'<div class="ps-cell'+(off?' off':'')+'">'+(off?'<span class="ps-dash">—</span>':cont)+'</div>';
+    const parO=c.par?'<div class="ps-cell ps-na"><span>partido</span></div>':null;
+    const dur=parO||fila('<div class="ps-grid3">'+PS_MIN.map(m=>chip(dk,'d',m,m+'′',+D.d===m)).join('')+'</div><div class="ps-row2"><label class="ps-lb">Otra</label>'+inp(dk,'do',D.do,'___′','ps-min')+'</div>');
+    const ints=parO||fila('<div class="ps-row3">'+[1,2,3].map(v=>chip(dk,'i',v,CAL_INT[v].lab,+D.i===v,'ps-int','border-color:'+CAL_INT[v].col+(+D.i===v?';background:'+alrMezcla(CAL_INT[v].col,.8):''))).join('')+'</div>');
+    const card=parO||fila('<div class="ps-row3">'+[[1,'Poco'],[2,'Algo'],[3,'Mucho']].map(x=>chip(dk,'c',x[0],x[1],+D.c===x[0])).join('')+'</div>');
+    const ct=parO||fila('<div class="ps-row5">'+[1,2,3,4,5].map(v=>chip(dk,'k',v,String(v),+D.k===v,'ps-n')).join('')+'</div><small class="ps-kl">'+(D.k?E(CAL_CONTACT_LAB[D.k]||''):'')+'</small>');
+    const cs=Array.isArray(D.cs)?D.cs:[];
+    const cont=off?fila(''):'<div class="ps-cell ps-cont">'+PS_CONT.map(x=>chip(dk,'cs',x[0],'<i></i>'+x[1],cs.indexOf(x[0])>=0,'ps-cb')).join('')
+      +ta(dk,'l',D.l,3)+'</div>';
+    const nota='<div class="ps-cell ps-nota">'+ta(dk,'n',D.n,2)+'</div>';
+    return {cab,ses:'<div class="ps-cell ps-ses">'+ses+'</div>',dur,ints,card,ct,cont,nota};
+  });
+  const L=[['cab',''],['ses','Sesión','pista · hora · gimnasio','cal'],['dur','Duración','minutos de pista','reloj'],['ints','Intensidad','lo dura que es','semaforo'],['card','¿Cuánto corren?','pulsaciones altas · cardio','corazon'],
+    ['ct','¿Cuánto se pegan?','1 nada · 5 como en partido','choque'],['cont','Contenidos','lo que se trabaja','balon'],['nota','Notas','',null]];
+  const grid=L.map(f=>'<div class="ps-lab'+(f[0]==='cab'?' ps-lab0':'')+'">'+(f[3]?alrIco(f[3],ALR.navy,'alr-ic--s'):'')+(f[1]?'<span><b>'+f[1]+'</b>'+(f[2]?'<small>'+f[2]+'</small>':'')+'</span>':'')+'</div>'+col.map(x=>x[f[0]]).join('')).join('');
+  const hp=(()=>{try{return bmHpSrc(true)||'';}catch(e){return '';}})();
+  const par0=pars[0];
+  return '<section class="bmit-p psem">'
+    +'<div class="ps-cab"><img class="ps-esc" src="escudo.png" alt="BM Nava" onerror="this.remove()"><div class="ps-t"><small>Plantilla para planificar la semana</small><b>'+E(tit)+'</b></div>'
+    +(par0?'<div class="ps-prox"><small>Partido de la semana</small><span>'+(escRival(par0.c.riv)?escRivalHTML(par0.c.riv,30):'')+'<b>'+E(par0.c.riv||'Partido')+'</b><em>'+DIA[dkToDate(par0.dk).getDay()].toLowerCase()+' '+(+par0.dk.slice(8))+'/'+(+par0.dk.slice(5,7))+(par0.c.hora?' · '+E(par0.c.hora):'')+'</em></span></div>':'')
+    +(hp?'<img class="ps-hp" src="'+hp+'" alt="Handball Performance">':'')+'</div>'
+    +'<div class="ps-obj"><label>Objetivo de la semana</label>'+inp('obj','obj',R.obj,'','ps-ln')+'</div>'
+    +'<div class="ps-g">'+grid+'</div>'
+    +'<div class="ps-ft"><span>Rodea o marca lo que quieras en cada día; lo que no se marque, se habla. <b>Intensidad</b>: lo dura que es la sesión. <b>¿Cuánto corren?</b>: el tiempo con las pulsaciones altas. <b>¿Cuánto se pegan?</b>: 1 sin contacto · 2 ligero · 3 moderado · 4 alto · 5 juego real. <b>Gimnasio</b>: lo planifica el preparador físico.</span><span>BM Nava</span></div>'
+    +'</section>';
+}
+function psBarra(){
+  const E=bmEsc,mon=dkToDate(PSW.lunes),d6=dkToDate(dkSumaDias(PSW.lunes,6));
+  return '<div class="bmit-bar"><b>Plantilla de la semana</b><span class="bim-nav"><button type="button" class="btn ghost" data-ps="-1" aria-label="Semana anterior">‹</button><span>'+mon.getDate()+'/'+(mon.getMonth()+1)+' – '+d6.getDate()+'/'+(d6.getMonth()+1)+'</span><button type="button" class="btn ghost" data-ps="1" aria-label="Semana siguiente">›</button></span>'
+    +'<button type="button" class="btn ghost" data-ps="vaciar"><span class="bil-lg">Vaciar</span><span class="bil-co">Vaciar</span></button>'
+    +'<button type="button" class="btn ghost" data-ps="blank"><span class="bil-lg">Imprimir en blanco</span><span class="bil-co">En blanco</span></button>'
+    +'<button type="button" class="btn" data-ps="print"><span class="bil-lg">Imprimir rellena</span><span class="bil-co">Imprimir</span></button>'
+    +'<button type="button" class="btn ghost" data-bmit="x">Cerrar</button></div>';
+}
+function psPinta(){
+  const v=document.getElementById('bmit');if(!v)return;
+  const pg=v.querySelector('#ps-doc');
+  const H=psHTML(PSW.lunes,PSW.blank);
+  if(pg){pg.innerHTML=H;}else{v.innerHTML=psBarra()+'<div class="bmit-pages" id="ps-doc">'+H+'</div>';}
+  bmItAjusta();
+}
+function bmPlantillaSemana(lunes){
+  if(!lunes){const m=calWeekStart(new Date());m.setDate(m.getDate()+7);lunes=dkey(m);}
+  PSW.lunes=lunes;PSW.blank=false;
+  try{document.querySelectorAll('.bmh.on').forEach(x=>bmHojaCierra(x.id));}catch(e){}
+  let v=document.getElementById('bmit');if(!v){v=document.createElement('div');v.id='bmit';v.setAttribute('role','dialog');document.body.appendChild(v);}
+  v.setAttribute('aria-label','Plantilla de la semana');
+  v.innerHTML=psBarra()+'<div class="bmit-pages" id="ps-doc">'+psHTML(lunes,false)+'</div>';
+  v.classList.add('on');document.documentElement.classList.add('bmit-on');
+  bmItAjusta();
+}
+function psImprimir(blank){
+  if(blank){PSW.blank=true;psPinta();}
+  const st=document.createElement('style');st.id='ps-page';st.textContent='@media print{@page{size:A4 landscape;margin:0}}';document.head.appendChild(st);
+  document.body.classList.add('bmit-print');const z=document.querySelector('#bmit .bmit-pages');const zz=z?z.style.zoom:'';if(z)z.style.zoom='';
+  let hecho=false;const fin=()=>{if(hecho)return;hecho=true;window.removeEventListener('afterprint',fin);document.body.classList.remove('bmit-print');st.remove();if(z)z.style.zoom=zz;if(blank){PSW.blank=false;psPinta();}};
+  window.addEventListener('afterprint',fin);
+  setTimeout(()=>{try{window.print();}finally{setTimeout(fin,800);}},80);
+}
+document.addEventListener('click',e=>{const t=e.target&&e.target.closest;if(!t)return;
+  const b=e.target.closest('#bmit [data-ps]');
+  if(b||e.target.closest('#bmit [data-psc],#bmit [data-bmit]'))psFlush();
+  if(b){const a=b.dataset.ps;
+    if(a==='-1'||a==='1'){PSW.lunes=dkSumaDias(PSW.lunes,a==='1'?7:-7);PSW.blank=false;const v=document.getElementById('bmit');v.innerHTML=psBarra()+'<div class="bmit-pages" id="ps-doc">'+psHTML(PSW.lunes,false)+'</div>';bmItAjusta();return;}
+    if(a==='print'){psImprimir(false);return;}
+    if(a==='blank'){psImprimir(true);return;}
+    if(a==='vaciar'){psVaciar();return;}
+    return;}
+  const c=e.target.closest('#bmit [data-psc]');
+  if(c&&!PSW.blank){const [dk,k,val]=c.dataset.psc.split('|');
+    psGuarda(PSW.lunes,r=>{const D=r.dias[dk]=r.dias[dk]||{};
+      if(k==='cs'){const L=Array.isArray(D.cs)?D.cs:[];const i=L.indexOf(val);if(i>=0)L.splice(i,1);else L.push(val);D.cs=L;}
+      else if(k==='g'){D.g=!D.g;}
+      else{const nv=(k==='t')?val:+val;if(D[k]===nv||String(D[k])===String(nv))delete D[k];else D[k]=nv;if(k==='d')delete D.do;}});
+    psPinta();}
+});
+/* lo escrito se guarda campo a campo: cada campo pendiente se apunta y se guardan todos juntos
+   (al dejar de escribir, al salir del campo o antes de tocar una casilla), así no se pierde ninguno */
+function psFlush(){clearTimeout(PSW.t);const P=PSW.pend;PSW.pend={};const por={};Object.values(P).forEach(x=>{(por[x.lun]=por[x.lun]||[]).push(x);});
+  Object.keys(por).forEach(lun=>psGuarda(lun,r=>{por[lun].forEach(({dk,k,val})=>{if(dk==='obj'){r.obj=val;return;}const D=r.dias[dk]=r.dias[dk]||{};if(val)D[k]=val;else delete D[k];if(k==='do'&&val)delete D.d;});}));}
+document.addEventListener('input',e=>{const i=e.target&&e.target.closest&&e.target.closest('#bmit [data-psi]');if(!i||PSW.blank)return;
+  const [dk,k]=i.dataset.psi.split('|');PSW.pend[dk+'|'+k]={lun:PSW.lunes,dk,k,val:i.value};
+  clearTimeout(PSW.t);PSW.t=setTimeout(psFlush,450);});
+document.addEventListener('change',e=>{if(e.target&&e.target.closest&&e.target.closest('#bmit [data-psi]'))psFlush();});
+function psVaciar(){
+  if(!bmPregunta('¿Vaciar lo escrito en la plantilla de esta semana? El partido y el descanso del calendario se quedan.',psVaciar))return;
+  const lun=PSW.lunes,antes=JSON.parse(JSON.stringify(psFicha(lun)));psGuarda(lun,r=>{r.obj='';r.dias={};});psPinta();
+  try{bmHecho('Plantilla vaciada',()=>{psGuarda(lun,r=>{r.obj=antes.obj||'';r.dias=antes.dias||{};});if(PSW.lunes===lun)psPinta();});}catch(x){}
+}
+window.bmPlantillaSemana=bmPlantillaSemana;
 /* ═══ v819 · EL INFORME DE LA TEMPORADA, EN PDF ═══
    Daniel, 18/11/2026, propuesta 7. Un documento de club, de varias páginas
    A4, para la directiva o el 50 aniversario: portada, disponibilidad y
@@ -19878,7 +20024,7 @@ function bmSelloHP(cv,el,opts){
       return out;}).catch(()=>cv);
   }catch(e){return Promise.resolve(cv);}
 }
-function bmItAjusta(){try{bmDocLogos(document.getElementById('bmit'));}catch(e){}const pg=document.querySelector('#bmit .bmit-pages');if(!pg)return;const k=Math.min(1,(innerWidth-32)/794);pg.style.zoom=k<1?k.toFixed(3):'';}
+function bmItAjusta(){try{bmDocLogos(document.getElementById('bmit'));}catch(e){}const pg=document.querySelector('#bmit .bmit-pages');if(!pg)return;const W=pg.querySelector('.bmit-p.psem')?1123:794;const k=Math.min(1,(innerWidth-32)/W);pg.style.zoom=k<1?k.toFixed(3):'';}
 function bmItCierra(){const v=document.getElementById('bmit');if(!v||!v.classList.contains('on'))return false;v.classList.remove('on');document.documentElement.classList.remove('bmit-on');return true;}
 document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('#bmit [data-bmit]');if(!b)return;
   if(b.dataset.bmit==='x'){bmItCierra();return;}
@@ -64520,6 +64666,61 @@ html.bmit-on #bm-pila{display:none!important}
 .ipv-p span{display:block;font-size:10.5px;color:#3a3a3c}
 .ipv-p small{display:block;font-size:10px;color:#5b6575}
 .alr-av.alr-av--duda{border-style:dashed}
+/* v1015 · la plantilla de la semana: A4 apaisada, un día por columna (papel: colores fijos) */
+.bmit-p.psem{width:1123px;height:794px;padding:20px 26px 14px;display:flex;flex-direction:column;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.ps-cab{flex:none;display:flex;align-items:center;gap:14px;margin:-20px -26px 10px;padding:10px 26px;color:#fff;background:radial-gradient(circle at 52px 50%,rgba(232,176,75,.3),rgba(232,176,75,0) 90px) no-repeat,linear-gradient(135deg,#1c2a47 0%,#0e1628 100%) no-repeat;border-bottom:3px solid #e8b04b}
+.ps-esc{width:50px;height:50px;object-fit:contain;flex:none}
+.ps-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.ps-t small{font-size:10.5px;font-weight:700;color:#e8b04b;text-transform:uppercase}
+.ps-t b{font-size:24px;line-height:1.1;font-weight:800;color:#fff;white-space:nowrap}
+.ps-prox{flex:none;display:flex;flex-direction:column;gap:2px;padding:6px 14px;border-radius:12px;background:rgba(255,255,255,.08);border:1px solid rgba(232,176,75,.5)}
+.ps-prox small{font-size:9.5px;font-weight:700;color:#e8b04b;text-transform:uppercase}
+.ps-prox span{display:flex;align-items:center;gap:8px}.ps-prox img{width:30px;height:30px;object-fit:contain}
+.ps-prox b{font-size:15px;font-weight:800;color:#fff}.ps-prox em{font-style:normal;font-size:11px;color:rgba(255,255,255,.85)}
+.ps-hp{height:24px;width:auto;flex:none}
+.ps-obj{flex:none;display:flex;align-items:flex-end;gap:10px;margin:0 0 8px}
+.ps-obj label{flex:none;font-size:12px;font-weight:800;color:#1d1d1f}
+.ps-in{display:block;width:100%;min-width:0;box-sizing:border-box;border:0;border-bottom:1px solid #b9c0cc;border-radius:0;background:transparent;font:inherit;font-size:11.5px;color:#1d1d1f;padding:2px 2px;height:20px;outline:none}
+.ps-in:focus{border-bottom-color:#3056c4;background:#f3f6fd}
+.ps-in::placeholder{color:#aeb5c1}
+.ps-g{flex:1;min-height:0;display:grid;grid-template-columns:116px repeat(7,minmax(0,1fr));grid-template-rows:36px auto auto auto auto auto minmax(0,1fr) auto;column-gap:5px}
+.ps-lab{display:flex;align-items:center;gap:7px;border-top:1px solid #e3e6ec;padding:4px 4px 4px 0;min-width:0}
+.ps-lab0{border-top:0}
+.ps-lab span{display:flex;flex-direction:column;min-width:0}.ps-lab b{font-size:12px;font-weight:800;color:#1d1d1f;line-height:1.15}.ps-lab small{font-size:9px;line-height:1.2;color:#5b6575}
+.ps-lab .alr-ic--s{width:22px;height:22px;border-radius:7px}.ps-lab .alr-ic--s svg{width:14px;height:14px}
+.ps-d{display:flex;align-items:center;justify-content:space-between;gap:4px;padding:0 8px;border-radius:9px 9px 0 0;background:#e9ecf2;min-width:0}
+.ps-d b{display:flex;flex-direction:column;font-size:12px;line-height:1.05;font-weight:800;color:#1d1d1f;white-space:nowrap;min-width:0}.ps-d b small{font-size:10px;font-weight:600;color:#5b6575}.ps-d.par b small{color:rgba(255,255,255,.85)}
+.ps-d em{flex:none;font-style:normal;font-size:9.5px;font-weight:800;padding:1px 5px;border-radius:5px;background:#fff;color:#3d4757;white-space:nowrap}
+.ps-d.par{background:linear-gradient(158deg,#3a3a7e 0%,#6f5779 55%,#9d6c79 100%) no-repeat}.ps-d.par b{color:#fff}.ps-d.par em{background:#3056c4;color:#fff}
+.ps-cell{border-top:1px solid #e3e6ec;padding:5px 5px;background:#f8f8fa;display:flex;flex-direction:column;gap:4px;justify-content:center;min-width:0}
+.ps-cell.off{background:#f0f0f3}.ps-dash{color:#aeaeb2;text-align:center;font-size:12px}
+.ps-na{align-items:center;font-size:10.5px;color:#5b6575;background:#f1f0f7}
+.ps-par{display:flex;align-items:center;gap:6px;min-width:0}.ps-par img{width:26px;height:26px;object-fit:contain;flex:none}
+.ps-par span{display:flex;flex-direction:column;min-width:0}.ps-par b{font-size:12px;font-weight:800;color:#1d1d1f}.ps-par small{font-size:10px;color:#5b6575}
+.ps-ch{appearance:none;-webkit-appearance:none;border:1.3px solid #c4cad5;background:#fff;border-radius:999px;padding:2px 4px;font:inherit;font-size:10.5px;font-weight:600;color:#3a3a3c;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:3px;min-height:22px;white-space:nowrap;min-width:0;line-height:1.1}
+.ps-ch.on{background:#1c2a47;border-color:#1c2a47;color:#fff}
+.ps-ch u{display:inline-block;width:7px;height:7px;border-radius:50%;flex:none}
+.ps-row2{display:flex;gap:4px;align-items:center}.ps-row2>.ps-ch{flex:1}
+.ps-row3,.ps-grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px}
+.ps-row5{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px}
+.ps-ch.ps-n{padding:2px 0}
+.ps-ch.ps-int{padding:2px 1px;border-width:1.6px}.ps-ch.ps-int.on{color:#0d1117;font-weight:800}
+.ps-lb{flex:none;font-size:9.5px;font-weight:600;color:#6e6e73}
+.ps-gym.on{background:#1f8a86;border-color:#1f8a86}
+.ps-kl{display:block;min-height:11px;font-size:9px;line-height:1.2;color:#5b6575;text-align:center}
+.ps-cont{justify-content:flex-start;gap:2px}
+.ps-ch.ps-cb{justify-content:flex-start;border:0;background:transparent;border-radius:4px;padding:1px 0;min-height:17px;font-weight:500;color:#1d1d1f;white-space:normal;text-align:left;gap:5px}
+.ps-cb i{flex:none;width:11px;height:11px;box-sizing:border-box;border:1.3px solid #9aa3b2;border-radius:3px;background:#fff;position:relative}
+.ps-ch.ps-cb.on{background:transparent;color:#1d1d1f;font-weight:700}.ps-cb.on i{background:#1c2a47;border-color:#1c2a47}
+.ps-cb.on i::after{content:'';position:absolute;left:3px;top:0;width:3px;height:6px;border:solid #fff;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
+.ps-ta{display:block;width:100%;min-width:0;box-sizing:border-box;border:0;border-radius:0;resize:none;overflow:hidden;background:transparent repeating-linear-gradient(180deg,transparent 0 19px,#b9c0cc 19px 20px);background-attachment:local;font:inherit;font-size:11px;line-height:20px;color:#1d1d1f;padding:0 2px;outline:none;flex:none}
+.ps-ta:focus{background-color:#f3f6fd}
+.ps-cont .ps-ta{margin-top:4px}
+.ps-nota{justify-content:flex-start;gap:6px}
+.ps-row3 .ps-ch{padding:2px 1px;font-size:10px}
+.ps-ft{flex:none;display:flex;justify-content:space-between;gap:16px;margin-top:6px;padding-top:5px;border-top:1px solid #e5e5ea;font-size:9.5px;line-height:1.35;color:#5b6575}
+.ps-ft b{color:#1d1d1f}.ps-ft>span:last-child{flex:none;font-weight:700}
+@media print{body.bmit-print .ps-in{background:transparent!important}body.bmit-print .ps-in::placeholder{color:transparent}}
 /* v1014 · las tarjetas para el móvil: 540 × 675 (1080 × 1350 en la imagen), fuera de la vista mientras se preparan */
 #bm-tj{position:fixed;left:-20000px;top:0;z-index:-1}
 #bm-tj>*{position:absolute;left:0;top:0}
@@ -74385,6 +74586,7 @@ function infxPinta(){
   if(D.semHay&&D.sem)ya.push({t:'Informe de la semana',s:D.sem.txt,act:'sem'});
   if(D.ult&&D.ult.dias<=7)ya.push({t:'Informe del partido',s:(D.ult.riv?E(D.ult.riv)+' · ':'')+infxFecha(D.ult.dk),act:'par'});
   if(D.mesHay&&D.mes)ya.push({t:'El mes en una hoja',s:E(D.mes.txt),act:'mes'});
+  {const dw=new Date().getDay();if(dw===0||dw>=4)ya.push({t:'Plantilla de la semana que viene',s:'para que la rellene el entrenador',act:'psem'});}
   if(D.sig&&D.sig.dias<=6)ya.push({t:'Previa del partido',s:(D.sig.riv?E(D.sig.riv)+' · ':'')+(D.sig.dias===0?'hoy':D.sig.dias===1?'mañana':'en '+D.sig.dias+' días'),act:'previa-doc'});
   if(D.val&&D.val.dk>=dkSumaDias(D.hoy,-7))ya.push({t:'Cartas e informes de la valoración',s:infxFecha(D.val.dk)+' · '+D.val.n+(D.val.n===1?' jugador':' jugadores'),act:'val'});
   let h='';
@@ -74400,6 +74602,8 @@ function infxPinta(){
   h+=sec('Cada semana','',[
     card({ic:'cal',col:'azul',t:'Informe de la semana',d:'Las cargas del equipo, jugador a jugador y el semáforo para el lunes por minutos de partido y readiness.',para:[CT,EN],forma:'3 hojas A4 · PDF o imagen',
       st:D.sem?'Semana del '+D.sem.txt:'',ahora:D.semHay,a:btn('Abrir','sem',true)}),
+    card({ic:'cal',col:'violeta',t:'Plantilla para planificar la semana',d:'La semana en blanco para que el entrenador marque cada día la duración, la intensidad, cuánto corren, cuánto se pegan y los contenidos. Se rellena aquí o a mano, y se imprime.',para:[EN],forma:'1 hoja A4 apaisada · rellenar o imprimir',
+      st:'Abre la semana que viene; dentro se cambia',a:btn('Abrir','psem',true)}),
     card({ic:'hoja',col:'teal',t:'La semana, para el entrenador',d:'Cada día, lo que pedimos y lo que salió en bajo, medio o alto: intensidad, esfuerzo que notan, cardio, contacto y carga. Sin zonas ni cifras.',para:[EN],forma:'1 hoja A4 · imagen o impresa',
       st:D.lam?'La del calendario: '+D.lam:'',a:btn('Imagen','lamina-ent',true)+btn('Imprimir','lamina-ent-imp')}),
     card({ic:'hoja',col:'teal',t:'Lámina técnica de la semana',d:'Los siete días con lo programado, el objetivo de pulso de cada día y el microciclo, para colgar en la oficina.',para:[CT],forma:'1 hoja A4 · imagen o impresa',
@@ -74458,6 +74662,7 @@ document.addEventListener('click',ev=>{const b=ev.target&&ev.target.closest&&ev.
   else if(a==='lamina-ver')tr(()=>{go('cal');calSetMode('semana');});
   else if(a==='previa'&&D.sig)tr(()=>bmPreviaPartido(D.sig.dk));
   else if(a==='previa-doc'&&D.sig)tr(()=>bmInformePrevia(D.sig.dk));
+  else if(a==='psem')tr(()=>bmPlantillaSemana());
   else if(a==='par')tr(()=>bmInformePartido());
   else if(a==='comp')tr(()=>{go('carga');cargasTab('partidos');setTimeout(()=>{const x=document.getElementById('comp-box');if(x)x.scrollIntoView({block:'start'});},400);});
   else if(a==='mes')tr(()=>bmInformeMes());
@@ -74504,8 +74709,8 @@ window.infxPinta=infxPinta;window.infxDatos=infxDatos;
    ============================================================ */
 (function(){
 'use strict';
-/*BUILD:2026-12-08.6*/
-const VER_ACTUAL='2026-12-08.6';
+/*BUILD:2026-12-08.7*/
+const VER_ACTUAL='2026-12-08.7';
 window.__BUILD=VER_ACTUAL;
 /* v791 · La marca de ESTE archivo, leída de su propio texto. El 17/11/2026 se
    subió la versión cambiando VER_ACTUAL y no la marca de arriba: el servidor
