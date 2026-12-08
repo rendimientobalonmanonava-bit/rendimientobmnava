@@ -19876,11 +19876,22 @@ function bmPlantillaSemana(lunes){
   v.classList.add('on');document.documentElement.classList.add('bmit-on');
   bmItAjusta();
 }
+/* v1018 · La orientación del papel al imprimir. Las reglas `@page` no se pueden
+   atar a una clase, y gana la ÚLTIMA de la hoja: la vertical de los documentos
+   del visor (v819) iba después de las apaisadas y mandaba en todas, así que la
+   plantilla, la lámina A4 de la semana, la de umbrales y el informe isocinético
+   salían en vertical y cortados. Quien imprime pone la suya al FINAL del body
+   mientras dura la impresión y la quita al acabar. */
+function bmPagina(o){let st=document.getElementById('bm-pagina');
+  if(!o){if(st)st.remove();return;}
+  if(!st){st=document.createElement('style');st.id='bm-pagina';}
+  st.textContent='@media print{@page{size:A4 '+o+';margin:0}}';document.body.appendChild(st);}
+window.bmPagina=bmPagina;
 function psImprimir(blank){
   if(blank){PSW.blank=true;psPinta();}
-  const st=document.createElement('style');st.id='ps-page';st.textContent='@media print{@page{size:A4 landscape;margin:0}}';document.head.appendChild(st);
-  document.body.classList.add('bmit-print');const z=document.querySelector('#bmit .bmit-pages');const zz=z?z.style.zoom:'';if(z)z.style.zoom='';
-  let hecho=false;const fin=()=>{if(hecho)return;hecho=true;window.removeEventListener('afterprint',fin);document.body.classList.remove('bmit-print');st.remove();if(z)z.style.zoom=zz;if(blank){PSW.blank=false;psPinta();}};
+  bmPagina('landscape');
+  document.body.classList.add('bmit-print','ps-imp');const z=document.querySelector('#bmit .bmit-pages');const zz=z?z.style.zoom:'';if(z)z.style.zoom='';
+  let hecho=false;const fin=()=>{if(hecho)return;hecho=true;window.removeEventListener('afterprint',fin);document.body.classList.remove('bmit-print','ps-imp');bmPagina(null);if(z)z.style.zoom=zz;if(blank){PSW.blank=false;psPinta();}};
   window.addEventListener('afterprint',fin);
   setTimeout(()=>{try{window.print();}finally{setTimeout(fin,800);}},80);
 }
@@ -20031,8 +20042,8 @@ function bmItAjusta(){try{bmDocLogos(document.getElementById('bmit'));}catch(e){
 function bmItCierra(){const v=document.getElementById('bmit');if(!v||!v.classList.contains('on'))return false;v.classList.remove('on');document.documentElement.classList.remove('bmit-on');return true;}
 document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('#bmit [data-bmit]');if(!b)return;
   if(b.dataset.bmit==='x'){bmItCierra();return;}
-  document.body.classList.add('bmit-print');const z=document.querySelector('#bmit .bmit-pages');const zz=z?z.style.zoom:'';if(z)z.style.zoom='';
-  setTimeout(()=>{window.print();setTimeout(()=>{document.body.classList.remove('bmit-print');if(z)z.style.zoom=zz;},400);},60);});
+  document.body.classList.add('bmit-print');bmPagina('portrait');const z=document.querySelector('#bmit .bmit-pages');const zz=z?z.style.zoom:'';if(z)z.style.zoom='';
+  setTimeout(()=>{window.print();setTimeout(()=>{document.body.classList.remove('bmit-print');bmPagina(null);if(z)z.style.zoom=zz;},400);},60);});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.getElementById('bmit')&&document.getElementById('bmit').classList.contains('on')){e.preventDefault();e.stopPropagation();bmItCierra();}},true);
 window.addEventListener('resize',()=>{if(document.querySelector('#bmit.on'))bmItAjusta();},{passive:true});
 window.bmInformeTemporada=bmInformeTemporada;
@@ -47965,8 +47976,8 @@ function isoPNG(){
 /* A4 apaisado de verdad: la clase en el body es lo que activa el @media print,
    y se quita al terminar para no dejar la app en blanco si el usuario cancela. */
 function isoImprimir(){
-  document.body.classList.add('iso-print');
-  const limpiar=()=>{document.body.classList.remove('iso-print');window.removeEventListener('afterprint',limpiar);};
+  document.body.classList.add('iso-print');try{bmPagina('landscape');}catch(e){}
+  const limpiar=()=>{document.body.classList.remove('iso-print');try{bmPagina(null);}catch(e){}window.removeEventListener('afterprint',limpiar);};
   window.addEventListener('afterprint',limpiar);
   setTimeout(()=>{try{window.print();}finally{setTimeout(limpiar,1200);}},30);
 }
@@ -52711,16 +52722,16 @@ function calSemanaA4PNG(){
    para no dejar la aplicación en blanco si se cancela el diálogo. */
 /* v764 · la lámina de umbrales se imprime con su clase, que se quita al terminar */
 function sesCalA4Imprimir(){
-  document.body.classList.add('sescal-print');
-  const limpiar=()=>{document.body.classList.remove('sescal-print');window.removeEventListener('afterprint',limpiar);};
+  document.body.classList.add('sescal-print');try{bmPagina('landscape');}catch(e){}
+  const limpiar=()=>{document.body.classList.remove('sescal-print');try{bmPagina(null);}catch(e){}window.removeEventListener('afterprint',limpiar);};
   window.addEventListener('afterprint',limpiar);
   setTimeout(()=>{try{window.print();}finally{setTimeout(limpiar,1200);}},30);
 }
 window.sesCalA4Imprimir=sesCalA4Imprimir;
 function calSemanaA4Imprimir(){
   const m=calSemanaA4Montar();
-  document.body.classList.add('sa-print');
-  const limpiar=()=>{document.body.classList.remove('sa-print');
+  document.body.classList.add('sa-print');try{bmPagina('landscape');}catch(e){}
+  const limpiar=()=>{document.body.classList.remove('sa-print');try{bmPagina(null);}catch(e){}
     if(m)try{m.cerrar();}catch(e){}
     window.removeEventListener('afterprint',limpiar);};
   window.addEventListener('afterprint',limpiar);
@@ -64722,17 +64733,32 @@ html.bmit-on #bm-pila{display:none!important}
 /* los rótulos y campos de la app llevan margen y alto mínimo propios (14 px arriba, 44 px en el móvil): en la hoja, fuera */
 .bmit-p.psem label{margin:0;padding:0}
 #bmit .bmit-p.psem .ps-in{min-height:0;margin:0}#bmit .bmit-p.psem .ps-ta{min-height:0;margin:auto 0 0}
+/* v1018 · la hoja es papel: en modo oscuro las reglas generales de los campos les ponían fondo oscuro y quitaban los renglones (al imprimir salían bloques negros) */
+#bmit .bmit-p.psem .ps-in{background:transparent!important;color:#1d1d1f!important;border-color:#b9c0cc!important;box-shadow:none!important}
+#bmit .bmit-p.psem .ps-ta{background:repeating-linear-gradient(180deg,#f8f8fa 0 19px,#b9c0cc 19px 20px)!important;color:#1d1d1f!important;border:0!important;box-shadow:none!important}
+#bmit .bmit-p.psem .ps-in:focus{background-color:#f3f6fd!important}
+#bmit .bmit-p.psem .ps-ta:focus{background:repeating-linear-gradient(180deg,#f3f6fd 0 19px,#b9c0cc 19px 20px)!important}
 .ps-ch.ps-cb{justify-content:flex-start;align-items:flex-start;border:0;background:transparent;border-radius:4px;padding:0;min-height:0;font-size:11.5px;font-weight:500;line-height:1.2;color:#1d1d1f;white-space:normal;text-align:left;gap:6px}
 .ps-cb i{flex:none;width:12px;height:12px;margin-top:1px;box-sizing:border-box;border:1.3px solid #9aa3b2;border-radius:3px;background:#fff;position:relative}
 .ps-ch.ps-cb.on{background:transparent;color:#1d1d1f;font-weight:700}.ps-cb.on i{background:#1c2a47;border-color:#1c2a47}
 .ps-cb.on i::after{content:'';position:absolute;left:3.2px;top:.6px;width:3px;height:6px;border:solid #fff;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
-.ps-ta{display:block;width:100%;min-width:0;box-sizing:border-box;border:0;border-radius:0;resize:none;overflow:hidden;background:transparent repeating-linear-gradient(180deg,transparent 0 19px,#b9c0cc 19px 20px);background-attachment:local;font:inherit;font-size:11.5px;line-height:20px;color:#1d1d1f;padding:0 2px;outline:none;flex:none}
+.ps-ta{-webkit-appearance:none;appearance:none;display:block;width:100%;min-width:0;box-sizing:border-box;border:0;border-radius:0;resize:none;overflow:hidden;background:transparent repeating-linear-gradient(180deg,transparent 0 19px,#b9c0cc 19px 20px);background-attachment:local;font:inherit;font-size:11.5px;line-height:20px;color:#1d1d1f;padding:0 2px;outline:none;flex:none}
 .ps-ta:focus{background-color:#f3f6fd}
 .ps-cont .ps-ta{margin-top:auto}
 .ps-ft{flex:none;display:flex;justify-content:space-between;align-items:flex-end;gap:24px;margin-top:8px;padding-top:6px;border-top:1px solid #e5e5ea;font-size:10.5px;line-height:1.4;color:#5b6575}
 .ps-ft>span:first-child{text-wrap:balance}
 .ps-ft b{color:#1d1d1f}.ps-ft>span:last-child{flex:none;font-weight:700}
-@media print{body.bmit-print .ps-in,body.bmit-print .ps-ta{background-color:transparent!important}}
+@media print{body.bmit-print .ps-in,body.bmit-print .ps-ta{background-color:transparent!important}
+  /* v1018 · Safari, al imprimir, cuenta un píxel como 0,8 puntos del papel (Chrome, 0,75):
+     la hoja de 1123 px no le cabía en el A4 y se cortaba. Al 93 % (1044 × 738 px) entra en los dos. */
+  body.bmit-print.ps-imp .bmit-p.psem{zoom:.93;margin:0 auto!important}
+  /* el alto mínimo de la app (100vh) dejaba una segunda hoja en blanco */
+  body.bmit-print.ps-imp{min-height:0!important}
+  /* y pinta en negro los degradados con tramos transparentes (los renglones llevan el gris
+     de la casilla) y como un bloque el brillo radial de la cabecera */
+  body.bmit-print .ps-ta{background-attachment:scroll!important}
+  body.bmit-print::before,body.sa-print::before,body.sescal-print::before,body.iso-print::before{display:none!important}
+  body.bmit-print .ps-cab{background:linear-gradient(135deg,#1c2a47 0%,#0e1628 100%)!important}}
 /* v1014 · las tarjetas para el móvil: 540 × 675 (1080 × 1350 en la imagen), fuera de la vista mientras se preparan */
 #bm-tj{position:fixed;left:-20000px;top:0;z-index:-1}
 #bm-tj>*{position:absolute;left:0;top:0}
@@ -74721,8 +74747,8 @@ window.infxPinta=infxPinta;window.infxDatos=infxDatos;
    ============================================================ */
 (function(){
 'use strict';
-/*BUILD:2026-12-08.9*/
-const VER_ACTUAL='2026-12-08.9';
+/*BUILD:2026-12-08.10*/
+const VER_ACTUAL='2026-12-08.10';
 window.__BUILD=VER_ACTUAL;
 /* v791 · La marca de ESTE archivo, leída de su propio texto. El 17/11/2026 se
    subió la versión cambiando VER_ACTUAL y no la marca de arriba: el servidor
