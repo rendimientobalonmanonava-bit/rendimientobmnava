@@ -19565,7 +19565,7 @@ function iptHTML(dk,L,S,rd0){
   if(!p2)p2='<p class="isw-lead">Todavía no hay partes de la mañana siguiente: esta hoja se completa con ellos.</p>';
   const pags=[{t:'BM Nava – '+riv,s:'Cómo acabaron · '+fecha,c:p1},{t:'Cómo se levantaron',s:'BM Nava – '+riv+' · antes y después',c:p2},{t:'Jugador a jugador',s:'BM Nava – '+riv+' · la cifra de cada uno',c:p3}];
   return '<div class="bmit-bar"><b>Informe del partido</b><span class="bim-nav"><button type="button" class="btn ghost" data-ipt="'+(L[ix-1]||'')+'"'+(ix>0?'':' disabled')+' aria-label="Partido anterior">‹</button><span>'+E(riv)+' · '+d.getDate()+'/'+(d.getMonth()+1)+'</span><button type="button" class="btn ghost" data-ipt="'+(L[ix+1]||'')+'"'+(ix>=0&&ix<L.length-1?'':' disabled')+' aria-label="Partido siguiente">›</button></span>'
-    +'<button type="button" class="btn ghost" data-ipt-png="1"><span class="bil-lg">Exportar imagen</span><span class="bil-co">Imagen</span></button><button type="button" class="btn" data-bmit="print"><span class="bil-lg">Imprimir o guardar en PDF</span><span class="bil-co">PDF</span></button><button type="button" class="btn ghost" data-bmit="x">Cerrar</button></div>'
+    +'<button type="button" class="btn ghost" data-tj="1"><span class="bil-lg">Tarjetas para el móvil</span><span class="bil-co">Móvil</span></button><button type="button" class="btn ghost" data-ipt-png="1"><span class="bil-lg">Exportar imagen</span><span class="bil-co">Imagen</span></button><button type="button" class="btn" data-bmit="print"><span class="bil-lg">Imprimir o guardar en PDF</span><span class="bil-co">PDF</span></button><button type="button" class="btn ghost" data-bmit="x">Cerrar</button></div>'
     +'<div class="bmit-pages" id="bmip-doc">'+pags.map((p,i)=>'<section class="bmit-p bie isw ipt">'+alrCab({eyebrow:'Informe del partido',titulo:p.t,sub:p.s,riv:riv==='el rival'?'':riv,res:res?res.t:''})
       +'<div class="bmit-c"><div class="bie-in">'+p.c+'</div></div><div class="bmit-ft"><span>BM Nava · Informe del partido · '+E(riv)+' · '+d.getDate()+'/'+(d.getMonth()+1)+'</span><span>'+(i+1)+' / '+pags.length+'</span></div></section>').join('')+'</div>';
 }
@@ -19653,7 +19653,7 @@ async function bmInformePrevia(dk){
   let R;try{R=ipvHTML(dk);}catch(err){console.error('bmnava · previa en hoja',err);toast('No he podido montar la previa');return;}
   const E=bmEsc;
   v.innerHTML='<div class="bmit-bar"><b>Previa del partido</b><span>'+E(R.rv||'Partido')+' · '+E(R.fecha)+'</span>'
-    +'<button type="button" class="btn ghost" data-ipv-png="1"><span class="bil-lg">Exportar imagen</span><span class="bil-co">Imagen</span></button><button type="button" class="btn" data-bmit="print"><span class="bil-lg">Imprimir o guardar en PDF</span><span class="bil-co">PDF</span></button><button type="button" class="btn ghost" data-bmit="x">Cerrar</button></div>'
+    +'<button type="button" class="btn ghost" data-tj="1"><span class="bil-lg">Tarjetas para el móvil</span><span class="bil-co">Móvil</span></button><button type="button" class="btn ghost" data-ipv-png="1"><span class="bil-lg">Exportar imagen</span><span class="bil-co">Imagen</span></button><button type="button" class="btn" data-bmit="print"><span class="bil-lg">Imprimir o guardar en PDF</span><span class="bil-co">PDF</span></button><button type="button" class="btn ghost" data-bmit="x">Cerrar</button></div>'
     +'<div class="bmit-pages" id="ipv-doc"><section class="bmit-p bie isw ipv">'+alrCab({eyebrow:'Previa del partido',titulo:'BM Nava – '+(R.rv||'Partido'),sub:R.fecha.charAt(0).toUpperCase()+R.fecha.slice(1)+' · cómo llegamos',riv:R.rv})
     +'<div class="bmit-c"><div class="bie-in">'+R.c+'</div></div><div class="bmit-ft"><span>BM Nava · Previa del partido · '+E(R.rv||'')+' · '+E(R.fecha)+'</span><span>1 / 1</span></div></section></div>';
   v.classList.add('on');document.documentElement.classList.add('bmit-on');
@@ -19663,6 +19663,109 @@ function bmInformePreviaPNG(){const v=document.getElementById('bmit');const pg=v
   const r=exportNodePNG('ipv-doc','previa_'+(BMIPV.dk||dkey(REF()))+'.png',{bg:'#e9e9ee'});const vuelve=()=>{if(pg)pg.style.zoom=z;};if(r&&r.then)r.then(vuelve,vuelve);else vuelve();}
 document.addEventListener('click',e=>{if(e.target&&e.target.closest&&e.target.closest('#bmit [data-ipv-png]'))bmInformePreviaPNG();});
 window.bmInformePrevia=bmInformePrevia;window.bmInformePreviaPNG=bmInformePreviaPNG;
+/* ═══ v1014 · TARJETAS PARA EL MÓVIL ═══
+   Daniel, 8/12/2026, propuesta 4 de la tanda de los informes del entrenador:
+   lo que se manda por WhatsApp se lee en un teléfono, y una hoja A4 entera
+   obliga a ampliar. Cada informe del entrenador (la semana, el partido, la
+   previa y el mes) se parte en **tarjetas de 1080 × 1350** (el 4:5 que el
+   teléfono enseña entero), cada una con una sola idea, la cabecera del club y su
+   número. **No calcula nada ni pinta nada nuevo**: cada tarjeta lleva una COPIA
+   de los bloques que el documento ya ha pintado, a escala, así que la tarjeta y
+   la hoja no pueden decir cosas distintas. Se preparan todas y salen juntas en
+   una hoja, con «Compartir» (todas a la vez, el teléfono las manda en un solo
+   mensaje) y «Guardar»: compartir necesita un toque, por eso no sale solo. */
+const TJ_CFG={
+  'isw-doc':{nom:'Informe de la semana',cards:[
+    {t:'La semana',pg:'#isw-ent',w:540,sel:['.alr-claves','.ise2-an']},
+    {t:'Día a día',pg:'#isw-ent',w:682,sel:['.ise2','.ise2-ley']},
+    {t:'De cara al lunes',pg:'#isw-sem',w:682,sel:['.alr-rep','.alr-plano']},
+    {t:'Cómo empezar la semana',pg:'#isw-sem',w:560,sel:['.isw-grp']}]},
+  'bmip-doc':{nom:'Informe del partido',cards:[
+    {t:'Cómo acabaron',pg:0,w:560,sel:['.ipt2-por','.alr-claves']},
+    {t:'Cómo están',pg:0,w:682,sel:['.alr-plano']},
+    {t:'Los próximos días',pg:0,w:560,sel:['.isw-grp']},
+    {t:'Antes y después',pg:1,w:682,sel:['.alr-pend']},
+    {t:'Tras cada partido',pg:1,w:682,sel:['.alr-linea']}]},
+  'ipv-doc':{nom:'Previa del partido',cards:[
+    {t:'Cómo llegamos',pg:0,w:560,sel:['.ipt2-por','.alr-claves']},
+    {t:'La plantilla en la pista',pg:0,w:600,sel:['.ipv-c','.ipv-ley']},
+    {t:'En duda y fuera',pg:0,w:320,sel:['.ipv-ls']}]},
+  'bim-doc':{nom:'El mes en una hoja',cards:[
+    {t:'Los partidos',pg:0,w:360,sel:['.bim2-racha']},
+    {t:'El mes',pg:0,w:600,sel:['.bim2-hero']},
+    {t:'Los que más rindieron',pg:0,w:560,sel:['.bim-top','.bim-dest']}]}};
+const BMTJ={on:false,files:[],urls:[]};
+function tjMontar(doc,cfg){
+  const pages=[...doc.querySelectorAll('.bmit-p')];
+  const host=document.createElement('div');host.id='bm-tj';document.body.appendChild(host);
+  const hp=(()=>{try{return bmHpSrc()||window.__LOGO_HP__||'';}catch(e){return '';}})();
+  const cards=[];
+  cfg.cards.forEach(c=>{
+    const pg=typeof c.pg==='number'?pages[c.pg]:doc.querySelector(c.pg);if(!pg)return;
+    const bl=[];c.sel.forEach(s=>pg.querySelectorAll('.bie-in '+s).forEach(n=>{if(!bl.some(b=>b.contains(n)))bl.push(n);}));
+    if(!bl.length)return;
+    const vs=pg.querySelector('.alr-cab-vs'),sub=pg.querySelector('.alr-cab-t>b');
+    const el=document.createElement('section');el.className=pg.className.replace(/\bbmit-p\b/,'').trim()+' bmit-p tj';el.id='bm-tj-'+cards.length;
+    el.innerHTML='<div class="tj-cab"><img class="tj-esc" src="escudo.png" alt="BM Nava"><div class="tj-t"><small>'+bmEsc(cfg.nom)+(sub?' · '+bmEsc(sub.textContent):'')+'</small><b>'+bmEsc(c.t)+'</b></div>'+(vs?vs.outerHTML:'')+'</div>'
+      +'<div class="tj-b"></div>'
+      +'<div class="tj-ft"><span>BM Nava · '+bmEsc(cfg.nom)+'</span><span class="tj-n"></span>'+(hp?'<img src="'+hp+'" alt="Handball Performance">':'')+'</div>';
+    /* el contenido va aparte, a su tamaño de la hoja: se compone después en el lienzo (html2canvas no aplica bien una escala dentro de la tarjeta) */
+    const src=document.createElement('section');src.className=el.className.replace(/\btj\b/,'tj-src');src.id=el.id+'-s';
+    /* la marca de Handball Performance va en la tarjeta: ésta la lleva oculta para que el exportador no le añada su franja */
+    src.innerHTML='<img alt="Handball Performance" src="'+(hp||'')+'" style="display:none">';
+    const inn=document.createElement('div');inn.className='tj-in';inn.style.width=(c.w||682)+'px';src.appendChild(inn);src.style.width=((c.w||682)+32)+'px';
+    bl.forEach(n=>{const k=n.cloneNode(true);k.removeAttribute('id');k.querySelectorAll('[id]').forEach(x=>x.removeAttribute('id'));inn.appendChild(k);});
+    host.appendChild(el);host.appendChild(src);el._src=src;cards.push(el);});
+  cards.forEach((el,i)=>{el.querySelector('.tj-n').textContent=(i+1)+' / '+cards.length;});
+  return {host,cards};
+}
+/* cada captura pasa por `exportNodePNG`, el único sitio por donde se exporta (§9): traduce los colores que html2canvas no lee y poda el documento */
+function tjCaptura(el){return new Promise((res,rej)=>{const o=window.bmEntregaPNG;let got=null;window.bmEntregaPNG=function(cv){got=cv;};
+  let p;try{p=exportNodePNG(el.id,'tarjeta.png',{bg:'#ffffff',__ya:true,alto:Math.max(1000,el.offsetHeight+40)});}catch(e){window.bmEntregaPNG=o;rej(e);return;}
+  Promise.resolve(p).then(()=>{window.bmEntregaPNG=o;got?res(got):rej(new Error('sin imagen'));},e=>{window.bmEntregaPNG=o;rej(e);});});}
+/* el contenido, escalado para que quepa entero en el cuerpo de la tarjeta */
+function tjCompone(F,C){
+  const ctx=F.getContext('2d'),bx=32,by=(78+16)*2,bw=F.width-2*bx,bh=F.height-by-(34+10)*2;
+  const k=Math.min(1.7,bw/C.width,bh/C.height),w=C.width*k,hh=C.height*k;
+  /* html2canvas deja en el contexto su escala y su traslación (la tarjeta se prepara fuera de la vista): se reinician */
+  ctx.setTransform(1,0,0,1,0,0);ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
+  ctx.drawImage(C,(F.width-w)/2,by+Math.max(0,(bh-hh)*.42),w,hh);return F;
+}
+async function bmTarjetas(){
+  if(BMTJ.on)return;
+  const v=document.getElementById('bmit'),doc=v&&v.querySelector('.bmit-pages');const cfg=doc&&TJ_CFG[doc.id];
+  if(!cfg){toast('Este informe no tiene tarjetas para el móvil');return;}
+  BMTJ.on=true;const btn=v.querySelector('[data-tj]');if(btn){btn.disabled=true;btn.dataset.txt=btn.innerHTML;btn.textContent='Preparando…';}
+  const pg=v.querySelector('.bmit-pages'),z=pg?pg.style.zoom:'';if(pg)pg.style.zoom='';
+  let M=null;const cvs=[];
+  try{
+    M=tjMontar(doc,cfg);if(pg)pg.style.zoom=z;
+    if(!M.cards.length){toast('No hay nada que poner en las tarjetas todavía');return;}
+    try{await Promise.all([...M.host.querySelectorAll('img')].map(im=>im.complete?null:(im.decode?im.decode().catch(()=>{}):null)));}catch(e){}
+    try{if(document.fonts&&document.fonts.ready)await document.fonts.ready;}catch(e){}
+    await new Promise(r=>setTimeout(r,60));
+    for(let i=0;i<M.cards.length;i++){
+      try{const Fr=await tjCaptura(M.cards[i]),Co=await tjCaptura(M.cards[i]._src);cvs.push(tjCompone(Fr,Co));}catch(e){console.error('bmnava · tarjeta',e);}
+      if(btn)btn.textContent=(i+1)+' de '+M.cards.length+'…';}
+  }catch(err){console.error('bmnava · tarjetas para el móvil',err);toast('No he podido preparar las tarjetas');}
+  finally{try{M&&M.host.remove();}catch(e){}if(pg)pg.style.zoom=z;BMTJ.on=false;if(btn){btn.disabled=false;btn.innerHTML=btn.dataset.txt||'Tarjetas';}}
+  if(!cvs.length)return;
+  const base=(cfg.nom.toLowerCase().replace(/[^a-záéíóúñ0-9]+/gi,'_').normalize('NFD').replace(/[̀-ͯ]/g,''))+'_'+dkey(new Date());
+  const files=await Promise.all(cvs.map((cv,i)=>new Promise(r=>cv.toBlob(b=>r(b?new File([b],base+'_'+(i+1)+'.png',{type:'image/png'}):null),'image/png'))));
+  BMTJ.urls.forEach(u=>{try{URL.revokeObjectURL(u);}catch(e){}});
+  BMTJ.files=files.filter(Boolean);BMTJ.urls=BMTJ.files.map(f=>URL.createObjectURL(f));
+  const puede=!!(navigator.canShare&&(()=>{try{return navigator.canShare({files:BMTJ.files});}catch(e){return false;}})());
+  bmHoja({id:'tj',titulo:BMTJ.files.length+(BMTJ.files.length===1?' tarjeta':' tarjetas')+' para el móvil',clase:'bmtj-h',
+    html:'<p class="bmtj-p">'+bmEsc(cfg.nom)+' en tarjetas de 1080 × 1350, para mandarlas por WhatsApp: se ven enteras en el teléfono sin ampliar.</p>'
+      +'<div class="bmtj-g">'+BMTJ.urls.map((u,i)=>'<img src="'+u+'" alt="Tarjeta '+(i+1)+'">').join('')+'</div>'
+      +'<div class="bmtj-a">'+(puede?'<button type="button" class="btn" data-tjs="share">Compartir las '+BMTJ.files.length+'</button>':'')+'<button type="button" class="btn'+(puede?' ghost':'')+'" data-tjs="save">Guardar las '+BMTJ.files.length+'</button></div>'});
+}
+async function tjCompartir(){try{await navigator.share({files:BMTJ.files});}catch(e){if(e&&e.name!=='AbortError')toast('No se ha podido compartir: '+(e&&e.name||'error'));}}
+function tjGuardar(){BMTJ.files.forEach((f,i)=>setTimeout(()=>{const a=document.createElement('a');a.href=BMTJ.urls[i];a.download=f.name;document.body.appendChild(a);a.click();a.remove();},i*350));}
+document.addEventListener('click',e=>{const t=e.target&&e.target.closest;if(!t)return;
+  if(e.target.closest('#bmit [data-tj]')){bmTarjetas();return;}
+  const s=e.target.closest('[data-tjs]');if(s){if(s.dataset.tjs==='share')tjCompartir();else tjGuardar();}});
+window.bmTarjetas=bmTarjetas;
 /* ═══ v819 · EL INFORME DE LA TEMPORADA, EN PDF ═══
    Daniel, 18/11/2026, propuesta 7. Un documento de club, de varias páginas
    A4, para la directiva o el 50 aniversario: portada, disponibilidad y
@@ -23906,7 +24009,7 @@ function iswHTML(R,S){
   return '<div class="bmit-bar"><b>Informe de la semana</b><span class="bim-nav"><button type="button" class="btn ghost" data-isw="-1" aria-label="Semana anterior">‹</button><span>'+E(tit.replace('Semana del ',''))+'</span><button type="button" class="btn ghost" data-isw="1" aria-label="Semana siguiente"'+(R.dks[0]>=hoyMon?' disabled':'')+'>›</button></span>'
     +'<div class="isw-paq" role="group" aria-label="Qué hojas">'+PQL.map(x=>'<button type="button" class="isw-pq'+(x[0]===paq?' on':'')+'" data-isw="paq:'+x[0]+'" aria-pressed="'+(x[0]===paq)+'">'+x[1]+'</button>').join('')+'</div>'
     +(pags.indexOf(pg3)>=0?'<button type="button" class="btn ghost" data-isw="sem"><span class="bil-lg">Imagen del semáforo</span><span class="bil-co">Semáforo</span></button>':'')
-    +'<button type="button" class="btn ghost" data-isw="png"><span class="bil-lg">Exportar imagen</span><span class="bil-co">Imagen</span></button><button type="button" class="btn" data-bmit="print"><span class="bil-lg">Imprimir o guardar en PDF</span><span class="bil-co">PDF</span></button><button type="button" class="btn ghost" data-bmit="x">Cerrar</button></div>'
+    +'<button type="button" class="btn ghost" data-tj="1"><span class="bil-lg">Tarjetas para el móvil</span><span class="bil-co">Móvil</span></button><button type="button" class="btn ghost" data-isw="png"><span class="bil-lg">Exportar imagen</span><span class="bil-co">Imagen</span></button><button type="button" class="btn" data-bmit="print"><span class="bil-lg">Imprimir o guardar en PDF</span><span class="bil-co">PDF</span></button><button type="button" class="btn ghost" data-bmit="x">Cerrar</button></div>'
     +'<div class="bmit-pages" id="isw-doc">'+pags.map((p,i)=>'<section class="bmit-p bie isw"'+(p.id?' id="'+p.id+'"':'')+'>'+alrCab({eyebrow:'Informe de la semana',titulo:p.tit,sub:p.sub,riv:p.riv,res:p.res})
       +'<div class="bmit-c"><div class="bie-in">'+p.c+'</div></div><div class="bmit-ft"><span>BM Nava · Informe de la semana · '+E(tit.replace('Semana del ','del '))+'</span><span>'+(i+1)+' / '+tot+'</span></div></section>').join('')+'</div>';
 }
@@ -64419,6 +64522,29 @@ html.bmit-on #bm-pila{display:none!important}
 .ipv-p span{display:block;font-size:10.5px;color:#3a3a3c}
 .ipv-p small{display:block;font-size:10px;color:#5b6575}
 .alr-av.alr-av--duda{border-style:dashed}
+/* v1014 · las tarjetas para el móvil: 540 × 675 (1080 × 1350 en la imagen), fuera de la vista mientras se preparan */
+#bm-tj{position:fixed;left:-20000px;top:0;z-index:-1}
+#bm-tj>*{position:absolute;left:0;top:0}
+#bm-tj .bmit-p.tj{width:540px;height:675px;padding:0;margin:0;box-shadow:none;display:flex;flex-direction:column;background:#fff;overflow:hidden}
+#bm-tj .tj,#bm-tj .tj *{font-family:Inter,sans-serif!important}
+.tj-cab{flex:none;display:flex;align-items:center;gap:12px;height:78px;box-sizing:border-box;padding:12px 20px;color:#fff;background:radial-gradient(circle at 46px 50%,rgba(232,176,75,.3),rgba(232,176,75,0) 80px) no-repeat,linear-gradient(135deg,#1c2a47 0%,#0e1628 100%) no-repeat;border-bottom:3px solid #e8b04b}
+.tj-esc{width:48px;height:48px;object-fit:contain;flex:none}
+.tj-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.tj-t small{font-size:10px;font-weight:700;color:#e8b04b;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tj-t b{font-size:22px;line-height:1.1;font-weight:800;color:#fff}
+.tj-cab .alr-cab-vs b{font-size:22px}.tj-cab .alr-cab-vs img{width:40px;height:40px}
+.tj-b{flex:1;min-height:0;padding:14px 16px 6px;box-sizing:border-box;overflow:hidden}
+#bm-tj .bmit-p.tj-src{height:auto;padding:0 16px 8px;margin:0;box-shadow:none;display:block;background:#fff}
+#bm-tj .tj-src,#bm-tj .tj-src *{font-family:Inter,sans-serif!important}
+.tj-in{width:682px}
+.tj-in>*:first-child{margin-top:0}
+#bm-tj .tj-src .ipv-ls{grid-template-columns:1fr}
+.tj-ft{flex:none;display:flex;align-items:center;gap:8px;height:34px;box-sizing:border-box;padding:0 16px;border-top:1px solid #e5e5ea;font-size:10px;color:#6e6e73}
+.tj-ft span:first-child{flex:1}.tj-ft img{height:16px;width:auto}
+.bmtj-p{margin:0 0 10px;font-size:13px;color:var(--muted)}
+.bmtj-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px;margin:0 0 12px}
+.bmtj-g img{width:100%;aspect-ratio:4/5;object-fit:cover;border-radius:10px;box-shadow:0 1px 4px rgba(0,0,0,.18)}
+.bmtj-a{display:flex;flex-wrap:wrap;gap:8px}.bmtj-a .btn{min-height:44px}
 /* v1013 · el mes: la racha con sus escudos, el mejor del mes y los anillos */
 .bim2-racha{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:8px;margin:0 0 12px}
 .bim2-pt{display:flex;flex-direction:column;align-items:center;gap:3px;text-align:center;padding:10px 6px 8px;border-radius:14px;background:#f5f5f7;min-width:0}
@@ -64427,7 +64553,7 @@ html.bmit-on #bm-pila{display:none!important}
 .bim2-r{font-size:20px;font-weight:800;color:#1d1d1f;font-variant-numeric:tabular-nums;line-height:1.1}
 .bim2-l{font-size:10px;font-weight:800;padding:1px 8px;border-radius:999px}
 .bim2-l--G{background:#1c2a47;color:#fff}.bim2-l--E{background:#dfe4ee;color:#1c2a47}.bim2-l--P{background:#fff;color:#3a3a3c;box-shadow:0 0 0 1.5px #c7c7cc}.bim2-l--x{background:#eceef2;color:#6e6e73}
-.bim2-pt>small{font-size:10px;color:#5b6575;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bim2-pt>small{font-size:10px;line-height:1.3;color:#5b6575;max-width:100%}
 .bim2-pt>em{font-style:normal;font-size:10.5px;font-weight:600;color:#1d1d1f;display:inline-flex;align-items:center;gap:4px;max-width:100%;white-space:nowrap;overflow:hidden}
 .bim2-pt>em .bim-av{width:20px;height:20px}
 .bim2-pt>i{font-style:normal;font-size:10px;color:#5b6575;display:inline-flex;align-items:center;gap:4px}
@@ -72994,7 +73120,7 @@ function bimHTML(k){
   if(D.partidos.length)p1+='<div class="bim2-racha">'+D.partidos.map(p=>{const L={G:'Ganado',E:'Empate',P:'Perdido'}[p.res]||'Sin acta';
       return '<div class="bim2-pt">'+(escRival(p.rival)?escRivalHTML(p.rival,40):'<span class="bim2-ne">'+E(String(seRiv(p.rival)||'?').charAt(0))+'</span>')
         +'<b class="bim2-r">'+(p.res?p.gf+'–'+p.gc:'—')+'</b><span class="bim2-l bim2-l--'+(p.res||'x')+'">'+L+'</span>'
-        +'<small>'+E(seRiv(p.rival)||'Partido')+' · '+gymFechaCorta(p.dk)+'</small>'
+        +'<small>'+E((n=>n.length>18?n.slice(0,17).trim()+'…':n)(seRiv(p.rival)||'Partido'))+' · '+gymFechaCorta(p.dk)+'</small>'
         +(p.top?'<em>'+cara(p.top.name)+E(corto(p.top.name))+' · '+fmt(+p.top.pt,1)+'</em>':'')
         +(p.r1!=null?'<i><u style="background:'+ALR.sev[recSev(Math.round(p.r1))]+'"></u>día sig. '+Math.round(p.r1)+'</i>':'')+'</div>';}).join('')+'</div>';
   const aro=(pp,col,val,lab,sub)=>'<div class="bim2-a">'+bieAro(pp,col,72,'<b>'+val+'</b>')+'<div><b>'+lab+'</b><span>'+sub+'</span></div></div>';
@@ -73058,7 +73184,7 @@ function bimHTML(k){
   const pags=[{tit:nom,sub:'Los partidos y el equipo',cuerpo:p1},{tit:'El trabajo',sub:nom+' · lo programado, la carga y el equipo',cuerpo:p2}].concat(p3?[{tit:'Semana a semana',sub:nom+' · la carga de cada día',cuerpo:p3}]:[]);
   const tot=pags.length;
   return '<div class="bmit-bar"><b>El mes en una hoja</b><span class="bim-nav"><button type="button" class="btn ghost" data-bim="-1" aria-label="Mes anterior">‹</button><span>'+E(nom)+'</span><button type="button" class="btn ghost" data-bim="1" aria-label="Mes siguiente"'+(bimMesSig(k)>bimMesK(dkey(new Date()))?' disabled':'')+'>›</button></span>'
-    +'<button type="button" class="btn ghost" data-bim="png"><span class="bil-lg">Exportar imagen</span><span class="bil-co">Imagen</span></button><button type="button" class="btn" data-bmit="print"><span class="bil-lg">Imprimir o guardar en PDF</span><span class="bil-co">PDF</span></button><button type="button" class="btn ghost" data-bmit="x">Cerrar</button></div>'
+    +'<button type="button" class="btn ghost" data-tj="1"><span class="bil-lg">Tarjetas para el móvil</span><span class="bil-co">Móvil</span></button><button type="button" class="btn ghost" data-bim="png"><span class="bil-lg">Exportar imagen</span><span class="bil-co">Imagen</span></button><button type="button" class="btn" data-bmit="print"><span class="bil-lg">Imprimir o guardar en PDF</span><span class="bil-co">PDF</span></button><button type="button" class="btn ghost" data-bmit="x">Cerrar</button></div>'
     +'<div class="bmit-pages" id="bim-doc">'+pags.map((p,i)=>'<section class="bmit-p bie bv bim">'+alrCab({eyebrow:'El mes en una hoja',titulo:p.tit,sub:p.sub})
       +'<div class="bmit-c"><div class="bie-in">'+p.cuerpo+'</div></div><div class="bmit-ft"><span>BM Nava · El mes en una hoja · '+E(nom)+'</span><span>'+(i+1)+' / '+tot+'</span></div></section>').join('')+'</div>';
 }
@@ -74380,8 +74506,8 @@ window.infxPinta=infxPinta;window.infxDatos=infxDatos;
    ============================================================ */
 (function(){
 'use strict';
-/*BUILD:2026-12-08.3*/
-const VER_ACTUAL='2026-12-08.3';
+/*BUILD:2026-12-08.4*/
+const VER_ACTUAL='2026-12-08.4';
 window.__BUILD=VER_ACTUAL;
 /* v791 · La marca de ESTE archivo, leída de su propio texto. El 17/11/2026 se
    subió la versión cambiando VER_ACTUAL y no la marca de arriba: el servidor
