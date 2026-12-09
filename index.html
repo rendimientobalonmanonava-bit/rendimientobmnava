@@ -76791,6 +76791,8 @@ function mulMapas(){const S=mulLoad();if(!MUL.mA){MUL.mA={};MUL.mD={};MUL.mM={};
 function mulPersist(){const ok=lsGuardar(MUL_LS,mulLoad());MUL.S=null;MUL.memo={};try{mulLoad();}catch(e){}return ok;}
 function mulCfg(){const c=Object.assign({},MUL_CFG0),s=mulLoad().cfg||{};Object.keys(MUL_CFG0).forEach(k=>{if(s[k]!=null&&s[k]!=='')c[k]=typeof MUL_CFG0[k]==='number'?(+s[k]):s[k];});return c;}
 function mulMin(t){if(t==null)return null;const m=/^(\d{1,2}):(\d{2})/.exec(String(t));return m?(+m[1])*60+(+m[2]):null;}
+/* v1029h · una hora de envío se lee como en un reloj (sin redondear el minuto) y, si cae en el minuto del plazo, con sus segundos: «11:30:28» y no «11:30» al lado de un plazo de las 11:30 */
+function mulHmT(t,lim){if(t==null||!isFinite(t))return '';if(lim!=null&&Math.floor(t+1e-9)===lim&&t>lim){const s=Math.round((t-lim)*60);return mulHm(lim)+':'+String(Math.min(59,s)).padStart(2,'0');}return mulHm(Math.floor(t+1e-9));}
 function mulHm(min){if(min==null||!isFinite(min))return '';min=Math.round(min);if(min>=1440)return '00:00';return String(Math.floor(min/60)).padStart(2,'0')+':'+String(min%60).padStart(2,'0');}
 function mulTs(ts){const m=/(\d{1,2}):(\d{2})(?::(\d{2}))?\s*$/.exec(String(ts||''));return m?(+m[1])*60+(+m[2])+(m[3]?(+m[3])/60:0):null;}
 function mulTramos(){const t=String(mulCfg().tramos||'').split(/[;\n]+/).map(x=>x.split(':').map(y=>+String(y).replace(',','.'))).filter(x=>x.length===2&&isFinite(x[0])&&isFinite(x[1])&&x[0]>0).sort((a,b)=>a[0]-b[0]);return t;}
@@ -76973,18 +76975,18 @@ function mulMesDef(){const hoy=dkey(new Date()),L=mulMesesLista(),cur=hoy.slice(
   return i>=0?cur:L[L.length-1];}
 function mulFechaL(dk){const d=dkToDate(dk);return ['domingo','lunes','martes','miércoles','jueves','viernes','sábado'][d.getDay()]+' '+d.getDate()+' de '+MUL_MESES[d.getMonth()];}
 function mulDdMm(dk){const d=dkToDate(dk);return d.getDate()+'/'+(d.getMonth()+1);}
-function mulRetraso(m){m=Math.max(1,Math.round(m));if(m<60)return m+'′';const h=Math.floor(m/60),r=m%60;return h+' h'+(r?' '+r+'′':'');}
+function mulRetraso(m){if(m<1)return Math.max(1,Math.round(m*60))+' s';m=Math.max(1,Math.round(m));if(m<60)return m+'′';const h=Math.floor(m/60),r=m%60;return h+' h'+(r?' '+r+'′':'');}
 function mulQTxt(q,P){return q==='p'&&P&&P.par?'RPE del partido':MUL_Q[q];}
 function mulQMin(q,P){return q==='w'?'wellness':(q==='g'?'RPE de gimnasio':(P&&P.par?'RPE del partido':'RPE de pista'));}
 function mulLoQue(it){
   if(it.est==='no')return 'No lo mandó';
-  if(it.est==='tarde')return 'Llegó a las '+mulHm(it.t)+', '+mulRetraso(it.t-it.lim)+' tarde';
-  return it.t!=null?'Llegó a las '+mulHm(it.t):'Llegó';}
+  if(it.est==='tarde')return 'Llegó a las '+mulHmT(it.t,it.lim)+', '+mulRetraso(it.t-it.lim)+' tarde';
+  return it.t!=null?'Llegó a las '+mulHmT(it.t,it.lim):'Llegó';}
 /* lo que sí mandó ese día y no cubre este RPE (un «Tecnificación», un «Gimnasio» el día de pista…) */
 function mulOtros(it){if(it.q==='w'||it.est==='ok')return '';
   const L=(((mulIdx().X||{})[it.dk]||{})[it.n]||[]).filter(x=>!(x.b&&x.b[it.q==='p'?'pista':'gym']));
   if(!L.length)return '';
-  return 'Ese día mandó '+L.map(x=>'un RPE de «'+x.tipo+'»'+(x.t!=null?' a las '+mulHm(x.t):'')).join(' y ');}
+  return 'Ese día mandó '+L.map(x=>'un RPE de «'+x.tipo+'»'+(x.t!=null?' a las '+mulHmT(x.t):'')).join(' y ');}
 function mulEstado(R){const C=mulCfg(),a=R.aj,lim=mulFechaL(R.pasoLim).replace(/^\S+ /,'');
   if(!R.cerrado)return {t:'En curso · hasta hoy',c:'curso'};
   if(a&&a.pasado){const fuera=a.pasado>R.pasoLim;
@@ -77200,7 +77202,7 @@ function mulReglas(){const C=mulCfg(),E=bmEsc,T=mulTramos();
 function mulTextoJugador(n,mes){const R=mulMes(mes),j=R.L.find(x=>x.n===n);const nom=mulNombre1(n),mm=MUL_MESES[+mes.slice(5,7)-1];
   if(!j||!j.f)return nom+', '+(R.cerrado?'en '+mm+' te llegaron a tiempo todos los cuestionarios':'este mes te han llegado a tiempo todos los cuestionarios')+'. Sin multa.';
   const L=j.items.filter(i=>i.falla).sort((a,b)=>a.dk.localeCompare(b.dk)||a.q.localeCompare(b.q));
-  const lin=L.map(i=>'· '+mulFecha(i.dk)+' · '+mulQMin(i.q,R.D[i.dk]&&R.D[i.dk].P)+' · '+(i.est==='no'?'no llegó':'llegó a las '+mulHm(i.t))+' (plazo '+mulHm(i.lim)+')').join('\n');
+  const lin=L.map(i=>'· '+mulFecha(i.dk)+' · '+mulQMin(i.q,R.D[i.dk]&&R.D[i.dk].P)+' · '+(i.est==='no'?'no llegó':'llegó a las '+mulHmT(i.t,i.lim))+' (plazo '+mulHm(i.lim)+')').join('\n');
   const uno=j.f===1,partes=[j.fw?j.fw+' de wellness':'',j.fr?j.fr+' de RPE':''].filter(Boolean).join(' y ');
   const cab=nom+', '+(R.cerrado?'en '+mm+' no te '+(uno?'llegó':'llegaron'):'este mes no te '+(uno?'ha':'han')+' llegado')+' a tiempo '+j.f+(uno?' cuestionario':' cuestionarios')+' ('+partes+'):';
   const pie=j.eur>0?(R.cerrado?'Multa: ':'Por ahora: ')+j.f+' × '+mulEurTxt(j.tramo.p)+' = '+mulEurTxt(j.eur)+'.':'Hasta '+((mulTramos()[0]||[3])[0]-1)+' no hay multa.';
@@ -77266,7 +77268,7 @@ function mulDoc(mes){
     const LL=j.items.filter(i=>i.falla).sort(ord),NQ=j.items.filter(i=>!i.falla&&(i.man==='quita'||i.man==='uno')).sort(ord);
     const por={};NQ.forEach(i=>{const m=i.man==='uno'?'ese día mandó otro RPE':(i.aj&&i.aj.motivo&&MUL_MOT[i.aj.motivo]?MUL_MOT[i.aj.motivo].toLowerCase():'quitada a mano');(por[m]=por[m]||[]).push(i);});
     return '<div class="mulp-j"><div class="mulp-jh"><b>'+E(j.n)+'</b><span>'+j.f+(j.f===1?' cuestionario':' cuestionarios')+' · '+(j.eur>0?mulEurTxt(j.eur):'sin multa')+'</span></div><ul>'
-      +LL.map(i=>'<li><b>'+mulFecha(i.dk)+'</b> '+mulQTxt(i.q,R.D[i.dk]&&R.D[i.dk].P)+' · '+(i.est==='no'?'no llegó':'llegó a las '+mulHm(i.t))+' <span class="mulp-pl">(plazo '+mulHm(i.lim)+')</span></li>').join('')
+      +LL.map(i=>'<li><b>'+mulFecha(i.dk)+'</b> '+mulQTxt(i.q,R.D[i.dk]&&R.D[i.dk].P)+' · '+(i.est==='no'?'no llegó':'llegó a las '+mulHmT(i.t,i.lim))+' <span class="mulp-pl">(plazo '+mulHm(i.lim)+')</span></li>').join('')
       +Object.keys(por).map(m=>'<li class="q">No cuentan ('+m+'): '+por[m].map(i=>dm(i.dk)+' '+(i.q==='w'?'wellness':i.q==='g'?'RPE gimnasio':(R.D[i.dk]&&R.D[i.dk].P&&R.D[i.dk].P.par?'RPE partido':'RPE pista'))).join(', ')+'</li>').join('')
       +'</ul></div>';});
   /* se reparten en dos columnas midiendo lo que ocupa cada jugador: ninguno se parte ni se sale de la hoja */
@@ -77377,8 +77379,8 @@ window.mulMes=mulMes;window.mulPinta=mulPinta;window.mulDoc=mulDoc;window.mulMes
    ============================================================ */
 (function(){
 'use strict';
-/*BUILD:2026-12-09.17*/
-const VER_ACTUAL='2026-12-09.17';
+/*BUILD:2026-12-09.18*/
+const VER_ACTUAL='2026-12-09.18';
 window.__BUILD=VER_ACTUAL;
 /* v791 · La marca de ESTE archivo, leída de su propio texto. El 17/11/2026 se
    subió la versión cambiando VER_ACTUAL y no la marca de arriba: el servidor
