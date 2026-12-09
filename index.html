@@ -65763,15 +65763,17 @@ button.mul-d:hover{border-color:var(--accent)}
 .mulp-t tfoot td{border-top:2px solid #1d2836;border-bottom:none;font-weight:700}
 .mulp-tr{display:flex;flex-wrap:wrap;gap:6px 16px;margin:14px 0 0;padding:10px 12px;border-radius:10px;background:#f5f5f7;font-size:11.5px;color:#1d1d1f}
 .mulp-tr b{font-variant-numeric:tabular-nums}
-.mulp-cols{column-count:2;column-gap:28px}
+.mulp-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 28px;align-items:start}
+.mulp-col{min-width:0}
 .mulp-j{break-inside:avoid;margin:0 0 14px}
-.mulp-jh{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding-bottom:4px;margin-bottom:4px;border-bottom:1px solid #d1d1d6}
+.mulp-jh{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:2px 8px;padding-bottom:4px;margin-bottom:4px;border-bottom:1px solid #d1d1d6}
 .mulp-jh b{font-size:13px;font-weight:700;color:#1d1d1f}
 .mulp-jh span{font-size:11.5px;font-weight:600;color:#1d1d1f;white-space:nowrap}
 .mulp-j ul{margin:0;padding:0;list-style:none}
 .mulp-j li{padding:2px 0;font-size:11px;line-height:1.35;color:#1d1d1f;font-variant-numeric:tabular-nums}
 .mulp-j li b{font-weight:600}
-.mulp-j li.q{color:#6e6e73;text-decoration:line-through}
+.mulp-j li.q{color:#545458;margin-top:3px}
+.mulp-j li .mulp-pl{color:#545458}
 .mulp-j li i{display:inline-block;font-style:normal}
 /* v1029f · la hoja para el grupo */
 .mulp-lead{margin:0 0 14px;font-size:14px;line-height:1.45;color:#1d1d1f}
@@ -65806,6 +65808,8 @@ button.mul-d:hover{border-color:var(--accent)}
 .mulg-ley .mulg-c{height:22px;width:12px}
 .mulg-ley .mulg-c i{width:12px;height:auto}
 .mulg-ley u{display:inline-block;width:14px;height:12px;border-radius:3px;background:#1d2836}
+/* v1029g · Safari, al imprimir, pinta como un bloque el degradado radial con un tramo transparente de la cabecera de club (`alrCab`): al imprimir, sólo el degradado lineal (§9, v1018) */
+@media print{.alr-cab{background:linear-gradient(135deg,#1c2a47 0%,#0e1628 100%)!important}}
 </style>
 <style id="bm-v1006">
 /* v1006 · Informes: todos en un sitio */
@@ -77256,15 +77260,27 @@ function mulDoc(mes){
     +'<p class="isw-pie">Una casilla gris es un día en que no tocaba ese cuestionario (estabas fuera, con la selección o, en el RPE, no había sesión). Los días que no cuentan se han quitado por un motivo o porque ese día mandaste otro RPE.</p></div></div>@@FT2@@</section>';
   /* 3 · cuestionario a cuestionario */
   const con=L.filter(j=>j.f>0||j.quit>0||j.uno>0);
-  const bloques=con.map(j=>{const LL=j.items.filter(i=>i.falla||i.man==='quita'||i.man==='uno').sort((a,b)=>a.dk.localeCompare(b.dk)||a.q.localeCompare(b.q));
-    return {n:LL.length,h:'<div class="mulp-j"><div class="mulp-jh"><b>'+E(j.n)+'</b><span>'+j.f+(j.f===1?' cuestionario':' cuestionarios')+' · '+(j.eur>0?mulEurTxt(j.eur):'sin multa')+'</span></div><ul>'
-      +LL.map(i=>{const no=i.man==='quita'||i.man==='uno';return '<li class="'+(no?'q':'')+'"><b>'+mulFecha(i.dk)+'</b> '+mulQTxt(i.q,R.D[i.dk]&&R.D[i.dk].P)+' · '+(i.est==='no'?'no llegó':'llegó a las '+mulHm(i.t))+' (plazo '+mulHm(i.lim)+')'
-        +(i.man==='quita'?' <i>· no cuenta'+(i.aj&&i.aj.motivo&&MUL_MOT[i.aj.motivo]?': '+MUL_MOT[i.aj.motivo].toLowerCase():'')+'</i>':'')+(i.man==='uno'?' <i>· no cuenta: mandó otro RPE ese día</i>':'')+'</li>';}).join('')+'</ul></div>'};});
-  const pags=[];let cur=[],peso=0;const MAX=92;
-  bloques.forEach(b=>{const p=b.n+2;if(cur.length&&peso+p>MAX){pags.push(cur);cur=[];peso=0;}cur.push(b.h);peso+=p;});if(cur.length)pags.push(cur);
+  /* v1029g · lo que cuenta, una línea por cuestionario; lo que no cuenta, en una línea al final y por su motivo */
+  const dm=dk=>(+dk.slice(8))+'/'+(+dk.slice(5,7));
+  const bloques=con.map(j=>{const ord=(a,b)=>a.dk.localeCompare(b.dk)||a.q.localeCompare(b.q);
+    const LL=j.items.filter(i=>i.falla).sort(ord),NQ=j.items.filter(i=>!i.falla&&(i.man==='quita'||i.man==='uno')).sort(ord);
+    const por={};NQ.forEach(i=>{const m=i.man==='uno'?'ese día mandó otro RPE':(i.aj&&i.aj.motivo&&MUL_MOT[i.aj.motivo]?MUL_MOT[i.aj.motivo].toLowerCase():'quitada a mano');(por[m]=por[m]||[]).push(i);});
+    return '<div class="mulp-j"><div class="mulp-jh"><b>'+E(j.n)+'</b><span>'+j.f+(j.f===1?' cuestionario':' cuestionarios')+' · '+(j.eur>0?mulEurTxt(j.eur):'sin multa')+'</span></div><ul>'
+      +LL.map(i=>'<li><b>'+mulFecha(i.dk)+'</b> '+mulQTxt(i.q,R.D[i.dk]&&R.D[i.dk].P)+' · '+(i.est==='no'?'no llegó':'llegó a las '+mulHm(i.t))+' <span class="mulp-pl">(plazo '+mulHm(i.lim)+')</span></li>').join('')
+      +Object.keys(por).map(m=>'<li class="q">No cuentan ('+m+'): '+por[m].map(i=>dm(i.dk)+' '+(i.q==='w'?'wellness':i.q==='g'?'RPE gimnasio':(R.D[i.dk]&&R.D[i.dk].P&&R.D[i.dk].P.par?'RPE partido':'RPE pista'))).join(', ')+'</li>').join('')
+      +'</ul></div>';});
+  /* se reparten en dos columnas midiendo lo que ocupa cada jugador: ninguno se parte ni se sale de la hoja */
+  const pags=[];
+  if(bloques.length){const m=document.createElement('div');m.id='bmit';m.className='on';m.style.cssText='position:fixed;left:-12000px;top:0;visibility:hidden;display:block;width:1000px;height:auto;overflow:visible';
+    m.innerHTML='<section class="bmit-p bie mulp">'+cab('Cuestionario a cuestionario','x')+'<div class="bmit-c"><div class="bie-in"><div class="mulp-cols"><div class="mulp-col">'+bloques.join('')+'</div><div class="mulp-col"></div></div></div></div>'+ft(3,3,'x')+'</section>';
+    const vv=document.getElementById('bmit');if(vv)vv.id='bmit-v';document.body.appendChild(m);
+    const ch=(m.querySelector('.bmit-c').clientHeight||900)-6,hs=[...m.querySelectorAll('.mulp-col .mulp-j')].map(x=>x.offsetHeight+14);
+    m.remove();if(vv)vv.id='bmit';
+    let cols=[[]],h=0;bloques.forEach((b,k)=>{if(cols[cols.length-1].length&&h+hs[k]>ch){cols.push([]);h=0;}cols[cols.length-1].push(b);h+=hs[k];});
+    for(let k=0;k<cols.length;k+=2)pags.push([cols[k],cols[k+1]||[]]);}
   const tot=2+pags.length;
   const pp=pags.map((p,i)=>'<section class="bmit-p bie mulp">'+cab('Cuestionario a cuestionario'+(i?' (sigue)':''),mulMesTxt(mes,true)+' · lo que no llegó a tiempo, con su hora y su plazo')
-    +'<div class="bmit-c"><div class="bie-in"><div class="mulp-cols">'+p.join('')+'</div></div></div>'+ft(i+3,tot,'cuestionario a cuestionario')+'</section>').join('');
+    +'<div class="bmit-c"><div class="bie-in"><div class="mulp-cols"><div class="mulp-col">'+p[0].join('')+'</div><div class="mulp-col">'+p[1].join('')+'</div></div></div></div>'+ft(i+3,tot,'cuestionario a cuestionario')+'</section>').join('');
   let v=document.getElementById('bmit');if(!v){v=document.createElement('div');v.id='bmit';v.setAttribute('role','dialog');document.body.appendChild(v);}
   v.setAttribute('aria-label','Multas de '+mulMesTxt(mes));
   v.innerHTML='<div class="bmit-bar"><b>Multas de '+mulMesTxt(mes)+'</b><span>'+tot+' hojas A4 · para el grupo</span>'
@@ -77361,8 +77377,8 @@ window.mulMes=mulMes;window.mulPinta=mulPinta;window.mulDoc=mulDoc;window.mulMes
    ============================================================ */
 (function(){
 'use strict';
-/*BUILD:2026-12-09.16*/
-const VER_ACTUAL='2026-12-09.16';
+/*BUILD:2026-12-09.17*/
+const VER_ACTUAL='2026-12-09.17';
 window.__BUILD=VER_ACTUAL;
 /* v791 · La marca de ESTE archivo, leída de su propio texto. El 17/11/2026 se
    subió la versión cambiando VER_ACTUAL y no la marca de arriba: el servidor
