@@ -65678,6 +65678,9 @@ button.mul-d:hover{border-color:var(--accent)}
 .mul-nota{width:100%;box-sizing:border-box;margin:10px 0;padding:8px 10px;border:1px solid var(--hair);border-radius:10px;background:var(--panel);color:var(--txt);font:inherit;font-size:13px}
 .mul-ed-a{display:flex;flex-wrap:wrap;gap:6px}
 .mul-ok{margin-top:10px}
+.mul-pides{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
+.mul-pide{padding:5px 12px;border:1px solid var(--hair);border-radius:999px;background:var(--panel);color:var(--muted);font:inherit;font-size:12.5px;font-weight:600;cursor:pointer;white-space:nowrap}
+.mul-pide.on{background:var(--accent);border-color:var(--accent);color:var(--on-accent,#fff)}
 .mul-ok>summary{cursor:pointer;font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);padding:6px 0}
 .mulj-cab{display:flex;align-items:center;gap:12px}
 .mulj-n{flex:1;min-width:0;display:flex;flex-direction:column}
@@ -65747,7 +65750,7 @@ button.mul-d:hover{border-color:var(--accent)}
   .mul-gr{flex-direction:column;gap:8px}
   .mul-it{grid-template-columns:minmax(0,1fr) auto;gap:6px 10px}
   .mul-it-a{grid-column:1/-1}
-  .mul-ib,.mul-mot{min-height:44px;padding:0 14px}
+  .mul-ib,.mul-mot,.mul-pide{min-height:44px;padding:0 14px}
   .muld-f input,.muld-f select{min-height:44px}
   .mulr-f input{min-height:44px}
 }
@@ -76820,7 +76823,7 @@ function mulMes(mes){
   const I=mulIdx(),ns=Object.keys(STATE.players||{}).sort((a,b)=>a.localeCompare(b,'es'));
   const ini=mes+'-01',fin=dkey(new Date(+mes.slice(0,4),+mes.slice(5,7),0));
   const dias=dkRango(ini,fin<hoy?fin:hoy);
-  const J={},D={},guti=[];ns.forEach(n=>{J[n]={n,items:[],f:0,fw:0,fr:0,ew:0,er:0,tarde:0,quit:0};});
+  const J={},D={},guti=[];ns.forEach(n=>{J[n]={n,items:[],sel:[],f:0,fw:0,fr:0,ew:0,er:0,tarde:0,quit:0};});
   let gym={};try{gym=gymIdxDia()||{};}catch(e){}
   dias.forEach(dk=>{
     const P=mulDia(dk),ov=P.ov||{};
@@ -76843,18 +76846,28 @@ function mulMes(mes){
       let st=null;try{const ev=effectiveStatus(n,dk);st=ev&&ev.status;}catch(e){}
       const fuera=!!(st&&NOAV_ST.indexOf(st)>=0);
       const qs=[];
-      if(!wNo){let el=true;try{el=playerGroupEligibility(n,dk).eligible;}catch(e){}if(el&&st!=='seleccion')qs.push(['w',P.w.lim]);}
-      if(!fuera){let aj='n';try{aj=calAjDe(dk,n);}catch(e){}
-        if(rp&&aj!=='no'&&aj!=='gym'&&!(conv&&conv.size&&!conv.has(n)))qs.push(['p',P.r.lim]);
-        if(rg&&aj!=='no'&&aj!=='pista'&&!(rut&&!rut[n]))qs.push(['g',P.r.lim]);}
-      qs.forEach(([q,lim])=>{
-        const src=q==='w'?I.W:I.R,sent=((src[dk]||{})[n]||{})[q];
+      if(st==='seleccion'){
+        /* con la selección no se le pide nada, salvo que Daniel se lo pida (se marca en su hoja) */
+        J[n].sel.push(dk);
+        const aw=mulAjItem(dk+'|'+n+'|w'),ar=mulAjItem(dk+'|'+n+'|p');
+        if(!wNo&&aw&&aw.pide)qs.push(['w',P.w.lim,1]);
+        if(ar&&ar.pide&&ov.rpe!=='no')qs.push(['p',P.r.lim!=null?P.r.lim:mulMin(C.limRpe),1]);
+      }else{
+        if(!wNo){let el=true;try{el=playerGroupEligibility(n,dk).eligible;}catch(e){}if(el)qs.push(['w',P.w.lim]);}
+        if(!fuera){let aj='n';try{aj=calAjDe(dk,n);}catch(e){}
+          if(rp&&aj!=='no'&&aj!=='gym'&&!(conv&&conv.size&&!conv.has(n)))qs.push(['p',P.r.lim]);
+          if(rg&&aj!=='no'&&aj!=='pista'&&!(rut&&!rut[n]))qs.push(['g',P.r.lim]);}
+      }
+      qs.forEach(([q,lim,sel])=>{
+        const src=q==='w'?I.W:I.R;let sent=((src[dk]||{})[n]||{})[q];
+        /* el RPE que se le pide estando con la selección: vale cualquiera de ese día */
+        if(sel&&q!=='w'){const o=(I.R[dk]||{})[n]||{},v=[o.p,o.g].filter(x=>x!=null);sent=v.length?Math.min(...v):null;}
         let est;if(sent==null)est=(esHoy&&lim!=null&&ahora<lim)?'pend':'no';else est=(sent>=0&&lim!=null&&sent>lim+0.0001)?'tarde':'ok';
         if(est==='pend')return;
         const id=dk+'|'+n+'|'+q,a=mulAjItem(id);
         let falla=est==='no'||(est==='tarde'&&C.fueraCuenta);
         let man=null;if(a&&a.est==='quita'&&falla){falla=false;man='quita';}else if(a&&a.est==='pon'&&!falla){falla=true;man='pon';}
-        const it={id,dk,n,q,lim,t:sent==null||sent<0?null:sent,est,falla,man,aj:a};
+        const it={id,dk,n,q,lim,t:sent==null||sent<0?null:sent,est,falla,man,aj:a,sel:!!sel};
         J[n].items.push(it);D[dk].esp[q]++;
         if(est==='ok')D[dk].ok[q]++;
         if(q==='w')J[n].ew++;else J[n].er++;
@@ -76863,7 +76876,7 @@ function mulMes(mes){
       });
     });
   });
-  const L=ns.map(n=>{const j=J[n];j.eur=mulEur(j.f);j.tramo=mulTramo(j.f);j.sig=mulSig(j.f);return j;}).filter(j=>j.items.length);
+  const L=ns.map(n=>{const j=J[n];j.eur=mulEur(j.f);j.tramo=mulTramo(j.f);j.sig=mulSig(j.f);return j;}).filter(j=>j.items.length||j.sel.length);
   L.sort((a,b)=>(b.eur-a.eur)||(b.f-a.f)||a.n.localeCompare(b.n,'es'));
   const aj=mulAjMes(mes);
   const pasoLim=dkSumaDias(dkey(new Date(+mes.slice(0,4),+mes.slice(5,7),1)),C.diaPaso-1);
@@ -76973,7 +76986,7 @@ function mulPinta(){
   /* los jugadores */
   const con=R.L.filter(j=>j.f>0||j.quit>0),al=R.L.filter(j=>!(j.f>0||j.quit>0));
   const fila=j=>'<button type="button" class="mul-j" data-mul="jug" data-n="'+E(j.n)+'">'+mulCara(j.n)
-    +'<span class="mul-jn"><b>'+E(j.n)+'</b><small>'+mulTramoTxt(j)+(!R.cerrado&&j.sig&&j.f>0?' · '+mulSigTxt(j):'')+'</small><small class="mul-jm">Wellness '+j.fw+' · RPE '+j.fr+(j.quit?' · '+j.quit+(j.quit===1?' quitada':' quitadas'):'')+'</small></span>'
+    +'<span class="mul-jn"><b>'+E(j.n)+'</b><small>'+mulTramoTxt(j)+(!R.cerrado&&j.sig&&j.f>0?' · '+mulSigTxt(j):'')+(j.sel.length?' · '+j.sel.length+(j.sel.length===1?' día':' días')+' con la selección':'')+'</small><small class="mul-jm">Wellness '+j.fw+' · RPE '+j.fr+(j.quit?' · '+j.quit+(j.quit===1?' quitada':' quitadas'):'')+'</small></span>'
     +mulStrip(R,j)
     +'<span class="mul-jc"><small>Wellness</small><b>'+j.fw+'</b><i>de '+j.ew+'</i></span>'
     +'<span class="mul-jc"><small>RPE</small><b>'+j.fr+'</b><i>de '+j.er+'</i></span>'
@@ -77033,6 +77046,7 @@ function mulItHTML(it,ctx,P){const E=bmEsc,a=it.aj;
     :'<span class="mul-it-a mul-it-f"><b>'+mulFecha(it.dk).split(' ')[0]+' '+(+it.dk.slice(8))+'</b></span>';
   const que=(ctx==='dia'?'':'<b>'+mulQTxt(it.q,P||mulDia(it.dk))+'</b> · ')+mulLoQue(it)+(it.lim!=null?' · plazo '+mulHm(it.lim):'');
   const o=mulOtros(it);
+  const ped=it.sel?'Se lo pediste: estaba con la selección':'';
   const mot=it.man==='quita'&&a?'Quitada'+(a.motivo&&MUL_MOT[a.motivo]?': '+MUL_MOT[a.motivo].toLowerCase():'')+(a.nota?' · '+E(a.nota):'')+(a.quien?' · '+E(mulQuienN(a.quien)):''):(it.man==='pon'?'Contada a mano'+(a&&a.quien?' · '+E(mulQuienN(a.quien)):''):'');
   let btn='';
   if(it.man==='quita')btn='<button type="button" class="mul-ib" data-mul="contar" data-id="'+E(it.id)+'">Volver a contar</button>';
@@ -77040,7 +77054,7 @@ function mulItHTML(it,ctx,P){const E=bmEsc,a=it.aj;
   else if(it.falla)btn='<button type="button" class="mul-ib mul-ib--q" data-mul="ed" data-id="'+E(it.id)+'">Quitar</button>';
   else btn='<button type="button" class="mul-ib" data-mul="poner" data-id="'+E(it.id)+'">Contar</button>';
   const st=it.man==='quita'?'qu':(it.falla?(it.est==='no'?'no':'ta'):(it.est==='tarde'?'ta':'ok'));
-  let h='<div class="mul-it mul-it--'+st+'">'+cab+'<span class="mul-it-b"><span>'+que+'</span>'+(o?'<small class="mul-it-o">'+E(o)+'</small>':'')+(mot?'<small class="mul-it-m">'+mot+'</small>':'')+'</span>'+btn+'</div>';
+  let h='<div class="mul-it mul-it--'+st+'">'+cab+'<span class="mul-it-b"><span>'+que+'</span>'+(o?'<small class="mul-it-o">'+E(o)+'</small>':'')+(mot?'<small class="mul-it-m">'+mot+'</small>':'')+(ped?'<small class="mul-it-o">'+ped+'</small>':'')+'</span>'+btn+'</div>';
   if(MULV.ed===it.id)h+='<div class="mul-ed" data-id="'+E(it.id)+'"><p>¿Por qué no cuenta?</p><div class="mul-mots">'
     +Object.keys(MUL_MOT).map(k=>'<button type="button" class="mul-mot" data-mul="mot" data-k="'+k+'" aria-pressed="false">'+MUL_MOT[k]+'</button>').join('')
     +'</div><input type="text" class="mul-nota" maxlength="140" placeholder="Nota (opcional): «lo mandó por WhatsApp a las 9:40»…"><div class="mul-ed-a"><button type="button" class="btn" data-mul="quitar" data-id="'+E(it.id)+'">Quitar la multa</button><button type="button" class="btn ghost" data-mul="ed-x">Cancelar</button></div></div>';
@@ -77065,9 +77079,25 @@ function mulJugHoja(n,re){MULV.jn=n;
     +cal+'<div class="mul-ley mul-ley--j"><span><i class="ok"></i>A tiempo</span><span><i class="ta"></i>Fuera de plazo</span><span><i class="no"></i>Sin mandar</span><span><i class="qu"></i>Quitada</span><span>W wellness · P RPE pista o partido · G RPE gimnasio</span></div>'
     +'<h3 class="mul-h3">Cuentan · '+cu.length+'</h3>'+(cu.length?lista(cu,'jug'):'<p class="mul-nada">Ninguno: todos le llegaron a tiempo o se han quitado.</p>')
     +(nc.length?'<h3 class="mul-h3">No cuentan · '+nc.length+'</h3>'+lista(nc,'jug'):'')
-    +'<details class="mul-ok"><summary>A tiempo · '+ok.length+'</summary>'+lista(ok,'jug')+'</details></div>';
+    +'<details class="mul-ok"><summary>A tiempo · '+ok.length+'</summary>'+lista(ok,'jug')+'</details>'+mulSelHTML(j)+'</div>';
   mulHojaPon('mul-jug',mulCorto(n)+' · multas de '+MUL_MESES[+R.mes.slice(5,7)-1],h);
 }
+/* con la selección no se le pide nada, salvo que Daniel se lo pida: por día o todos de una vez */
+function mulSelHTML(j){if(!j.sel||!j.sel.length)return '';const E=bmEsc;
+  const b=(dk,q,lab)=>{const a=mulAjItem(dk+'|'+j.n+'|'+q),on=!!(a&&a.pide);return '<button type="button" class="mul-pide'+(on?' on':'')+'" data-mul="pide" data-id="'+E(dk+'|'+j.n+'|'+q)+'" aria-pressed="'+on+'">'+lab+(on?' · pedido':'')+'</button>';};
+  const alguno=j.sel.some(dk=>['w','p'].some(q=>{const a=mulAjItem(dk+'|'+j.n+'|'+q);return a&&a.pide;}));
+  return '<h3 class="mul-h3">Con la selección · '+j.sel.length+(j.sel.length===1?' día':' días')+'</h3>'
+    +'<p class="mulj-tr">Esos días no se le pide ni el wellness ni el RPE. Si se lo pediste, márcalo y cuenta como a los demás (el RPE vale el de cualquier sesión de ese día).</p>'
+    +'<div class="mulj-acc"><button type="button" class="btn ghost" data-mul="pide-todos" data-n="'+E(j.n)+'" data-on="1">Pedirle los dos todos esos días</button>'+(alguno?'<button type="button" class="btn ghost" data-mul="pide-todos" data-n="'+E(j.n)+'" data-on="0">No pedirle nada</button>':'')+'</div>'
+    +j.sel.map(dk=>'<div class="mul-it mul-it--va"><span class="mul-it-a mul-it-f"><b>'+mulFecha(dk).split(' ')[0]+' '+(+dk.slice(8))+'</b></span><span class="mul-it-b"><span>Con la selección</span></span><span class="mul-pides">'+b(dk,'w','Wellness')+b(dk,'p','RPE')+'</span></div>').join('');}
+function mulPideTodos(n,on){const R=mulMes(MULV.mes),j=R.L.find(x=>x.n===n);if(!j||!j.sel.length)return;
+  const S=mulLoad(),ids=[];j.sel.forEach(dk=>['w','p'].forEach(q=>ids.push(dk+'|'+n+'|'+q)));
+  const prev=ids.map(id=>{const x=S.aj.find(y=>y&&y.id===id);return [id,x?JSON.parse(JSON.stringify(x)):null];});
+  const pon=(L,id,v)=>{const i=L.findIndex(x=>x&&x.id===id);if(i>=0)L[i]=v;else L.push(v);};
+  ids.forEach(id=>{const p=id.split('|'),x=S.aj.find(y=>y&&y.id===id);pon(S.aj,id,Object.assign({},x||{id,dk:p[0],jugador:p[1],q:p[2]},{pide:on,quien:mulQuien(),upd:Date.now()}));});
+  if(!mulPersist()){toast('No se ha podido guardar');return;}mulRepinta();
+  try{bmHecho(on?'Se lo pides los '+j.sel.length+(j.sel.length===1?' día':' días'):'Ya no se le pide nada',()=>{const S2=mulLoad();
+    prev.forEach(([id,x])=>{const p=id.split('|');pon(S2.aj,id,x?Object.assign({},x,{upd:Date.now()}):{id,dk:p[0],jugador:p[1],q:p[2],pide:false,upd:Date.now()});});mulPersist();mulRepinta();});}catch(e){}}
 function mulDiaHoja(dk,re){MULV.dk=dk;
   const E=bmEsc,R=mulMes(mulMesDe(dk)),d=R.D[dk];if(!d){toast('Ese día todavía no ha pasado');return;}
   const P=d.P,C=mulCfg(),ov=P.ov||{};
@@ -77102,7 +77132,7 @@ function mulReglas(){const C=mulCfg(),E=bmEsc,T=mulTramos();
     +'<div class="mulr-g">'+hora('limRpe','Día de entreno: antes de las')+'</div>'
     +'<h3 class="mul-h3">Qué cuenta</h3>'
     +'<label class="mulr-c"><input type="checkbox" data-mul-cfg="fueraCuenta"'+(C.fueraCuenta?' checked':'')+'><span>Lo que llega fuera de plazo cuenta como no enviado</span></label>'
-    +'<p class="mulr-t">No se espera nada de quien está fuera ese día (lesión, enfermedad, selección, cita…), ni el RPE de quien tiene «No entrena» en su plan individual. Un día que casi nadie mandó se da por no mandado: no cuenta para nadie.</p>'
+    +'<p class="mulr-t">No se espera nada de quien está fuera ese día (lesión, enfermedad, cita…), ni el RPE de quien tiene «No entrena» en su plan individual. <b>Con la selección no se le pide nada, salvo que se lo pidas</b>: se marca en su hoja, día a día o todos de una vez. Un día que casi nadie mandó se da por no mandado: no cuenta para nadie.</p>'
     +'<div class="mulr-g">'+num('minW','Un día cuenta si mandaron el wellness al menos')+num('minR','… y el RPE al menos')+'</div>'
     +'<h3 class="mul-h3">Tramos · por cada cuestionario del mes</h3>'
     +'<div class="mulr-tr">'+T.map((t,i)=>'<label class="mulr-f"><span>Desde</span><input type="number" min="1" step="1" data-mul-tr="d'+i+'" value="'+t[0]+'"></label><label class="mulr-f"><span>€ cada uno</span><input type="number" min="0" step="0.5" inputmode="decimal" data-mul-tr="p'+i+'" value="'+t[1]+'"></label>').join('')+'</div>'
@@ -77196,6 +77226,8 @@ document.addEventListener('click',ev=>{
     mulCambia('aj',id,{est:'quita',motivo:m?m.dataset.k:'',nota:no?no.value.trim().slice(0,140):''},'Multa quitada');return;}
   if(a==='contar'||a==='auto'){mulCambia('aj',id,{est:'auto',motivo:'',nota:''},a==='contar'?'Vuelve a contar':'Ya no cuenta');return;}
   if(a==='poner'){mulCambia('aj',id,{est:'pon',motivo:'',nota:''},'Contada como fallo');return;}
+  if(a==='pide'){const x=mulAjItem(id),on=!(x&&x.pide);mulCambia('aj',id,{pide:on},on?'Se lo pides':'Ya no se le pide');return;}
+  if(a==='pide-todos'){mulPideTodos(n,b.dataset.on==='1');return;}
   if(a==='plazo'||a==='plazo-x'){const c=b.dataset.c,inp=document.querySelector('.bmh-mul [data-mul-in="'+c+'"]');
     const val=a==='plazo-x'?'':(inp&&inp.value||'');if(a==='plazo'&&!/^\d{1,2}:\d{2}$/.test(val)){toast('Pon una hora');return;}
     mulCambia('dia',MULV.dk,{[c]:val},val?'Plazo cambiado a las '+val:'Plazo de la normativa');return;}
@@ -77245,8 +77277,8 @@ window.mulMes=mulMes;window.mulPinta=mulPinta;window.mulDoc=mulDoc;window.mulMes
    ============================================================ */
 (function(){
 'use strict';
-/*BUILD:2026-12-09.12*/
-const VER_ACTUAL='2026-12-09.12';
+/*BUILD:2026-12-09.13*/
+const VER_ACTUAL='2026-12-09.13';
 window.__BUILD=VER_ACTUAL;
 /* v791 · La marca de ESTE archivo, leída de su propio texto. El 17/11/2026 se
    subió la versión cambiando VER_ACTUAL y no la marca de arriba: el servidor
