@@ -65220,7 +65220,9 @@ html[data-theme="dark"] #mcz-box .mcz-seg button.on{background:rgba(255,255,255,
 .mcz-a .mca-foto--torso{left:540px;top:100px;width:520px;height:700px}
 .mcz-a .mca-ini{position:absolute;left:600px;top:240px;width:400px;height:400px;display:flex;align-items:center;justify-content:center;font:900 220px/1 var(--fd);color:rgba(239,230,212,.18)}
 .mcz-a .mca-band{position:absolute;left:556px;width:488px;top:632px;height:5px;background:#d9b45f;opacity:.55}
-.mcz-a .mca-fade{position:absolute;left:530px;width:540px;top:540px;height:591px;background:linear-gradient(180deg,rgba(12,14,21,0),rgba(12,14,21,.88) 36%,#0c0e15 52%) no-repeat}
+.mcz-a .mca-fade{position:absolute;left:530px;width:540px;top:540px;height:591px}
+.mcz-a .mca-fade svg{display:block;width:540px;height:591px}
+.mcz-b .mcb-glow{position:absolute;left:0;top:0;width:1080px;height:1920px;display:block}
 .mcz-a .mca-ovr{position:absolute;left:916px;top:100px;width:150px;text-align:center}
 .mcz-a .mca-ovr .mcz-medal{margin:0 auto}
 .mcz-a .mca-ovr>i{display:block;margin-top:8px;font:700 12px var(--ft);font-style:normal;color:var(--oro2);white-space:nowrap}
@@ -75679,6 +75681,17 @@ function mcCartaHTML(D){
      +'<div class="mcc-st" style="color:'+ink+'"><div>'+cp('fis')+cp('jue')+'</div><div>'+cp('pul')+cp('com')+'</div></div>'
      +'<div class="mcc-up" style="color:'+ink+'">'+E(mcSemTxt(D))+'</div></div>';
 }
+/* v1025 · el fundido de la foto y el brillo de la carta van en SVG y no con un degradado de CSS:
+   html2canvas, a doble resolución, dibujaba el degradado de CSS mal (sólo la raya de arriba) y en la
+   imagen exportada la foto de Atributos se cortaba en seco bajo el nombre */
+/* el SVG va dentro de un contenedor colocado: html2canvas no respeta left/top de un <svg> suelto y lo pintaba en la esquina */
+function mcFundido(){const id=mcUid('fd');return '<div class="mca-fade"><svg viewBox="0 0 540 591" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="'+id+'" x1="0" y1="0" x2="0" y2="1">'
+  +'<stop offset="0" stop-color="#0c0e15" stop-opacity="0"/><stop offset=".36" stop-color="#0c0e15" stop-opacity=".88"/><stop offset=".52" stop-color="#0c0e15" stop-opacity="1"/><stop offset="1" stop-color="#0c0e15" stop-opacity="1"/></linearGradient></defs>'
+  +'<rect width="540" height="591" fill="url(#'+id+')"/></svg></div>';}
+function mcBrillo(t){const m=String(MC_GLOW[t]||'').match(/rgba\((\d+),(\d+),(\d+),([\d.]+)\)/);if(!m)return '';const id=mcUid('gw');
+  return '<svg class="mcb-glow" viewBox="0 0 1080 1920" aria-hidden="true"><defs><radialGradient id="'+id+'" cx="540" cy="660" r="660" gradientUnits="userSpaceOnUse">'
+  +'<stop offset="0" stop-color="rgb('+m[1]+','+m[2]+','+m[3]+')" stop-opacity="'+m[4]+'"/><stop offset=".72" stop-color="rgb('+m[1]+','+m[2]+','+m[3]+')" stop-opacity="0"/></radialGradient></defs>'
+  +'<rect width="1080" height="1920" fill="url(#'+id+')"/></svg>';}
 function mcHojaCarta(D){
   const E=bmEsc,t=D.carta;
   /* el radar: las ocho capacidades físicas, con el listón de su puesto en discontinuo */
@@ -75689,7 +75702,7 @@ function mcHojaCarta(D){
   s+='<polygon points="'+ax.map((a,i)=>pt(i,a.m).join(',')).join(' ')+'" fill="rgba(241,213,143,.24)" stroke="#f1d58f" stroke-width="3.5" stroke-linejoin="round"/>';
   let lb='';ax.forEach((a,i)=>{if(a.m!=null){const q=pt(i,a.m);s+='<circle cx="'+q[0].toFixed(1)+'" cy="'+q[1].toFixed(1)+'" r="6" fill="'+MC_TC[mcTier(a.m)]+'" stroke="#0c0e15" stroke-width="3"/>';}
     const l=pt(i,99+24);lb+='<div class="mcc-rl" style="left:'+l[0].toFixed(0)+'px;top:'+l[1].toFixed(0)+'px"><span>'+E(a.t)+'</span><b style="color:'+(a.m!=null?MC_TC[mcTier(a.m)]:'rgba(239,230,212,.4)')+'">'+(a.m!=null?a.m:'—')+'</b></div>';});
-  return '<div class="mcz-doc mcz-b" style="background:radial-gradient(660px 660px at 540px 660px,'+MC_GLOW[t]+',rgba(0,0,0,0) 72%) no-repeat,#0c0e15">'
+  return '<div class="mcz-doc mcz-b">'+mcBrillo(t)
    +'<div class="mcb-hd"><img src="escudo.png" alt=""><div><small>BM Nava · temporada '+mcTemp()+'</small><b>Mi carrera</b></div>'
      +'<div class="mcb-pos">'+(D.dor?'<b>'+E(D.dor)+'</b>':'')+'<span>'+E(D.pos||'')+'</span></div></div>'
    +mcCartaHTML(D)
@@ -75709,7 +75722,7 @@ function mcHojaAtributos(D){
   const sub=[D.pos||'',D.dor!==''?'dorsal '+D.dor:''].filter(Boolean).join(' · ');
   return '<div class="mcz-doc mcz-a">'
    +'<svg class="mca-bg" viewBox="0 0 1600 1131" aria-hidden="true"><polygon points="720,76 1030,76 880,1131 570,1131" fill="#5c1424" fill-opacity=".8"/><polygon points="1042,76 1052,76 902,1131 892,1131" fill="#d9b45f" fill-opacity=".5"/></svg>'
-   +'<div class="mca-n99">'+E(D.dor||'')+'</div>'+foto+(torso?'':'<div class="mca-band"></div>')+'<div class="mca-fade"></div>'
+   +'<div class="mca-n99">'+E(D.dor||'')+'</div>'+foto+(torso?'':'<div class="mca-band"></div>')+mcFundido()
    +'<div class="mca-ovr">'+mcOvrMedal(D,124,140)+'<i>'+E(mcSemTxt(D))+'</i></div>'
    +'<div class="mca-nom"><small>'+E(D.nom)+'</small><b>'+E(D.ape||D.nom)+'</b><em>'+E(sub)+'</em></div>'
    +'<div class="mca-cps">'+mcCompFila(D)+'</div>'
@@ -75937,8 +75950,8 @@ window.mcPinta=mcPinta;window.mcDatos=mcDatos;window.mcPDF=mcPDF;window.mcPesos=
    ============================================================ */
 (function(){
 'use strict';
-/*BUILD:2026-12-09.6*/
-const VER_ACTUAL='2026-12-09.6';
+/*BUILD:2026-12-09.7*/
+const VER_ACTUAL='2026-12-09.7';
 window.__BUILD=VER_ACTUAL;
 /* v791 · La marca de ESTE archivo, leída de su propio texto. El 17/11/2026 se
    subió la versión cambiando VER_ACTUAL y no la marca de arriba: el servidor
