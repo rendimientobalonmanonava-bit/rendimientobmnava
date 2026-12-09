@@ -76817,7 +76817,7 @@ window.mcPinta=mcPinta;window.mcDatos=mcDatos;window.mcNivel=mcNivel;window.mcNi
    que no hacen falta tumbas.
    ═══════════════════════════════════════════════════════════════════════════ */
 const MUL_LS='bmnava_multas';
-const MUL_CFG0={margen:5,video:45,preVideo:45,sinVideo:60,corte:'14:00',limTarde:'13:00',limDesc:'15:00',limRpe:'22:00',limRpePar:'24:00',envio:'08:00',fueraCuenta:true,minW:5,minR:3,tramos:'3:0.5;5:1;7:2;9:4;11:5',unRpe:'2026-10;2026-11',guti:2,gutiPaso:5,diaPaso:5,desde:'2026-10'};
+const MUL_CFG0={margen:5,rpeFuera:true,video:45,preVideo:45,sinVideo:60,corte:'14:00',limTarde:'13:00',limDesc:'15:00',limRpe:'22:00',limRpePar:'24:00',envio:'08:00',fueraCuenta:true,minW:5,minR:3,tramos:'3:0.5;5:1;7:2;9:4;11:5',unRpe:'2026-10;2026-11',guti:2,gutiPaso:5,diaPaso:5,desde:'2026-10'};
 const MUL_Q={w:'Wellness',p:'RPE de pista',g:'RPE de gimnasio'};
 const MUL_MOT={sel:'Estaba con la selección',entreno:'No entrenó',otro:'Lo mandó por otro medio',just:'Justificado',error:'Error del cuestionario o de la app',dato:'El dato de la app no es correcto',otros:'Otro motivo'};
 const MUL={S:null,t:undefined,ver:0,idx:null,memo:{},mA:null,mD:null,mM:null};
@@ -76940,10 +76940,16 @@ function mulMes(mes){
         if(!wNo&&aw&&aw.pide)qs.push(['w',P.w.lim,1]);
         if(ar&&ar.pide&&ov.rpe!=='no')qs.push(['p',P.r.lim!=null?P.r.lim:mulMin(C.limRpe),1]);
       }else{
-        if(!wNo){let el=true;try{el=playerGroupEligibility(n,dk).eligible;}catch(e){}if(el)qs.push(['w',P.w.lim]);}
-        if(!fuera){let aj='n';try{aj=calAjDe(dk,n);}catch(e){}
-          if(rp&&aj!=='no'&&aj!=='gym'&&!(conv&&conv.size&&!conv.has(n)))qs.push(['p',P.r.lim]);
-          if(rg&&aj!=='no'&&aj!=='pista'&&!(rut&&!rut[n]))qs.push(['g',P.r.lim]);}
+        /* v1029m · Daniel, 9/12/2026: «aunque estén lesionados o tengan cualquier cosa, salvo el parón de selecciones,
+           tienen que seguir haciendo los wellness y todo». El wellness se le pide a TODOS menos a la selección (antes se
+           copiaba la regla del parte, que deja fuera a quien no entrena); y a quien está fuera o con «No entrena» en su
+           plan se le pide UN RPE los días que el equipo entrena, y vale el de cualquier sesión (su readaptación) */
+        if(!wNo)qs.push(['w',P.w.lim]);
+        let aj='n';try{aj=calAjDe(dk,n);}catch(e){}
+        if(!fuera&&aj!=='no'){
+          if(rp&&aj!=='gym'&&!(conv&&conv.size&&!conv.has(n)))qs.push(['p',P.r.lim]);
+          if(rg&&aj!=='pista'&&!(rut&&!rut[n]))qs.push(['g',P.r.lim]);}
+        else if(C.rpeFuera&&(rp||rg)&&!(conv&&conv.size&&!conv.has(n)))qs.push(['p',P.r.lim,2]);
       }
       const its=[];
       qs.forEach(([q,lim,sel])=>{
@@ -76957,7 +76963,7 @@ function mulMes(mes){
         const id=dk+'|'+n+'|'+q,a=mulAjItem(id);
         let falla=est==='no'||(est==='tarde'&&C.fueraCuenta);
         let man=null;if(a&&a.est==='quita'&&falla){falla=false;man='quita';}else if(a&&a.est==='pon'&&!falla){falla=true;man='pon';}
-        its.push({id,dk,n,q,lim,t:sent==null||sent<0?null:sent,est,falla,man,aj:a,sel:!!sel});
+        its.push({id,dk,n,q,lim,t:sent==null||sent<0?null:sent,est,falla,man,aj:a,sel:sel===1,uno1:sel===2});
       });
       /* v1029d · con un RPE enviado ese día no se multa el otro (los meses en que esté puesto):
          el que falta no cuenta; el que mandó se juzga por su hora */
@@ -77144,7 +77150,7 @@ function mulItHTML(it,ctx,P){const E=bmEsc,a=it.aj;
     :'<span class="mul-it-a mul-it-f"><b>'+mulFecha(it.dk).split(' ')[0]+' '+(+it.dk.slice(8))+'</b></span>';
   const que=(ctx==='dia'?'':'<b>'+mulQTxt(it.q,P||mulDia(it.dk))+'</b> · ')+mulLoQue(it)+(it.lim!=null?' · plazo '+mulHm(it.lim):'');
   const o=mulOtros(it);
-  const ped=it.sel?'Se lo pediste: estaba con la selección':'';
+  const ped=it.sel?'Se lo pediste: estaba con la selección':(it.uno1?'Estaba fuera o sin entrenar con el grupo: vale el RPE de cualquier sesión de ese día':'');
   const mot=it.man==='uno'?'No cuenta: ese día mandó otro RPE':it.man==='quita'&&a?'Quitada'+(a.motivo&&MUL_MOT[a.motivo]?': '+MUL_MOT[a.motivo].toLowerCase():'')+(a.nota?' · '+E(a.nota):'')+(a.quien?' · '+E(mulQuienN(a.quien)):''):(it.man==='pon'?'Contada a mano'+(a&&a.quien?' · '+E(mulQuienN(a.quien)):''):'');
   let btn='';
   if(it.man==='quita')btn='<button type="button" class="mul-ib" data-mul="contar" data-id="'+E(it.id)+'">Volver a contar</button>';
@@ -77232,7 +77238,8 @@ function mulReglas(){const C=mulCfg(),E=bmEsc,T=mulTramos();
     +'<h3 class="mul-h3">Qué cuenta</h3>'
     +'<div class="mulr-g">'+num('margen','Margen sobre cada plazo (min)')+'</div>'
     +'<label class="mulr-c"><input type="checkbox" data-mul-cfg="fueraCuenta"'+(C.fueraCuenta?' checked':'')+'><span>Lo que llega fuera de plazo cuenta como no enviado</span></label>'
-    +'<p class="mulr-t">No se espera nada de quien está fuera ese día (lesión, enfermedad, cita…), ni el RPE de quien tiene «No entrena» en su plan individual. <b>Con la selección no se le pide nada, salvo que se lo pidas</b>: se marca en su hoja, día a día o todos de una vez. Un día que casi nadie mandó se da por no mandado: no cuenta para nadie.</p>'
+    +'<label class="mulr-c"><input type="checkbox" data-mul-cfg="rpeFuera"'+(C.rpeFuera?' checked':'')+'><span>A quien está fuera o con «No entrena» se le pide un RPE los días que el equipo entrena (vale el de cualquier sesión)</span></label>'
+    +'<p class="mulr-t">El wellness se le pide a todos, también a quien está lesionado, enfermo o sin entrenar. <b>Con la selección no se le pide nada, salvo que se lo pidas</b>: se marca en su hoja, día a día o todos de una vez. Un día que casi nadie mandó se da por no mandado: no cuenta para nadie.</p>'
     +'<div class="mulr-g">'+num('minW','Un día cuenta si mandaron el wellness al menos')+num('minR','… y el RPE al menos')+'</div>'
     +'<h3 class="mul-h3">Tramos · por cada cuestionario del mes</h3>'
     +'<div class="mulr-tr">'+T.map((t,i)=>'<label class="mulr-f"><span>Desde</span><input type="number" min="1" step="1" data-mul-tr="d'+i+'" value="'+t[0]+'"></label><label class="mulr-f"><span>€ cada uno</span><input type="number" min="0" step="0.5" inputmode="decimal" data-mul-tr="p'+i+'" value="'+t[1]+'"></label>').join('')+'</div>'
@@ -77384,8 +77391,8 @@ window.mulMes=mulMes;window.mulPinta=mulPinta;window.mulDoc=mulDoc;window.mulMes
    ============================================================ */
 (function(){
 'use strict';
-/*BUILD:2026-12-09.22*/
-const VER_ACTUAL='2026-12-09.22';
+/*BUILD:2026-12-09.23*/
+const VER_ACTUAL='2026-12-09.23';
 window.__BUILD=VER_ACTUAL;
 /* v791 · La marca de ESTE archivo, leída de su propio texto. El 17/11/2026 se
    subió la versión cambiando VER_ACTUAL y no la marca de arriba: el servidor
