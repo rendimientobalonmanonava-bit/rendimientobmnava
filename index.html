@@ -65132,6 +65132,9 @@ html[data-theme="dark"] #mcz-box .mcz-seg button.on{background:rgba(255,255,255,
 .mcz-doc .mcz-gh .mcz-tn{margin-left:auto;font:500 12px var(--ft);color:var(--cr5)}
 .mcz-doc .mcz-gm b{font:900 20px/1 var(--fd)}
 .mcz-doc .mcz-g--x .mcz-gh .mcz-dsp{color:var(--cr5)}
+.mcz-doc .mcz-nc{font:600 11.5px var(--ft);color:var(--cr5);border:1px dashed rgba(239,230,212,.3);border-radius:4px;padding:2px 6px;white-space:nowrap}
+.mcz-doc .mcz-g--nc .mcz-gm{opacity:.75}
+#mcz-box .mcz-err{font-size:13px;line-height:1.45;color:var(--warn-text);margin:0 0 10px;max-width:90ch}
 .mcz-doc .mcz-cp{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:10px 14px;border:1px solid var(--cr2);border-radius:6px;background:rgba(239,230,212,.03)}
 .mcz-doc .mcz-cp span{font:600 12px var(--ft);color:var(--cr5)}
 .mcz-doc .mcz-cp b{font:900 40px/.95 var(--fd)}
@@ -75249,7 +75252,7 @@ window.infxPinta=infxPinta;window.infxDatos=infxDatos;
   envuelve('renderAll');})();
 </script>
 <script>
-/* ═══ v1021–v1023 · MI CARRERA · EL JUGADOR COMO UN PERSONAJE ═══
+/* ═══ v1021–v1024 · MI CARRERA · EL JUGADOR COMO UN PERSONAJE ═══
    Daniel, 9/12/2026: el perfil del jugador como en un videojuego —su carta, sus
    atributos de 0 a 99 y cómo progresa— dentro de Perfil físico › Jugador, para
    dárselo en imagen o en PDF. Las métricas y el informe de siempre siguen en las
@@ -75290,9 +75293,9 @@ function mcPesos(){const raw=localStorage.getItem(MC_PK)||'';if(MC.pw&&MC.pwr===
 function mcPct(k){const p=mcPesos(),s=Object.values(p).reduce((a,b)=>a+b,0);return s?Math.round(p[k]/s*100):0;}
 const MC_COMP=[['fis','Físico','FÍS'],['jue','Juego','JUE'],['pul','Pulso','PUL'],['com','Compromiso','COM']];
 const MC_TK={acc20:'Aceleración 20 m',sp10:'Sprint 10 m',sp20:'Sprint 20 m',sp30:'Sprint 30 m',ttest:'Agilidad · T-test',
-  cmj:'Salto vertical',cmju:'Salto a una pierna',rsi:'Reactividad',v7:'Lanzamiento 7 m',v9:'Lanzamiento 9 m',
+  cmj:'Salto vertical',cmju:'Salto a una pierna',rsi:'Reactividad (RSI)',v7:'Lanzamiento 7 m',v9:'Lanzamiento 9 m',
   bench:'Press banca',squat:'Sentadilla',benchrel:'Banca relativa',squatrel:'Sentadilla relativa',grip:'Agarre',
-  vift:'Resistencia 30-15',vo2:'VO₂ máx',masakg:'Masa muscular',grasa:'Grasa',masa:'Masa muscular %',
+  vift:'Resistencia 30-15',vo2:'VO₂ máx',masakg:'Masa muscular (kg)',grasa:'Grasa',masa:'Masa muscular %',
   tobm:'Movilidad de tobillo',toba:'Simetría de tobillo',cmja:'Simetría de salto',movhom:'Movilidad de hombro'};
 const MC_G=[
   {g:'Salto',t:'Salto',ab:'SAL',ins:'Muelle',ic:'muelle',col:0},
@@ -75315,6 +75318,15 @@ const MC_SUBE='#f1d58f',MC_BAJA='#8e9ab3';
 const MC_TORSO={'Pablo Herranz García':'png','Alex Ugalde':'webp','Alfredo Otero':'webp','Baptiste Audiffred':'webp','Brais González Blanco':'webp',
   'David Roca':'webp','Dzmitry Patotski':'webp','Eduardo Cadarso':'webp','Javier Carrión Ortiz':'webp','Josu Arzoz Azofra':'webp',
   'Maiko Vázquez':'webp','Marcos Da Silva':'webp','Mateus M. Buda':'webp','Óscar Marugán Villagrán':'webp','Pancho Ahumada Collado':'webp','Paulo Moreno':'webp'};
+/* v1024 · el cuerpo (masa muscular y grasa) se enseña pero no cuenta en la media de momento:
+   Daniel quiere hacerlo con el nutricionista, que tiene objetivos con cada uno, y mientras
+   tanto no puede penalizar la carta. Para que vuelva a contar, quitarlo de aquí. */
+const MC_FUERA_G=new Set(['Composición']);
+/* v1024 · una parte que falla no tumba la carta entera: se anota, se dice en la pestaña y no cuenta */
+function mcSeguro(n,parte,f,d){try{return f();}catch(e){const E=MC.errs||(MC.errs={}),k=n+'|'+parte;
+  if(!E[k]){E[k]=String((e&&e.message)||e);console.error('bmnava · mi carrera · '+n+' · '+parte,e);}return d;}}
+function mcFisicoVacio(n){let puesto=null;try{puesto=refPuesto(n);}catch(e){}
+  return {puesto,f:[],ult:{},pri:{},grupos:MC_G.map(G=>Object.assign({},G,{attrs:[],mv:null,m:null,fuera:MC_FUERA_G.has(G.g)})),v:null,err:true};}
 function mcTier(v){return v==null?'plata':v>=91?'icono':v>=86?'elite':v>=80?'orof':v>=70?'oro':'plata';}
 function mcR(nc){return nc==null||isNaN(nc)?null:Math.max(45,Math.min(95,Math.round(45+nc*50/3)));}
 function mcInterp(x,pts){pts=pts.filter(p=>p[0]!=null&&isFinite(p[0]));if(!pts.length||x==null||!isFinite(x))return null;
@@ -75368,7 +75380,7 @@ function mcBase(){
     if(posn>=HAI_POS_MIN){ref.pt10.push((+r.pt||0)/posn*10);ref.per10.push((+r.per||0)/posn*10);if(r.asi!=null)ref.asi10.push((+r.asi||0)/posn*10);}
     if(tir>=3)ref.lz.push((+r.gol||0)/tir*100);});
   Object.keys(hai).forEach(n=>hai[n].sort((a,b)=>a.dk.localeCompare(b.dk)));
-  MC.base={k,fin,W,R,pri,hr,ent,par,piso,hai,ref,fuera:{},hoy:dkey(new Date())};return MC.base;
+  MC.errs={};MC.base={k,fin,W,R,pri,hr,ent,par,piso,hai,ref,fuera:{},hoy:dkey(new Date())};return MC.base;
 }
 function mcFuera(B,n,dk){const f=B.fuera[n]||(B.fuera[n]={});if(f[dk]==null){let st=null;try{st=effectiveStatus(n,dk);}catch(e){}f[dk]=!!(st&&NOAV_ST.has(st.status));}return f[dk];}
 /* cuestionarios contestados entre dos días: parte si lo mandaron 5 o más; RPE si 3 o más */
@@ -75391,8 +75403,8 @@ function mcFisico(n,hasta){
       const nc=refNivelCont(k,u.v,puesto);if(nc==null)return;
       attrs.push({k,t,n:MC_TK[k]||t.name,v:u.v,dk:u.dk,nc,r:mcR(nc),txt:mcFmtV(t,u.v)});});
     const mv=attrs.length?mean(attrs.map(a=>a.r)):null;
-    return Object.assign({},G,{attrs,mv,m:mv==null?null:Math.round(mv)});});
-  const con=grupos.filter(g=>g.mv!=null);
+    return Object.assign({},G,{attrs,mv,m:mv==null?null:Math.round(mv),fuera:MC_FUERA_G.has(G.g)});});
+  const con=grupos.filter(g=>g.mv!=null&&!g.fuera);
   return {puesto,f,ult,pri,grupos,v:con.length?mean(con.map(g=>g.mv)):null};
 }
 function mcJuego(B,n,hasta){
@@ -75428,7 +75440,8 @@ function mcCompVal(B,n,hasta){
 }
 /* la media global de un día: lo que no tiene dato no cuenta y su peso se reparte */
 function mcOvr(B,n,hasta){
-  const F=mcFisico(n,hasta),J=mcJuego(B,n,hasta),P=mcPulso(B,n,hasta),C=mcCompVal(B,n,hasta);
+  const F=mcSeguro(n,'físico',()=>mcFisico(n,hasta),mcFisicoVacio(n)),J=mcSeguro(n,'juego',()=>mcJuego(B,n,hasta),{n:0,err:true}),
+    P=mcSeguro(n,'pulso',()=>mcPulso(B,n,hasta),{n:0,min:3,err:true}),C=mcSeguro(n,'cuestionarios',()=>mcCompVal(B,n,hasta),{v:null,err:true});
   const c={fis:F.v,jue:J.v==null?null:J.v,pul:P.r==null?null:P.r,com:C.v};
   const PW=mcPesos();let s=0,w=0;Object.keys(PW).forEach(k=>{if(c[k]!=null){s+=c[k]*PW[k];w+=PW[k];}});
   return {ovr:w&&c.fis!=null?Math.round(s/w):null,c,F,J,P,C};
@@ -75481,23 +75494,23 @@ function mcDatos(n){
   const O=mcOvr(B,n,fin),F=O.F,puesto=F.puesto,f=F.f;
   const OBJ=(()=>{try{return objLoad().filter(o=>o&&o.jugador===n);}catch(e){return [];}})();
   /* en cada prueba: su primera marca de la temporada y, si lo tiene, su objetivo */
-  F.grupos.forEach(g=>g.attrs.forEach(a=>{const p=F.pri[a.k];a.ri=p?mcR(refNivelCont(a.k,p.v,puesto)):a.r;
+  mcSeguro(n,'objetivos',()=>F.grupos.forEach(g=>g.attrs.forEach(a=>{const p=F.pri[a.k];a.ri=p?mcR(refNivelCont(a.k,p.v,puesto)):a.r;
     let ob=null;try{ob=OBJ.filter(o=>o.tipo==='prueba'&&o.k===a.k).sort((x,y)=>String(x.hasta).localeCompare(String(y.hasta)))[0]||null;}catch(e){}
-    a.ro=ob?mcR(refNivelCont(a.k,+ob.meta,puesto)):null;}));
-  const sem=mcSemanas(B,n),ult=sem[sem.length-1],ant=sem.length>1?sem[sem.length-2]:null,mov=mcMov(ant,ult);
-  const forma=mcForma(n,f,st,puesto);
+    a.ro=ob?mcR(refNivelCont(a.k,+ob.meta,puesto)):null;})),null);
+  const sem=mcSeguro(n,'semana a semana',()=>mcSemanas(B,n),[]),ult=sem[sem.length-1],ant=sem.length>1?sem[sem.length-2]:null,mov=mcSeguro(n,'semana a semana',()=>mcMov(ant,ult),null);
+  const forma=mcSeguro(n,'en forma',()=>mcForma(n,f,st,puesto),null);
   const tier=mcTier(O.ovr),carta=forma&&O.ovr!=null?'forma':tier;
   let mej=[];try{mej=cjMejoras(n,st)||[];}catch(e){}
   const prox=[];
-  F.grupos.forEach(g=>g.attrs.forEach(a=>{if(a.nc>=3)return;const nv=refNivel(a.k,a.v,puesto);if(!nv)return;
+  mcSeguro(n,'próximo nivel',()=>F.grupos.forEach(g=>g.fuera||g.attrs.forEach(a=>{if(a.nc>=3)return;const nv=refNivel(a.k,a.v,puesto);if(!nv)return;
     const u=refUmbralChampions(a.k,puesto),menos=!!(u&&u.menosMejor),obj=menos?nv.min:nv.max;if(obj==null)return;
     const falta=menos?a.v-obj:obj-a.v;if(!(falta>0))return;
-    prox.push({a,lv:nv.lv+1,obj,falta,frac:a.nc-nv.lv,txtObj:mcFmtV(a.t,obj),txtFalta:mcFmtV(a.t,falta)});}));
+    prox.push({a,lv:nv.lv+1,obj,falta,frac:a.nc-nv.lv,txtObj:mcFmtV(a.t,obj),txtFalta:mcFmtV(a.t,falta)});})),null);
   prox.sort((x,y)=>y.frac-x.frac);
-  const ins=MC_G.map(G=>{const g=F.grupos.find(x=>x.g===G.g);const v=g&&g.m;
+  const ins=mcSeguro(n,'insignias',()=>MC_G.map(G=>{const g=F.grupos.find(x=>x.g===G.g);const v=g&&g.m;
     const t=v==null?'lock':v>=95?'champ':v>=78?'oro':'lock';
-    return {n:G.ins,ic:G.ic,t,d:v==null?G.t+': sin medir esta temporada':t==='champ'?G.t+' en nivel Champions':t==='oro'?G.t+' en el listón de su puesto':'Llega al listón de su puesto en '+G.t.toLowerCase()};});
-  ins.push({n:'En ascenso',ic:'ascenso',t:mej.length>=3?'oro':'lock',d:mej.length>=3?'Tres pruebas que han subido de verdad desde julio':'Tres pruebas que suban de verdad desde julio'});
+    return {n:G.ins,ic:G.ic,t,d:v==null?G.t+': sin medir esta temporada':t==='champ'?G.t+' en nivel Champions':t==='oro'?G.t+' en el listón de su puesto':'Llega al listón de su puesto en '+G.t.toLowerCase()};
+  }).concat([{n:'En ascenso',ic:'ascenso',t:mej.length>=3?'oro':'lock',d:mej.length>=3?'Tres pruebas que han subido de verdad desde julio':'Tres pruebas que suban de verdad desde julio'}]),[]);
   /* el dorsal de la hoja de plantilla manda: la lista del código es de otra temporada */
   let dor='';try{dor=((STATE.info||{})[n]||{}).dorsal||(typeof dorsal==='function'?dorsal(n):'')||'';}catch(e){}
   let pos='';try{pos=posDetailOf(n)||posGroup(pl.pos)||'';}catch(e){pos=pl.pos||'';}
@@ -75508,7 +75521,10 @@ function mcDatos(n){
   let ape=sp[k]||'';if(/^(da|de|del|dos|das|do|la|van|von|di)$/i.test(ape)&&sp[k+1])ape+=' '+sp[k+1];
   let temp=null;try{temp=mcCuest(B,n,TEMP_INICIO,fin);}catch(e){}
   const mes=fin.slice(0,7);
-  return {n,nom:sp[0],ape,puesto,pos,ab,dor:String(dor),grupos:F.grupos,ovr:O.ovr,c:O.c,J:O.J,P:O.P,C:O.C,
+  /* lo que pesa de verdad cada parte en SU media: lo que no tiene datos no cuenta y su peso se reparte */
+  const PW=mcPesos(),con=Object.keys(PW).filter(k=>O.c[k]!=null),sw=con.reduce((s,k)=>s+PW[k],0),pu={};con.forEach(k=>{pu[k]=sw?Math.round(PW[k]/sw*100):0;});
+  const errs=Object.keys(MC.errs||{}).filter(k=>k.indexOf(n+'|')===0).map(k=>({parte:k.slice(n.length+1),msg:MC.errs[k]}));
+  return {n,nom:sp[0],ape,puesto,pos,ab,dor:String(dor),grupos:F.grupos,ovr:O.ovr,c:O.c,J:O.J,P:O.P,C:O.C,pu,errs,
     sem,mov,dSem:ult&&ant&&ult.ovr!=null&&ant.ovr!=null?ult.ovr-ant.ovr:null,cAnt:ant?ant.c:null,
     forma,tier,carta,mej,prox,ins,obj:OBJ,fot:mcFotos(n),ultima:f.length?f[f.length-1].date:null,
     temp,mes,falta:temp?temp.parte.falta.filter(d=>d.slice(0,7)===mes).map(d=>({d,t:'parte'})).concat(temp.rpe.falta.filter(d=>d.slice(0,7)===mes).map(d=>({d,t:'RPE'}))).sort((a,b)=>a.d.localeCompare(b.d)):[]};
@@ -75533,16 +75549,18 @@ function mcAttrFila(a){const E=bmEsc,t=mcTier(a.r);return '<div class="mcz-at"><
 function mcGrupo(g){const E=bmEsc;
   if(!g.attrs.length)return '<div class="mcz-g mcz-g--x"><div class="mcz-gh"><span class="mcz-dsp">'+E(g.t)+'</span><span class="mcz-tn">sin medir esta temporada</span></div></div>';
   const t=mcTier(g.m);
-  return '<div class="mcz-g"><div class="mcz-gh"><span class="mcz-dsp">'+E(g.t)+'</span><span class="mcz-medal mcz-gm" style="width:38px;height:42px">'+mcMedal(t,38,42)+'<b style="color:'+mcMedTinta(t)+'">'+g.m+'</b></span></div>'
+  return '<div class="mcz-g'+(g.fuera?' mcz-g--nc':'')+'"><div class="mcz-gh"><span class="mcz-dsp">'+E(g.t)+'</span>'+(g.fuera?'<span class="mcz-nc">no cuenta en su media, de momento</span>':'')+'<span class="mcz-medal mcz-gm" style="width:38px;height:42px">'+mcMedal(t,38,42)+'<b style="color:'+mcMedTinta(t)+'">'+g.m+'</b></span></div>'
    +g.attrs.map(mcAttrFila).join('')+'</div>';}
 function mcCompFila(D){return MC_COMP.map(x=>{const v=D.c[x[0]],ant=D.cAnt&&D.cAnt[x[0]],d=v!=null&&ant!=null?Math.round(v)-ant:null;
-  return '<div class="mcz-cp"><span>'+x[1]+'</span><b style="color:'+(v!=null?MC_TC[mcTier(v)]:'rgba(239,230,212,.35)')+'">'+(v!=null?Math.round(v):'—')+'</b><em class="'+(d>0?'mcz-up':d<0?'mcz-dn':'')+'">'+(v==null?'sin datos':d==null||d===0?'cuenta '+mcPct(x[0])+' %':(d>0?'▲ +'+d:'▼ '+(-d))+' esta semana')+'</em></div>';}).join('');}
+  return '<div class="mcz-cp"><span>'+x[1]+'</span><b style="color:'+(v!=null?MC_TC[mcTier(v)]:'rgba(239,230,212,.35)')+'">'+(v!=null?Math.round(v):'—')+'</b><em class="'+(d>0?'mcz-up':d<0?'mcz-dn':'')+'">'+(v==null?'no cuenta: sin datos':d==null||d===0?'cuenta '+((D.pu&&D.pu[x[0]])!=null?D.pu[x[0]]:mcPct(x[0]))+' %':(d>0?'▲ +'+d:'▼ '+(-d))+' esta semana')+'</em></div>';}).join('');}
 function mcJuegoHTML(J){const E=bmEsc;
+  if(J&&J.err)return '<p class="mcz-nada">No se ha podido calcular el juego.</p>';
   if(!J||J.n<2)return '<p class="mcz-nada">Hace falta haber jugado 2 partidos con Handball AI esta temporada'+(J&&J.n?' (lleva '+J.n+')':'')+'.</p>';
   if(!J.at.length)return '<p class="mcz-nada">En sus partidos todavía no tiene posesiones o lanzamientos suficientes para medirlo.</p>';
   return J.at.map(a=>'<div class="mcz-at mcz-at--s"><span class="mcz-an">'+E(a.n)+'</span><span class="mcz-av">'+E(a.txt)+'</span>'+mcBarra(a.r)+'<b style="color:'+MC_TC[mcTier(a.r)]+'">'+a.r+'</b></div>').join('')
     +'<p class="mcz-pn">Sus '+J.n+' últimos partidos · '+Math.round(J.min)+' minutos</p>';}
 function mcPulsoHTML(P,sinPie){
+  if(P&&P.err)return '<p class="mcz-nada">No se ha podido calcular el pulso.</p>';
   if(!P||P.n<(P.min||3))return '<p class="mcz-nada">Hace falta llevar el pulsómetro en '+((P&&P.min)||3)+' entrenamientos de esta temporada'+(P&&P.n?' (lleva '+P.n+')':'')+'.</p>';
   const ZC=['#7b8494','#3f9bd8','#3cb8a0','#e9c75b','#e8743b'];
   const bar=P.zon?'<div class="mcz-zb">'+P.zon.map((p,i)=>p>0.5?'<i style="width:'+p.toFixed(1)+'%;background:'+ZC[i]+'"></i>':'').join('')+'</div><div class="mcz-zl"><span>Z1</span><span>Z2</span><span>Z3</span><span>Z4</span><span>Z5</span></div>':'';
@@ -75583,6 +75601,10 @@ function mcSemSVG(D,W,H,cfg){
   const u=S[S.length-1];lb+='<span class="mcz-sv" style="left:'+(x(S.length-1)-90).toFixed(0)+'px;width:76px;text-align:right;color:'+MC_TC[mcTier(u.ovr)]+';top:'+(y(u.ovr)-36).toFixed(0)+'px">'+u.ovr+'</span>';
   return '<div class="mcz-semw" style="width:'+W+'px;height:'+H+'px;--fs:'+fs+'px"><svg viewBox="0 0 '+W+' '+H+'" width="'+W+'" height="'+H+'" aria-hidden="true">'+s+'</svg>'+lb+'</div>';
 }
+/* lo que pesa cada parte en la media de ESTE jugador, y lo que no cuenta */
+function mcPesoTxt(D){const N={fis:'físico',jue:'juego',pul:'pulso',com:'cuestionarios'},pu=D.pu||{};
+  const si=Object.keys(N).filter(k=>pu[k]!=null),no=Object.keys(N).filter(k=>pu[k]==null);
+  return 'Su media: '+si.map(k=>N[k]+' '+pu[k]+' %').join(' · ')+(no.length?' ('+no.map(k=>N[k]).join(' y ')+' sin datos: no '+(no.length>1?'cuentan':'cuenta')+')':'')+'. El cuerpo no cuenta de momento';}
 /* por qué se mueve: cada parte, lo que ha cambiado y lo que mueve en su media */
 function mcMovHTML(M,tit){
   if(!M)return '<p class="mcz-nada">Sale en cuanto tenga dos semanas con media.</p>';
@@ -75595,7 +75617,7 @@ function mcMovHTML(M,tit){
     +M.it.map(fila).join('')+'<p class="mcz-pn">A la derecha, lo que mueve cada parte en su media según lo que pesa.</p>';
 }
 /* su perfil: sus pruebas de la mejor a la que más le falta */
-function mcPerfilHTML(D){const A=[];D.grupos.forEach(g=>g.attrs.forEach(a=>A.push(a)));if(A.length<4)return '';
+function mcPerfilHTML(D){const A=[];D.grupos.forEach(g=>g.fuera||g.attrs.forEach(a=>A.push(a)));if(A.length<4)return '';
   const s=A.slice().sort((x,y)=>y.r-x.r||x.n.localeCompare(y.n,'es')),f=s.slice(0,3),m=s.slice(-3).reverse().filter(a=>f.indexOf(a)<0);
   const li=a=>'<div class="mcz-pf"><span>'+bmEsc(a.n)+'</span><b style="color:'+MC_TC[mcTier(a.r)]+'">'+a.r+'</b></div>';
   return '<div class="mca-b"><h5 class="mcz-h">Su perfil<small>de sus pruebas de esta temporada</small></h5><div class="mcz-pfc"><div><h6>Lo más fuerte</h6>'+f.map(li).join('')+'</div><div><h6>Lo que más le falta</h6>'+m.map(li).join('')+'</div></div></div>';}
@@ -75693,7 +75715,7 @@ function mcHojaAtributos(D){
    +'<div class="mca-col mca-l"><h5 class="mcz-h">Físico<small><i class="mcz-lg1"></i>listón de su puesto<i class="mcz-lg2"></i>su objetivo</small></h5>'+D.grupos.filter(g=>!g.col).map(mcGrupo).join('')+'<div class="mca-b"><h5 class="mcz-h">Juego<small>Handball AI · vuestros partidos</small></h5>'+mcJuegoHTML(D.J)+'</div>'+mcPerfilHTML(D)+'</div>'
    +'<div class="mca-col mca-r"><h5 class="mcz-h">Físico<small>0–99 contra el baremo de su puesto</small></h5>'+D.grupos.filter(g=>g.col).map(mcGrupo).join('')+'<div class="mca-b"><h5 class="mcz-h">Cuestionarios<small>desde julio</small></h5>'+mcCuestHTML(D,80)+'</div></div>'
    +'<div class="mca-pul"><h5 class="mcz-h">Pulso<small>'+(D.P&&D.P.med!=null&&!D.P.dudoso?'Polar · '+D.P.n+' entrenamientos · '+D.P.vent:'Polar · vuestros entrenamientos')+'</small></h5>'+mcPulsoHTML(D.P,true)+'</div>'
-   +'<div class="mca-pie">Media global: físico '+mcPct('fis')+' % · juego '+mcPct('jue')+' % · pulso '+mcPct('pul')+' % · cuestionarios '+mcPct('com')+' %. Físico contra el baremo de su puesto (62 cerca · 78 el listón · 95 Champions); juego y pulso contra vuestros propios datos de la temporada'+(D.ultima?' · última valoración el '+bmInspFecha(D.ultima):'')+'</div>'
+   +'<div class="mca-pie">'+mcPesoTxt(D)+'. Físico contra el baremo de su puesto (62 cerca · 78 el listón · 95 Champions); juego y pulso contra vuestros propios datos de la temporada'+(D.ultima?' · última valoración el '+bmInspFecha(D.ultima):'')+'</div>'
    +'</div>';
 }
 
@@ -75774,12 +75796,15 @@ function mcPlantillaHTML(){
       +'<span class="mcz-mini-n"><b>'+E(cvCorto(D.n))+'</b>'+(D.ovr!=null?mcSemChip(D):'<em>sin media</em>')+'</span></button>').join('')+'</div>';
   return '<div class="mcz-pl">'+cab+ord+grid+'</div>';
 }
+function mcVistaHTML(H,D){let h='';try{h=H[4](D);}catch(e){console.error('bmnava · mi carrera · '+H[0],e);
+    return '<p class="mcz-err">No se ha podido dibujar «'+H[1]+'»: «'+bmEsc(String((e&&e.message)||e))+'».</p>';}
+  return '<div class="mcz-vista" data-w="'+H[2]+'" data-h="'+H[3]+'"><div class="mcz-scl">'+h+'</div></div>';}
 function mcPinta(){
   const box=document.getElementById('mcz-box');if(!box)return;
   if(window.__RD_CALC){clearTimeout(MC.t);MC.t=setTimeout(mcPinta,700);return;}
   const n=mcJugador();if(!n)return;
-  let D=null;try{D=mcDatos(n);}catch(e){console.error('bmnava · mi carrera',e);}
-  if(!D){box.innerHTML='<h2>Mi carrera</h2><p class="mcz-vacio">No se pudo preparar «Mi carrera» de este jugador.</p>';return;}
+  let D=null;MC.ultErr='';try{D=mcDatos(n);}catch(e){MC.ultErr=String((e&&e.message)||e);console.error('bmnava · mi carrera',e);}
+  if(!D){box.innerHTML='<h2>Mi carrera</h2><p class="mcz-err">No se pudo preparar «Mi carrera» de '+bmEsc(n)+(MC.ultErr?': «'+bmEsc(MC.ultErr)+'»':'')+'.</p>';return;}
   MC.D=D;
   const pl=MC.hoja==='plantilla',H=MC_HOJAS.find(h=>h[0]===MC.hoja)||MC_HOJAS[0],lote=!esMovil();
   const acc=pl?(lote?'<button type="button" class="btn" data-mc="lote">Exportar las '+mcTodos().length+' cartas</button>':'')
@@ -75787,9 +75812,10 @@ function mcPinta(){
   box.innerHTML='<h2>Mi carrera <span class="r muted">'+(pl?'toda la plantilla':bmEsc(cvCorto(n))+(D.ovr!=null?' · media '+D.ovr:'')+(D.dSem?' · '+(D.dSem>0?'▲ +'+D.dSem:'▼ '+(-D.dSem))+' esta semana':''))+'</span></h2>'
     +'<div class="mcz-bar"><div class="mcz-seg" role="tablist" aria-label="Mi carrera">'+MC_VISTAS.map(h=>{const on=pl?h[0]==='plantilla':h[0]===H[0];return '<button type="button" role="tab" aria-selected="'+on+'" class="'+(on?'on':'')+'" data-mc="h:'+h[0]+'">'+h[1]+'</button>';}).join('')+'</div>'
     +'<span class="mcz-acc"><button type="button" class="btn ghost" data-mc="pesos">Cómo se calcula</button>'+acc+'</span></div>'
+    +(!pl&&D.errs&&D.errs.length?'<p class="mcz-err">No se ha podido calcular: '+D.errs.map(x=>bmEsc(x.parte)+' («'+bmEsc(x.msg)+'»)').join(' · ')+'. El resto sale y eso no cuenta en su media.</p>':'')
     +(pl?mcPlantillaHTML():(D.ovr==null?'<p class="mcz-vacio">Sin valoraciones de esta temporada con baremo de su puesto: la carta saldrá en cuanto tenga una.</p>':'')
-      +'<div class="mcz-vista" data-w="'+H[2]+'" data-h="'+H[3]+'"><div class="mcz-scl">'+H[4](D)+'</div></div>')
-    +'<p class="mcz-pie">La media junta físico ('+mcPct('fis')+' %), juego ('+mcPct('jue')+' %), pulso ('+mcPct('pul')+' %) y cuestionarios ('+mcPct('com')+' %); lo que no tiene datos no cuenta y su peso se reparte. Se recalcula al cierre de cada semana con lo que se sabía ese día. La carta cambia con la media (hasta 69 · 70–79 · 80–85 · 86–90 · 91 o más) y es la negra 7 días si mejora una prueba física más que el cambio mínimo.</p>';
+      +mcVistaHTML(H,D))
+    +'<p class="mcz-pie">'+(pl?'La media junta físico ('+mcPct('fis')+' %), juego ('+mcPct('jue')+' %), pulso ('+mcPct('pul')+' %) y cuestionarios ('+mcPct('com')+' %); lo que no tiene datos no cuenta y su peso se reparte':mcPesoTxt(D))+'. Se recalcula al cierre de cada semana con lo que se sabía ese día. La carta cambia con la media (hasta 69 · 70–79 · 80–85 · 86–90 · 91 o más) y es la negra 7 días si mejora una prueba física más que el cambio mínimo.</p>';
   if(!pl)mcAjusta();
 }
 /* cómo se calcula: lo que pesa cada parte, editable y compartido con el equipo */
@@ -75909,8 +75935,8 @@ window.mcPinta=mcPinta;window.mcDatos=mcDatos;window.mcPDF=mcPDF;window.mcPesos=
    ============================================================ */
 (function(){
 'use strict';
-/*BUILD:2026-12-09.4*/
-const VER_ACTUAL='2026-12-09.4';
+/*BUILD:2026-12-09.5*/
+const VER_ACTUAL='2026-12-09.5';
 window.__BUILD=VER_ACTUAL;
 /* v791 · La marca de ESTE archivo, leída de su propio texto. El 17/11/2026 se
    subió la versión cambiando VER_ACTUAL y no la marca de arriba: el servidor
