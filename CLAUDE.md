@@ -2647,6 +2647,7 @@ Daniel, 10/12/2026: *«las normas… como mítico botón de información… y un
 | La clase `mcpr` | Las hojas son `.bmit-p.mcpr`, **no `.mcp`**: `.bmit-p.mcp` ya era la lámina apaisada de Mi carrera (1123 × 794, fondo negro). Con `mcp` las hojas salían apaisadas |
 | Al imprimir en Safari | `zoom:.93`, como las multas (un píxel es 0,8 pt). **Una hoja demasiado llena descoloca el PDF entero**: con «Juego limpio» en la hoja «Para qué sirve», Safari corría las seis hojas 173 pt a la derecha (en Chrome no pasa). Se encontró quitando hojas y secciones una a una; «Juego limpio» va en la hoja del vestuario en las dos versiones |
 | Comprobado | La guía a 1.440 y a 375 px (botón de 44 px, nada se sale); el portal con un volcado de un jugador (el (i) abre en Futbito); los 16 botones de WhatsApp; las dos presentaciones impresas con el motor de Safari (4 y 6 hojas A4, todas alineadas) |
+| v1042 · Encontrar el portal | Daniel no encontraba Ajustes: era un círculo con un icono que parecía un sol. Ahora, si cabe, los dos botones llevan su nombre («Cómo funciona», «Ajustes») y el icono es un engranaje. **El portal se abre también desde Informes** (tarjeta Mi carrera › «El portal») y desde la búsqueda («El portal de los jugadores», «Presentación de Mi carrera»). De paso: la tarjeta de las presentaciones salió **cinco veces** en Informes, porque el guion de cambios la volvía a añadir en cada pasada (el error de §9 con el bloque de los equipos); ya no |
 
 ## 7. Flujo de trabajo
 
