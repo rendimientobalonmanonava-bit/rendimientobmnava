@@ -80542,13 +80542,102 @@ async function ptSnap(n){
     /* v1055 · para el portal nuevo: su carta entera, su foto, el color de su carta y si estamos en beta */
     try{const D=mcTodos().find(x=>x.n===n);if(D)out.perfil={nom:D.nom||'',ape:D.ape||'',pos:D.pos||'',dor:D.dor!=null?String(D.dor):'',carta:D.carta||'plata',ovr:D.ovr,dSem:D.dSem||0,
         cara:D.fot&&D.fot.cara||'',glow:(typeof MC_GLOW!=='undefined'&&MC_GLOW[D.carta])||'',tinta:(typeof MC_TINTA!=='undefined'&&MC_TINTA[D.carta])||'',card:mcCartaHTML(D)};}catch(e){console.error('bmnava · portal · perfil',e);}
-    out.beta=typeof MC_BETA!=='undefined'&&!!MC_BETA;}
+    out.beta=typeof MC_BETA!=='undefined'&&!!MC_BETA;
+    /* v1057 · Atributos, Sus metas e Historia, hechos para el móvil */
+    try{out.movil=ptMovil(n);}catch(e){console.error('bmnava · portal · móvil',e);}}
   finally{host.remove();if(real)real.id='mcz-box';MCK.portal=false;RC.ver=pRc;MC.hoja=pHoja;MCK.ult=pUlt;Object.assign(GM,pGm);
     MC.jug=pJug;}
   return out;}
 /* las imágenes en base64 que se repiten (el logo de Handball Performance) van una vez */
 function ptAssets(o){const A=[],idx={};const rep=s=>String(s).replace(/data:image\/[a-z+]+;base64,[A-Za-z0-9+\/=]{1500,}/g,m=>{if(idx[m]==null){idx[m]=A.length;A.push(m);}return '__A'+idx[m]+'__';});
-  o.top=rep(o.top);if(o.perfil&&o.perfil.card)o.perfil.card=rep(o.perfil.card);Object.keys(o.vistas).forEach(k=>{const v=o.vistas[k];v.b=rep(v.b);v.t=rep(v.t);v.p=rep(v.p);['n','h','s'].forEach(f=>{if(v[f])v[f]=rep(v[f]);});});o.assets=A;return o;}
+  o.top=rep(o.top);if(o.perfil&&o.perfil.card)o.perfil.card=rep(o.perfil.card);if(o.movil)Object.keys(o.movil).forEach(k=>{o.movil[k]=rep(o.movil[k]);});Object.keys(o.vistas).forEach(k=>{const v=o.vistas[k];v.b=rep(v.b);v.t=rep(v.t);v.p=rep(v.p);['n','h','s'].forEach(f=>{if(v[f])v[f]=rep(v[f]);});});o.assets=A;return o;}
+/* ═══ v1057 · EL PORTAL EN EL MÓVIL · Atributos, Sus metas e Historia hechos para la pantalla de un teléfono ═══
+   Daniel, 11/12/2026: «sobre todo que lo adaptes bien a formato móvil». Las tres láminas apaisadas (1600 × 1131) en un
+   teléfono se quedan a un quinto de su tamaño y no se leen. Aquí se pintan otra vez para el móvil, en filas y tarjetas,
+   **con los mismos datos y las mismas funciones** que la lámina (mcDatos, mcHistoria, objEstado): ni una cifra nueva.
+   La lámina sigue a un toque («Ver la lámina»). Sólo lo usa el portal (ptSnap → out.movil). */
+function pmBar(r,col){const p=v=>Math.max(0,Math.min(100,(v-45)/(99-45)*100));
+  return '<span class="pm-bar">'+[62,78,95].map(v=>'<i class="pm-tk" style="left:'+p(v).toFixed(1)+'%"></i>').join('')+(r!=null?'<i class="pm-fill" style="width:'+p(r).toFixed(1)+'%;background:'+col+'"></i>':'')+'</span>';}
+function pmFila(n,txt,r,sub){const c=r!=null?MC_TC[mcTier(r)]:'rgba(239,230,212,.35)';
+  return '<div class="pm-f"><div class="pm-f1"><span class="pm-n">'+bmEsc(n)+(sub?'<small>'+bmEsc(sub)+'</small>':'')+'</span><span class="pm-v">'+bmEsc(txt||'')+'</span><b style="color:'+c+'">'+(r!=null?r:'—')+'</b></div>'+pmBar(r,c)+'</div>';}
+function pmSec(t,sub,html){return '<section class="pm-s"><h3>'+bmEsc(t)+(sub?'<small>'+bmEsc(sub)+'</small>':'')+'</h3>'+html+'</section>';}
+function pmNada(t){return '<p class="pm-nada">'+bmEsc(t)+'</p>';}
+function pmLeyenda(){return '<p class="pm-ley"><i></i>62 cerca · 78 el listón de su puesto · 95 Champions</p>';}
+function pmAtributos(D){
+  const comp=MC_COMP.map(x=>{const v=D.c[x[0]],ant=D.cAnt&&D.cAnt[x[0]],d=v!=null&&ant!=null?Math.round(v)-ant:null;
+    const sub=v==null?'no cuenta: sin datos':'cuenta '+((D.pu&&D.pu[x[0]])!=null?D.pu[x[0]]:mcPct(x[0]))+' %'+(d?(d>0?' · ▲ +'+d:' · ▼ '+(-d))+' esta semana':'');
+    return pmFila(x[1],'',v!=null?Math.round(v):null,sub);}).join('');
+  let h=pmSec('Su media',mcSemTxt(D),'<div class="pm-c">'+comp+'</div>');
+  const A=[];D.grupos.forEach(g=>g.fuera||g.attrs.forEach(a=>A.push(a)));
+  if(A.length>=4){const s=A.slice().sort((x,y)=>y.r-x.r||x.n.localeCompare(y.n,'es')),f=s.slice(0,3),m=s.slice(-3).reverse().filter(a=>f.indexOf(a)<0);
+    const li=a=>'<div class="pm-pf"><span>'+bmEsc(a.n)+'</span><b style="color:'+MC_TC[mcTier(a.r)]+'">'+a.r+'</b></div>';
+    h+=pmSec('Su perfil','de sus pruebas de esta temporada','<div class="pm-two"><div class="pm-c"><h4>Lo más fuerte</h4>'+f.map(li).join('')+'</div><div class="pm-c"><h4>Lo que más le falta</h4>'+m.map(li).join('')+'</div></div>');}
+  const grp=g=>'<div class="pm-c pm-g'+(g.fuera?' pm-g--fuera':'')+'"><div class="pm-gh"><span>'+bmEsc(g.t)+(g.fuera?'<small>no cuenta en su media, de momento</small>':'')+'</span><b style="color:'+(g.m!=null?MC_TC[mcTier(g.m)]:'rgba(239,230,212,.35)')+'">'+(g.m!=null?g.m:'—')+'</b></div>'
+    +(g.attrs.length?g.attrs.map(a=>pmFila(a.n,a.txt,a.r,a.dk?mcMesC(a.dk):'')).join(''):pmNada('Sin medir esta temporada'))+'</div>';
+  h+=pmSec('Físico','0–99 contra el baremo de su puesto',pmLeyenda()+D.grupos.filter(g=>!g.fuera).map(grp).join('')+D.grupos.filter(g=>g.fuera).map(grp).join(''));
+  const J=D.J;h+=pmSec('Juego','Handball AI · vuestros partidos','<div class="pm-c">'+(J&&J.err?pmNada('No se ha podido calcular el juego.'):!J||J.n<2?pmNada('Hace falta haber jugado 2 partidos con Handball AI esta temporada'+(J&&J.n?' (lleva '+J.n+')':'')+'.'):!J.at.length?pmNada('En sus partidos todavía no tiene posesiones o lanzamientos suficientes para medirlo.')
+    :J.at.map(a=>pmFila(a.n,a.txt,a.r)).join('')+'<p class="pm-pie">Sus '+J.n+' últimos partidos · '+Math.round(J.min)+' minutos</p>')+'</div>');
+  const P=D.P,ZC=['#7b8494','#3f9bd8','#3cb8a0','#e9c75b','#e8743b'];
+  const zb=P&&P.zon?'<div class="pm-zb">'+P.zon.map((p,i)=>p>0.5?'<i style="width:'+p.toFixed(1)+'%;background:'+ZC[i]+'"></i>':'').join('')+'</div><div class="pm-zl"><span>Z1</span><span>Z2</span><span>Z3</span><span>Z4</span><span>Z5</span></div>':'';
+  h+=pmSec('Pulso','Polar · vuestros entrenamientos','<div class="pm-c">'+(P&&P.err?pmNada('No se ha podido calcular el pulso.'):!P||P.n<(P.min||3)?pmNada('Hace falta llevar el pulsómetro en '+((P&&P.min)||3)+' entrenamientos de esta temporada'+(P&&P.n?' (lleva '+P.n+')':'')+'.'):P.dudoso?pmNada('Su pulsómetro marca muy bajo hasta en los partidos: no se le puede juzgar con él.')+zb
+    :pmFila('Intensidad',fmt(P.med,0)+' % en Z4+Z5',P.r)+(P.ritmo!=null?'<div class="pm-kv"><span>Ritmo de partido<small>de lo que marca '+(P.propia?'él':'el equipo')+' jugando</small></span><b>'+P.ritmo+' %</b></div>':'')+zb+'<p class="pm-pie">'+P.n+' entrenamientos con pulsómetro · '+bmEsc(P.vent||'')+'</p>')+'</div>');
+  const t=D.temp;const ring=(l,o)=>{const pc=o&&o.de?o.pct:null,L=2*Math.PI*30;
+    return '<div class="pm-ring"><svg viewBox="0 0 72 72"><circle cx="36" cy="36" r="30" class="pm-rb"/>'+(pc!=null?'<circle cx="36" cy="36" r="30" class="pm-rf" stroke-dasharray="'+(L*pc/100).toFixed(1)+' 999" transform="rotate(-90 36 36)"/>':'')+'</svg><b>'+(pc!=null?pc+'<i>%</i>':'—')+'</b><span>'+l+'</span><small>'+(o&&o.de?o.ok+' de '+o.de+' días':'aún sin días')+'</small></div>';};
+  h+=pmSec('Cuestionarios','desde julio','<div class="pm-c">'+(t?'<div class="pm-rings">'+ring('Parte',t.parte)+ring('RPE',t.rpe)+'</div>'
+    +'<div class="pm-kv"><span>Sin contestar en '+MC_MES[+D.mes.slice(5,7)-1]+'</span><b>'+D.falta.length+'</b></div>'+(D.falta.length?'<p class="pm-pie">'+bmEsc(D.falta.slice(0,6).map(x=>bmInspFecha(x.d)+' '+x.t).join(' · ')+(D.falta.length>6?' · y '+(D.falta.length-6)+' más':''))+'</p>':''):pmNada('Todavía no ha mandado ningún cuestionario.'))+'</div>');
+  return '<div class="pm">'+h+'<p class="pm-nota">'+bmEsc(mcPesoTxt(D))+'. Físico contra el baremo de su puesto; juego y pulso contra vuestros propios datos de la temporada.</p></div>';}
+function pmMetas(D){
+  let h='';
+  const nx=D.prox.slice(0,4).map(x=>{const t=x.lv===3?'champ':x.lv===2?'oro':'plata';
+    return '<div class="pm-nx"><div class="pm-nx1"><span class="pm-med" style="width:26px;height:29px">'+mcMedal(t,26,29)+'</span><div><b>'+bmEsc(x.a.n)+'</b><small>a '+MC_NIV[x.lv]+' · '+bmEsc(x.a.txt)+' → '+bmEsc(x.txtObj)+'</small></div><em>faltan<br>'+bmEsc(x.txtFalta)+'</em></div>'
+      +'<div class="pm-nb"><i style="width:'+Math.max(3,Math.round(x.frac*100))+'%;background:'+(t==='champ'?MC_MED[t][0]:MC_MED[t][1])+'"></i></div></div>';}).join('');
+  h+=pmSec('Próximo nivel','las pruebas más cerca de subir','<div class="pm-c">'+(nx||pmNada('Todas sus pruebas medidas están en nivel Champions.'))+'</div>');
+  const ob=(D.obj||[]).slice().sort((a,b)=>String(a.hasta).localeCompare(String(b.hasta))).map(o=>{let S=null;try{S=objEstado(o);}catch(e){}if(!S)return '';
+    const Df=S.D,f=v=>v==null?'—':fmt(v,Df.dec)+(Df.u?' '+Df.u:''),pc=S.prog==null?0:Math.round(S.prog*100);
+    return '<div class="pm-mi'+(S.hecho?' ok':'')+'"><div class="pm-ck">'+(S.hecho?'✓':'')+'</div><div class="pm-mt"><b>'+bmEsc(Df.nom)+'</b><small>de '+f(+o.base)+' a '+f(+o.meta)+(S.v!=null?' · ahora '+f(S.v):'')+'</small><div class="pm-nb"><i style="width:'+Math.max(3,pc)+'%;background:#e6b34a"></i></div></div><em>'+(S.hecho?'conseguida':'antes del '+bmInspFecha(o.hasta))+'</em></div>';}).join('');
+  if(ob)h+=pmSec('Sus objetivos','los que ha puesto el cuerpo técnico','<div class="pm-c">'+ob+'</div>');
+  const mj=D.mej.slice(0,5).map(m=>'<div class="pm-pf"><span>'+bmEsc(MC_TK[m.t.k]||m.t.name)+'</span><b class="pm-up">'+(m.d>0?'+':'−')+bmEsc(mcFmtV(m.t,Math.abs(m.d)))+'</b></div>').join('');
+  h+=pmSec('Ha subido desde julio','más que el cambio mínimo','<div class="pm-c">'+(mj||pmNada('Todavía ninguna prueba ha subido más que el cambio mínimo desde julio.'))+'</div>');
+  const cam=D.grupos.filter(g=>!g.fuera).map(g=>{const v=g.m;
+    return '<div class="pm-cam"><span class="pm-cn">'+bmEsc(g.t)+'<b style="color:'+(v!=null?MC_TC[mcTier(v)]:'rgba(239,230,212,.35)')+'">'+(v!=null?v:'—')+'</b></span><span class="pm-st">'+[[62,'Cerca','plata'],[78,'Listón','oro'],[95,'Champions','champ']].map(s=>'<i class="'+(v!=null&&v>=s[0]?'on pm-'+s[2]:'')+'">'+s[1]+'</i>').join('')+'</span></div>';}).join('');
+  h+=pmSec('Su camino','capacidad a capacidad: cerca, el listón de su puesto y Champions','<div class="pm-c">'+cam+'</div>');
+  const ins=(D.ins||[]).map(i=>'<div class="pm-in'+(i.t==='lock'?' lock':'')+'"><span class="pm-med pm-med--g" style="width:54px;height:60px">'+mcMedal(i.t,54,60)+'<svg class="pm-ic" viewBox="0 0 24 24" style="color:'+mcMedTinta(i.t)+'">'+(i.t==='lock'?MC_ICO.candado:MC_ICO[i.ic])+'</svg></span><b>'+bmEsc(i.n)+'</b><small>'+bmEsc(i.d||'')+'</small></div>').join('');
+  if(ins)h+=pmSec('Insignias','las que tiene y las que le faltan','<div class="pm-ins">'+ins+'</div>');
+  return '<div class="pm">'+h+'</div>';}
+function pmHistoria(D){
+  const H=mcHistoria(D),I=H.ini,sola=!I||!H.pts.length||I.d===H.pts[H.pts.length-1].d;
+  if(sola)return '<div class="pm">'+pmSec('Su evolución','',pmNada((I?'Su primera valoración completa es la del '+mcFechaL(I.d)+'. ':H.pri?'Su primera valoración en el club es del '+mcFechaL(H.pri)+'; para la primera carta hacen falta tres capacidades medidas. ':'Todavía no tiene valoraciones. ')+'A partir de la siguiente, aquí verá cómo cambia.'))+'</div>';
+  const C=H.C||[],a0=H.a0,a1=H.a1,v0=a0?a0.v:I.v,v1=a1?a1.v:null,dd=a0&&a1?Math.round(a1.v)-Math.round(a0.v):null,sg=v=>v>0?'+'+v:v<0?'−'+(-v):'0';
+  const D0=Object.assign({},D,{ovr:Math.round(v0),c:{fis:v0,jue:null,pul:null,com:null},carta:mcTier(Math.round(v0)),esp:null,dSem:0});
+  const D1=v1!=null?Object.assign({},D,{ovr:Math.round(v1),c:{fis:v1,jue:null,pul:null,com:null},carta:mcTier(Math.round(v1)),esp:null,dSem:0}):D;
+  const cw=(Dx,l)=>'<div class="pm-cwr"><div class="pm-cw"><span class="mcz-doc">'+mcCartaHTML(Dx)+'</span></div><span>'+bmEsc(l)+'</span></div>';
+  let h='<div class="pm-hh">'+cw(D0,'Su primera carta · '+mcMesC(I.d))+'<div class="pm-ar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>'+(dd!=null?'<b class="'+(dd>0?'pm-up':dd<0?'pm-dn':'')+'">'+sg(dd)+'</b>':'')+'</div>'+cw(D1,'Hoy')+'</div>';
+  const m=H.pr.L.find(x=>x.est==='up');
+  h+='<div class="pm-figs"><div><small>Su media física</small><b>'+(a0&&a1?Math.round(a0.v)+'<i>→</i>'+Math.round(a1.v):'—')+'</b><span>'+C.length+' pruebas · su mejor marca</span></div>'
+    +'<div><small>Pruebas que mejoran</small><b>'+H.pr.sube+'<i> de '+H.pr.de+'</i></b><span>desde su primera carta</span></div>'
+    +'<div><small>Valoraciones</small><b>'+H.nVal+'</b><span>desde '+bmEsc(mcMesL(H.pri))+'</span></div>'
+    +(m?'<div class="pm-fig2"><small>Su mayor mejora</small><b class="pm-fgt">'+bmEsc(m.a.n)+'</b><span>'+bmEsc(mcFmtV(m.a.t,m.de))+' → '+bmEsc(m.a.txt)+'</span></div>':'')+'</div>';
+  /* la línea: su media en las mismas pruebas, valoración a valoración, y la del equipo */
+  const P=H.pts;if(P.length>=2){const W=340,Hh=190,pl=28,pr=40,pt=14,pb=24,ms=d=>dkToDate(d).getTime(),t0=ms(P[0].d),t1=Math.max(ms(P[P.length-1].d),t0+1);
+    const vs=P.map(p=>p.v).concat(H.eq.filter(v=>v!=null)),lo=Math.max(45,Math.floor((Math.min.apply(null,vs)-3)/5)*5),hi=Math.min(100,Math.ceil((Math.max.apply(null,vs)+3)/5)*5);
+    const x=d=>pl+(ms(d)-t0)/(t1-t0)*(W-pl-pr),y=v=>pt+(Hh-pt-pb)-(v-lo)/(hi-lo||1)*(Hh-pt-pb);let s='';
+    for(let v=lo;v<=hi;v+=5)s+='<line x1="'+pl+'" x2="'+(W-pr)+'" y1="'+y(v).toFixed(1)+'" y2="'+y(v).toFixed(1)+'" stroke="rgba(239,230,212,'+(v===lo?'.2':'.07')+')"/><text x="'+(pl-6)+'" y="'+(y(v)+4).toFixed(1)+'" text-anchor="end" class="pm-ax">'+v+'</text>';
+    if(78>lo&&78<hi)s+='<line x1="'+pl+'" x2="'+(W-pr)+'" y1="'+y(78).toFixed(1)+'" y2="'+y(78).toFixed(1)+'" stroke="rgba(239,230,212,.4)" stroke-dasharray="2 4"/>';
+    const y0=+P[0].t.slice(0,4),y1=+P[P.length-1].t.slice(0,4);for(let a=y0+1;a<=y1;a++){const xa=x(a+'-07-01');if(xa>pl&&xa<W-pr)s+='<line x1="'+xa.toFixed(1)+'" x2="'+xa.toFixed(1)+'" y1="'+pt+'" y2="'+(Hh-pb)+'" stroke="rgba(239,230,212,.1)"/><text x="'+(xa+3).toFixed(1)+'" y="'+(Hh-8)+'" class="pm-ax">'+String(a).slice(2)+'/'+String(a+1).slice(2)+'</text>';}
+    const pe=P.map((p,i)=>H.eq[i]!=null?x(p.d).toFixed(1)+','+y(H.eq[i]).toFixed(1):null).filter(Boolean);if(pe.length>1)s+='<polyline points="'+pe.join(' ')+'" fill="none" stroke="rgba(239,230,212,.4)" stroke-width="1.6" stroke-linejoin="round"/>';
+    s+='<polyline points="'+P.map(p=>x(p.d).toFixed(1)+','+y(p.v).toFixed(1)).join(' ')+'" fill="none" stroke="#e6b34a" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>';
+    const f=P[0],u=P[P.length-1];s+='<circle cx="'+x(f.d).toFixed(1)+'" cy="'+y(f.v).toFixed(1)+'" r="4" fill="#e6b34a"/><circle cx="'+x(u.d).toFixed(1)+'" cy="'+y(u.v).toFixed(1)+'" r="5" fill="#e6b34a" stroke="#0b0c11" stroke-width="2"/>';
+    s+='<text x="'+(x(u.d)+8).toFixed(1)+'" y="'+(y(u.v)+5).toFixed(1)+'" class="pm-lv">'+Math.round(u.v)+'</text>';
+    const ue=H.eq[H.eq.length-1];if(ue!=null&&Math.abs(y(ue)-y(u.v))>14)s+='<text x="'+(x(u.d)+8).toFixed(1)+'" y="'+(y(ue)+4).toFixed(1)+'" class="pm-le">'+Math.round(ue)+'</text>';
+    h+=pmSec('Su media, valoración a valoración','en las mismas pruebas · dorado: él · gris: el equipo','<div class="pm-c pm-ch"><svg viewBox="0 0 '+W+' '+Hh+'" aria-hidden="true">'+s+'</svg></div>');}
+  if(H.caps&&H.caps.length){const sc=v=>Math.max(0,Math.min(100,(v-45)/(99-45)*100));
+    h+=pmSec('Capacidad a capacidad','su primera carta y hoy','<div class="pm-c">'+pmLeyenda()+H.caps.map(c=>{const d=c.b-c.a,l=Math.min(sc(c.a),sc(c.b)),w=Math.abs(sc(c.b)-sc(c.a));
+      return '<div class="pm-cp"><div class="pm-f1"><span class="pm-n">'+bmEsc(c.t)+'<small>'+c.np+(c.np===1?' prueba':' pruebas')+'</small></span><span class="pm-v">'+c.a+' → '+c.b+'</span><b class="'+(d>0?'pm-up':d<0?'pm-dn':'')+'">'+sg(d)+'</b></div>'
+        +'<span class="pm-bar">'+[62,78,95].map(v=>'<i class="pm-tk" style="left:'+sc(v).toFixed(1)+'%"></i>').join('')+'<i class="pm-seg'+(d<0?' dn':'')+'" style="left:'+l.toFixed(1)+'%;width:'+w.toFixed(1)+'%"></i><i class="pm-p0" style="left:'+sc(c.a).toFixed(1)+'%"></i><i class="pm-p1'+(d<0?' dn':'')+'" style="left:'+sc(c.b).toFixed(1)+'%"></i></span></div>';}).join('')+'</div>');}
+  if(H.pr.L.length)h+=pmSec('Prueba a prueba','su primera carta y su mejor marca de esta temporada','<div class="pm-c">'+H.pr.L.map(x=>'<div class="pm-tr"><span class="pm-n">'+bmEsc(x.a.n)+'</span><span class="pm-v">'+bmEsc(mcFmtV(x.a.t,x.de))+' → <b>'+bmEsc(x.a.txt)+'</b></span><em class="'+(x.est==='up'?'pm-up':x.est==='dn'?'pm-dn':'')+'">'+(x.d>0?'+':x.d<0?'−':'')+bmEsc(mcFmtV(x.a.t,Math.abs(x.d)))+'</em></div>').join('')+'</div>');
+  return '<div class="pm">'+h+'<p class="pm-nota">Su primera carta es su primera valoración completa de pretemporada; entonces y hoy, con las mismas pruebas y, en cada momento, su mejor marca de esa temporada. Mejora o baja: más que el cambio mínimo de cada prueba.</p></div>';}
+function ptMovil(n){const D=mcTodos().find(x=>x.n===n);if(!D)return null;const o={};
+  [['atributos',pmAtributos],['progresion',pmMetas],['historia',pmHistoria]].forEach(x=>{try{o[x[0]]=x[1](D);}catch(e){console.error('bmnava · portal · móvil · '+x[0],e);}});return o;}
 const PT={on:false,int:false};
 /* v1044 · la huella de lo publicado de cada jugador (de este ordenador): sólo se sube lo que ha cambiado */
 const PT_HK='bmnava-pthash';
@@ -82153,8 +82242,8 @@ window.lzAbre=lzAbre;window.lzSale=lzSale;
    ============================================================ */
 (function(){
 'use strict';
-/*BUILD:2026-12-11.10*/
-const VER_ACTUAL='2026-12-11.10';
+/*BUILD:2026-12-11.11*/
+const VER_ACTUAL='2026-12-11.11';
 window.__BUILD=VER_ACTUAL;
 /* v791 · La marca de ESTE archivo, leída de su propio texto. El 17/11/2026 se
    subió la versión cambiando VER_ACTUAL y no la marca de arriba: el servidor
