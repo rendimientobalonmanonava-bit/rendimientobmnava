@@ -78595,6 +78595,15 @@ function mcHistSVG(H,W,Hh,nom){
   if(yIni!=null)lb+='<span class="mch-dl mch-dl--ini" style="left:'+(x0+10).toFixed(0)+'px;top:'+yIni.toFixed(0)+'px"><b>'+Math.round(f.v)+'</b>'+bmEsc(mcMesC(f.d))+'</span>';
   return '<div class="mcz-semw mch-chart" style="width:'+W+'px;height:'+Hh+'px;--fs:'+fs+'px"><svg viewBox="0 0 '+W+' '+Hh+'" width="'+W+'" height="'+Hh+'" aria-hidden="true">'+s+'</svg>'+lb+'</div>';
 }
+/* v1058 · la carta de la que parte su historia. Daniel, 11/12/2026: «la nota que vean al principio, más baja que la que
+   tienen ahora». La de hoy es SU CARTA, la de siempre. La de partida es su primera carta (lo físico de su primera valoración
+   completa de pretemporada) si su carta de hoy está por encima; si no, su carta más baja de esta temporada, semana a semana
+   (la que tuvo de verdad esa semana). Las dos con su nombre y su fecha: ninguna cifra inventada. */
+function mcHistIni(D,H){const I=H.ini,a0=H.a0,v0=a0?a0.v:(I?I.v:null),hoy=D.ovr;
+  if(v0!=null&&(hoy==null||Math.round(v0)<hoy))return {ovr:Math.round(v0),c:{fis:v0,jue:null,pul:null,com:null},lab:'Su primera carta',cuando:I?mcMesC(I.d):'',fecha:I?mcFechaL(I.d):'',que:'lo físico, '+((H.C||[]).length||(I&&I.np)||'')+' pruebas'};
+  let m=null;(D.sem||[]).forEach(w=>{if(w&&!w.cur&&w.ovr!=null&&(!m||w.ovr<m.ovr))m=w;});
+  if(m&&hoy!=null&&m.ovr<hoy)return {ovr:m.ovr,c:m.c,lab:'Su carta más baja',cuando:'sem. '+bmInspFecha(m.l),fecha:'semana del '+mcFechaL(m.l),que:'físico, juego, pulso y compromiso'};
+  return v0!=null?{ovr:Math.round(v0),c:{fis:v0,jue:null,pul:null,com:null},lab:'Su primera carta',cuando:I?mcMesC(I.d):'',fecha:I?mcFechaL(I.d):'',que:'lo físico'}:null;}
 function mcHojaHistoria(D){
   const E=bmEsc,H=mcHistoria(D),I=H.ini,hoy=mcBase().fin,nom=D.nom||D.n;
   const sola=!I||!H.pts.length||I.d===H.pts[H.pts.length-1].d;
@@ -78612,17 +78621,17 @@ function mcHojaHistoria(D){
   const sg=v=>v>0?'+'+v:v<0?'−'+(-v):'0';
   const fig=(l,v,dd,sub)=>'<div class="mch-fg"><small>'+E(l)+'</small><b>'+v+(dd!=null?'<em class="'+(dd>0?'up':dd<0?'dn':'')+'">'+sg(dd)+'</em>':'')+'</b><span>'+sub+'</span></div>';
   const figs='<div class="mch-figs">'
-    +fig('Media en sus pruebas',a0&&a1?Math.round(a0.v)+'<i>→</i>'+Math.round(a1.v):'—',d,E(C.length+' pruebas · '+mcMesC(I.d)+' y su mejor marca de esta temporada'))
+    +(()=>{const S0=mcHistIni(D,H);return S0&&D.ovr!=null?fig('Su carta',S0.ovr+'<i>→</i>'+D.ovr,D.ovr-S0.ovr,E(S0.lab.toLowerCase()+' · '+S0.cuando+' y hoy')):fig('Su carta','—',null,'');})()
     /* v1056 · en vez del puesto en el equipo (la plantilla de hoy no es la de entonces), su mayor mejora */
     +(()=>{const m=H.pr.L.find(x=>x.est==='up');return m?fig('Su mayor mejora','<span class="mch-fgt" style="font:900 28px/1.04 var(--fd);white-space:normal;text-transform:uppercase">'+E(m.a.n)+'</span>',null,E(mcFmtV(m.a.t,m.de)+' → '+m.a.txt)):fig('Su mayor mejora','—',null,'');})()
     +fig('Pruebas que mejoran',H.pr.sube+'<i class="de">de '+H.pr.de+'</i>',null,E('desde su primera carta'))
     +fig('Valoraciones',String(H.nVal),null,E('desde '+mcMesL(H.pri)))+'</div>';
   /* v1056 · las dos cartas, en lo mismo: lo físico, en las mismas pruebas (entonces, su primera carta; hoy, su mejor marca de la temporada) */
-  const v0=a0?a0.v:I.v,v1=a1?a1.v:null;
-  const D0=Object.assign({},D,{ovr:Math.round(v0),c:{fis:v0,jue:null,pul:null,com:null},carta:mcTier(Math.round(v0)),esp:null,dSem:0});
-  const D1=v1!=null?Object.assign({},D,{ovr:Math.round(v1),c:{fis:v1,jue:null,pul:null,com:null},carta:mcTier(Math.round(v1)),esp:null,dSem:0}):D;
-  const cartas='<div class="mch-cartas">'+caja(D0,mcMesC(I.d))+caja(D1,'Hoy')+'</div>'
-    +'<div class="mch-cps"><p><b>Primera carta</b>'+E(mcFechaL(I.d))+' · lo físico, '+C.length+' pruebas</p><p><b>Hoy</b>las mismas pruebas, con su mejor marca de esta temporada</p></div>';
+  /* v1058 · a la izquierda la carta de la que parte (mcHistIni) y a la derecha SU CARTA de hoy, la de siempre */
+  const S0=mcHistIni(D,H)||{ovr:Math.round(I.v),c:{fis:I.v,jue:null,pul:null,com:null},lab:'Su primera carta',cuando:mcMesC(I.d),fecha:mcFechaL(I.d),que:'lo físico'};
+  const D0=Object.assign({},D,{ovr:S0.ovr,c:S0.c,carta:mcTier(S0.ovr),esp:null,forma:null,dSem:0});
+  const cartas='<div class="mch-cartas">'+caja(D0,S0.cuando)+caja(D,'Hoy')+'</div>'
+    +'<div class="mch-cps"><p><b>'+E(S0.lab)+'</b>'+E(S0.fecha)+' · '+E(S0.que)+'</p><p><b>Hoy</b>su carta: físico, juego, pulso y compromiso</p></div>';
   /* capacidad a capacidad, con las mismas pruebas: entonces (hueco) y hoy (lleno) */
   const sc=v=>Math.max(0,Math.min(100,(v-45)/(99-45)*100));
   const caps=(H.caps||[]).map(c=>{const dd=c.b-c.a,l=Math.min(sc(c.a),sc(c.b)),w=Math.abs(sc(c.b)-sc(c.a));
@@ -78641,7 +78650,7 @@ function mcHojaHistoria(D){
     :'<p class="mcz-nada">Todavía no hay ninguna prueba medida dos veces.</p>';
   return '<div class="mcz-doc mcz-hst">'+mcTop('h')+cab+figs
    +'<div class="mch-l mch-l--1">'+sec('Su carta')+cartas+'</div>'
-   +'<div class="mch-r mch-r--1">'+sec('Su media en las mismas pruebas, valoración a valoración')+mcHistSVG(H,936,330,nom)+'</div>'
+   +'<div class="mch-r mch-r--1">'+sec('Lo físico, en las mismas pruebas, valoración a valoración')+mcHistSVG(H,936,330,nom)+'</div>'
    +'<div class="mch-l mch-l--2">'+sec('Capacidad a capacidad')+(caps?escala+caps:'<p class="mcz-nada">Sin capacidades medidas entonces y hoy.</p>')+'</div>'
    +'<div class="mch-r mch-r--2">'+sec('Prueba a prueba · su primera carta y su mejor marca de hoy')+tab+'</div>'
    +'<div class="mch-pie"><span>Valoraciones físicas del club. Media 0–99 contra el baremo de su puesto (62 cerca · 78 listón · 95 Champions). Su primera carta es su primera valoración completa de pretemporada; entonces y hoy, con las mismas pruebas y, en cada momento, su mejor marca de esa temporada. El equipo, los compañeros con esas pruebas. Mejora o baja: más que el cambio mínimo (0,2 DT de la plantilla).</span>'
@@ -80608,12 +80617,13 @@ function pmHistoria(D){
   const H=mcHistoria(D),I=H.ini,sola=!I||!H.pts.length||I.d===H.pts[H.pts.length-1].d;
   if(sola)return '<div class="pm">'+pmSec('Su evolución','',pmNada((I?'Su primera valoración completa es la del '+mcFechaL(I.d)+'. ':H.pri?'Su primera valoración en el club es del '+mcFechaL(H.pri)+'; para la primera carta hacen falta tres capacidades medidas. ':'Todavía no tiene valoraciones. ')+'A partir de la siguiente, aquí verá cómo cambia.'))+'</div>';
   const C=H.C||[],a0=H.a0,a1=H.a1,v0=a0?a0.v:I.v,v1=a1?a1.v:null,dd=a0&&a1?Math.round(a1.v)-Math.round(a0.v):null,sg=v=>v>0?'+'+v:v<0?'−'+(-v):'0';
-  const D0=Object.assign({},D,{ovr:Math.round(v0),c:{fis:v0,jue:null,pul:null,com:null},carta:mcTier(Math.round(v0)),esp:null,dSem:0});
-  const D1=v1!=null?Object.assign({},D,{ovr:Math.round(v1),c:{fis:v1,jue:null,pul:null,com:null},carta:mcTier(Math.round(v1)),esp:null,dSem:0}):D;
+  /* v1058 · la carta de la que parte (mcHistIni) y SU CARTA de hoy, la de siempre */
+  const S0=mcHistIni(D,H)||{ovr:Math.round(v0),c:{fis:v0,jue:null,pul:null,com:null},lab:'Su primera carta',cuando:mcMesC(I.d),que:'lo físico'};
+  const D0=Object.assign({},D,{ovr:S0.ovr,c:S0.c,carta:mcTier(S0.ovr),esp:null,forma:null,dSem:0}),D1=D,dc=D.ovr!=null?D.ovr-S0.ovr:null;
   const cw=(Dx,l)=>'<div class="pm-cwr"><div class="pm-cw"><span class="mcz-doc">'+mcCartaHTML(Dx)+'</span></div><span>'+bmEsc(l)+'</span></div>';
-  let h='<div class="pm-hh">'+cw(D0,'Su primera carta · '+mcMesC(I.d))+'<div class="pm-ar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>'+(dd!=null?'<b class="'+(dd>0?'pm-up':dd<0?'pm-dn':'')+'">'+sg(dd)+'</b>':'')+'</div>'+cw(D1,'Hoy')+'</div>';
+  let h='<div class="pm-hh">'+cw(D0,S0.lab+' · '+S0.cuando)+'<div class="pm-ar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>'+(dc!=null?'<b class="'+(dc>0?'pm-up':dc<0?'pm-dn':'')+'">'+sg(dc)+'</b>':'')+'</div>'+cw(D1,'Su carta de hoy')+'</div>';
   const m=H.pr.L.find(x=>x.est==='up');
-  h+='<div class="pm-figs"><div><small>Su media física</small><b>'+(a0&&a1?Math.round(a0.v)+'<i>→</i>'+Math.round(a1.v):'—')+'</b><span>'+C.length+' pruebas · su mejor marca</span></div>'
+  h+='<div class="pm-figs"><div><small>Su carta</small><b>'+(D.ovr!=null?S0.ovr+'<i>→</i>'+D.ovr:'—')+'</b><span>'+bmEsc(S0.lab.toLowerCase())+' y hoy</span></div>'
     +'<div><small>Pruebas que mejoran</small><b>'+H.pr.sube+'<i> de '+H.pr.de+'</i></b><span>desde su primera carta</span></div>'
     +'<div><small>Valoraciones</small><b>'+H.nVal+'</b><span>desde '+bmEsc(mcMesL(H.pri))+'</span></div>'
     +(m?'<div class="pm-fig2"><small>Su mayor mejora</small><b class="pm-fgt">'+bmEsc(m.a.n)+'</b><span>'+bmEsc(mcFmtV(m.a.t,m.de))+' → '+bmEsc(m.a.txt)+'</span></div>':'')+'</div>';
@@ -80629,7 +80639,7 @@ function pmHistoria(D){
     const f=P[0],u=P[P.length-1];s+='<circle cx="'+x(f.d).toFixed(1)+'" cy="'+y(f.v).toFixed(1)+'" r="4" fill="#e6b34a"/><circle cx="'+x(u.d).toFixed(1)+'" cy="'+y(u.v).toFixed(1)+'" r="5" fill="#e6b34a" stroke="#0b0c11" stroke-width="2"/>';
     s+='<text x="'+(x(u.d)+8).toFixed(1)+'" y="'+(y(u.v)+5).toFixed(1)+'" class="pm-lv">'+Math.round(u.v)+'</text>';
     const ue=H.eq[H.eq.length-1];if(ue!=null&&Math.abs(y(ue)-y(u.v))>14)s+='<text x="'+(x(u.d)+8).toFixed(1)+'" y="'+(y(ue)+4).toFixed(1)+'" class="pm-le">'+Math.round(ue)+'</text>';
-    h+=pmSec('Su media, valoración a valoración','en las mismas pruebas · dorado: él · gris: el equipo','<div class="pm-c pm-ch"><svg viewBox="0 0 '+W+' '+Hh+'" aria-hidden="true">'+s+'</svg></div>');}
+    h+=pmSec('Lo físico, valoración a valoración','en las mismas pruebas, con su mejor marca · dorado: él · gris: el equipo','<div class="pm-c pm-ch"><svg viewBox="0 0 '+W+' '+Hh+'" aria-hidden="true">'+s+'</svg></div>');}
   if(H.caps&&H.caps.length){const sc=v=>Math.max(0,Math.min(100,(v-45)/(99-45)*100));
     h+=pmSec('Capacidad a capacidad','su primera carta y hoy','<div class="pm-c">'+pmLeyenda()+H.caps.map(c=>{const d=c.b-c.a,l=Math.min(sc(c.a),sc(c.b)),w=Math.abs(sc(c.b)-sc(c.a));
       return '<div class="pm-cp"><div class="pm-f1"><span class="pm-n">'+bmEsc(c.t)+'<small>'+c.np+(c.np===1?' prueba':' pruebas')+'</small></span><span class="pm-v">'+c.a+' → '+c.b+'</span><b class="'+(d>0?'pm-up':d<0?'pm-dn':'')+'">'+sg(d)+'</b></div>'
@@ -82242,8 +82252,8 @@ window.lzAbre=lzAbre;window.lzSale=lzSale;
    ============================================================ */
 (function(){
 'use strict';
-/*BUILD:2026-12-11.11*/
-const VER_ACTUAL='2026-12-11.11';
+/*BUILD:2026-12-11.12*/
+const VER_ACTUAL='2026-12-11.12';
 window.__BUILD=VER_ACTUAL;
 /* v791 · La marca de ESTE archivo, leída de su propio texto. El 17/11/2026 se
    subió la versión cambiando VER_ACTUAL y no la marca de arriba: el servidor
