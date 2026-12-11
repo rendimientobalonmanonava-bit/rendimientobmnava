@@ -78807,8 +78807,33 @@ function mcXPNivel(l){return 50*(l-1)*(l-1);}
 function mcTs(s){const m=String(s||'').match(/(\d{1,4})[\/\-.](\d{1,2})[\/\-.](\d{1,4})(?:[ T,]+(\d{1,2}):(\d{2}))?/);if(!m)return null;
   let y,mo,d;if(m[1].length===4){y=+m[1];mo=+m[2];d=+m[3];}else{d=+m[1];mo=+m[2];y=+m[3];if(y<100)y+=2000;}
   if(!(y>2000&&mo>=1&&mo<=12&&d>=1&&d<=31))return null;
-  return {dk:y+'-'+String(mo).padStart(2,'0')+'-'+String(d).padStart(2,'0'),min:m[4]!=null?(+m[4])*60+(+m[5]):null};}
-/* hasta qué hora es «a tiempo»: la hora a la que saldría su recordatorio (las reglas de `recPlanDia`, en minutos) */
+  /* v1061 · con sus segundos: «antes de las 9:45» es antes de las 9:45:00 */
+  const sg=String(s||'').slice(m.index+m[0].length).match(/^:(\d{2})/);
+  return {dk:y+'-'+String(mo).padStart(2,'0')+'-'+String(d).padStart(2,'0'),min:m[4]!=null?(+m[4])*60+(+m[5])+(sg?(+sg[1])/60:0):null};}
+/* v1061 · «a tiempo» en Mi carrera (Daniel, 11/12/2026: «sólo suma lo que está mandado en su correcto tiempo; si lo mandan
+   fuera del tiempo, resta; da igual que sea 5, 10 o 15 minutos tarde»). Desde `penDesde` (el día en que empiezan a restar
+   fichas) cada cuestionario se juzga con el plazo de la normativa (el de Multas) y SIN su margen: lo que llega antes de la
+   hora suma; lo que llega tarde, aunque sea un minuto, no suma, rompe la racha y resta fichas. Lo que Multas quita
+   (justificado, no entrenó…) no cuenta. Antes de ese día, como era: así no cambia lo ya ganado. Multas conserva su margen */
+function mcEstricto(dk){let p=null;try{p=fbCfg().penDesde;}catch(e){}return !!(p&&dk>=p);}
+function mcQEst(i){if(!i)return 'nc';
+  if(!mcEstricto(i.dk))return i.falla?'falla':((i.man==='quita'||i.man==='uno')?'nc':'ok');
+  if(i.man==='quita'||i.man==='uno')return 'nc';if(i.man==='pon'||i.est==='no'||i.est==='tarde')return 'falla';
+  if(i.t!=null&&i.lim!=null&&i.t>i.lim+1e-4)return 'falla';return 'ok';}
+/* los cuestionarios de Multas de un jugador, por día, desde `penDesde` (se rehace cada 10 minutos: un plazo que pasa cuenta) */
+function mcMulIdx(n){const hoy=dkey(new Date()),ah=new Date(),k=n+'|'+BM_DV+'|'+hoy+'|'+Math.floor((ah.getHours()*60+ah.getMinutes())/10);
+  MC.mi=MC.mi||{};if(MC.mi[n]&&MC.mi[n].k===k)return MC.mi[n].m;
+  const m={};let p=null;try{p=fbCfg().penDesde;}catch(e){}
+  if(p&&p<=hoy&&typeof mulMes==='function'&&typeof fbMeses==='function')fbMeses(p,hoy).forEach(mes=>{let R=null;try{R=mulMes(mes);}catch(e){}
+    const j=R&&R.L.find(x=>x.n===n);(j?j.items:[]).forEach(i=>{if(i.dk>=p)(m[i.dk]=m[i.dk]||[]).push(i);});});
+  MC.mi[n]={k,m};return m;}
+/* un día, con la regla nueva: qué cuestionarios cuentan y cómo llegaron; y si hoy todavía puede llegar alguno */
+function mcDiaQ(n,dk){const its=(mcMulIdx(n)[dk]||[]).map(i=>({q:i.q,e:mcQEst(i),s:i.est!=='no'})).filter(x=>x.e!=='nc');
+  const w=its.filter(x=>x.q==='w'),r=its.filter(x=>x.q!=='w');let pend=false;
+  if(dk===dkey(new Date())){try{const P=mulDia(dk),C=mulCfg(),ah=new Date(),now=ah.getHours()*60+ah.getMinutes()+ah.getSeconds()/60;
+    const L=[P.w.lim,(P.bl.pista||P.bl.gym)?P.r.lim:null].filter(x=>x!=null);pend=L.length>0&&now<Math.max.apply(null,L)+(+C.margen||0);}catch(e){}}
+  return {its,w,r,wOk:w.length>0&&w.every(x=>x.e==='ok'),rOk:r.length>0&&r.every(x=>x.e==='ok'),fail:its.some(x=>x.e==='falla'),pend};}
+/* hasta qué hora es «antes del aviso» (hasta el día anterior a `penDesde`): la hora a la que saldría su recordatorio (las reglas de `recPlanDia`, en minutos) */
 function mcPlazo(dk){let evs=[];try{evs=((STATE.calendar||{})[dk]||[]).filter(e=>e&&!evSP(e)&&evBloque(e));}catch(e){}
   const ch=evs.filter(e=>recMin(e.time)!=null),par=ch.filter(evEsPartido).map(e=>recMin(e.time)),pis=ch.filter(e=>evBloque(e)==='pista'&&!evEsPartido(e)).map(e=>recMin(e.time));
   const well=par.length?Math.min.apply(null,par)-180:pis.length?Math.min.apply(null,pis)-60:evs.some(e=>evBloque(e)==='pista')?600:900;
@@ -78831,20 +78856,32 @@ function mcRecords(n){const st=testStats(),comp=new Set((CAP_GRUPOS.find(g=>g.g=
     if(mejor>0){if(s.date>=TEMP_INICIO&&sd>0&&mejor/sd>=0.2)out.push({dk:s.date,k,t,de:b,a:v,d:v-b});best[k]=v;}}));
   return out;}
 function mcNivel(n){
-  const B=mcBase(),X=mcXP(),key=B.k+'|'+JSON.stringify(X);if(!MC.nv||MC.nv.k!==key)MC.nv={k:key,P:{}};if(MC.nv.P[n])return MC.nv.P[n];
+  const B=mcBase(),X=mcXP(),ah0=new Date(),key=B.k+'|'+JSON.stringify(X)+'|'+Math.floor((ah0.getHours()*60+ah0.getMinutes())/10);if(!MC.nv||MC.nv.k!==key)MC.nv={k:key,P:{}};if(MC.nv.P[n])return MC.nv.P[n];
   const NB=mcNivelBase(),mW=NB.W[n]||{},mR=NB.R[n]||{},hoy=B.hoy,fin=B.fin;
   const vals=[...new Set(mcFotosTodas(n).filter(s=>s.date>=TEMP_INICIO).map(s=>s.date))];
   const recs=mcRecords(n);
   /* los días cuentan desde su primer cuestionario: antes no tenía cómo contestar */
   const ini=B.pri[n]||null;
   const ev=[],dias=[],sum={parte:0,parteHora:0,rpe:0,rpeHora:0,valor:0,record:0,racha7:0},cnt={parte:0,parteHora:0,rpe:0,rpeHora:0,valor:vals.length,record:recs.length,racha7:0};
-  const add=(dk,k,txt)=>{const xp=X[k]||0;sum[k]+=xp;ev.push({dk,k,xp,txt});};
+  const add=(dk,k,txt,v)=>{const xp=v!=null?v:(X[k]||0);sum[k]+=xp;ev.push({dk,k,xp,txt});};
   let racha=0,mejor=0;
   if(ini&&ini<=fin)dkRango(ini,fin).forEach(dk=>{
     const p=mW[dk],r=mR[dk];
+    /* v1061 · desde `penDesde`: sólo suma lo que llega antes de la hora, y lo que llega tarde rompe la racha */
+    if(mcEstricto(dk)){const Q=mcDiaQ(n,dk),fuera=mcFuera(B,n,dk);
+      if(Q.wOk){cnt.parte++;cnt.parteHora++;add(dk,'parte','Wellness a tiempo',(X.parte||0)+(X.parteHora||0));}
+      if(Q.rOk){cnt.rpe++;cnt.rpeHora++;add(dk,'rpe','RPE a tiempo',(X.rpe||0)+(X.rpeHora||0));}
+      let st;
+      if(fuera)st='fuera';
+      else if(Q.fail){st=Q.its.some(x=>x.s)?'parcial':'no';racha=0;}
+      else if(Q.pend)st='hoy';
+      else if(!Q.its.length)st=(p||r)?'extra':'libre';
+      else{st='ok';racha++;if(racha>mejor)mejor=racha;if(racha%7===0){cnt.racha7++;add(dk,'racha7','Racha de '+racha+' días');}}
+      dias.push({dk,st});return;}
     const pl=NB.plazo[dk]||(NB.plazo[dk]=mcPlazo(dk)),aTiempo=(t,lim)=>!!t&&(t.dk<dk||(t.dk===dk&&(lim==null||(t.min!=null&&t.min<=lim))));
-    if(p){cnt.parte++;add(dk,'parte','Parte');if(aTiempo(p.t,pl.well)){cnt.parteHora++;add(dk,'parteHora','Parte antes del aviso');}}
-    if(r){cnt.rpe++;add(dk,'rpe','RPE');if(aTiempo(r.t,pl.rpe)){cnt.rpeHora++;add(dk,'rpeHora','RPE antes del aviso');}}
+    /* hasta el día anterior a `penDesde`, como era: por mandarlo y, aparte, por mandarlo antes del aviso (en la misma línea, para que «Cómo ha sumado» cuadre) */
+    if(p){cnt.parte++;const h=aTiempo(p.t,pl.well);if(h)cnt.parteHora++;add(dk,'parte',h?'Parte antes del aviso':'Parte',(X.parte||0)+(h?(X.parteHora||0):0));}
+    if(r){cnt.rpe++;const h=aTiempo(r.t,pl.rpe);if(h)cnt.rpeHora++;add(dk,'rpe',h?'RPE antes del aviso':'RPE',(X.rpe||0)+(h?(X.rpeHora||0):0));}
     const fuera=mcFuera(B,n,dk),sw=B.W[dk],sr=B.R[dk];let aj='n';try{aj=calAjDe(dk,n);}catch(e){}
     const tP=!!(sw&&sw.size>=5),tR=!!(sr&&sr.size>=3)&&aj!=='no';
     let st;
@@ -78870,11 +78907,11 @@ function mcLogros(R){
   const B=mcBase(),eqVal={};Object.keys(STATE.players||{}).forEach(p=>new Set(mcFotosTodas(p).filter(s=>s.date>=TEMP_INICIO).map(s=>s.date)).forEach(d=>{eqVal[d]=(eqVal[d]||0)+1;}));
   const diasEq=Object.keys(eqVal).filter(d=>eqVal[d]>=5&&R.ini&&d>=R.ini),fueTodas=diasEq.length>=3&&diasEq.every(d=>R.vals.includes(d)||mcFuera(B,R.n,d));
   const L=[
-    ['semana','Semana perfecta','7 días seguidos contestando todo',R.mejor>=7,'racha'],
-    ['racha21','Imparable','21 días seguidos contestando todo',R.mejor>=21,'racha'],
+    ['semana','Semana perfecta','7 días seguidos con todo a tiempo',R.mejor>=7,'racha'],
+    ['racha21','Imparable','21 días seguidos con todo a tiempo',R.mejor>=21,'racha'],
     ['mes','Mes perfecto','Un mes entero sin fallar un cuestionario',mesP,'calend'],
-    ['puntual','Puntual','50 cuestionarios antes del aviso',R.cnt.parteHora+R.cnt.rpeHora>=50,'reloj'],
-    ['cien','Cien','100 cuestionarios contestados',R.cnt.parte+R.cnt.rpe>=100,'check'],
+    ['puntual','Puntual','50 cuestionarios a tiempo',R.cnt.parteHora+R.cnt.rpeHora>=50,'reloj'],
+    ['cien','Cien','100 cuestionarios que suman',R.cnt.parte+R.cnt.rpe>=100,'check'],
     ['record','Récord','Su primer récord personal de la temporada',R.recs.length>=1,'estrella'],
     ['cinco','Rompe-récords','5 récords personales',R.recs.length>=5,'estrella'],
     ['presente','Siempre presente','Todas las valoraciones del equipo desde que llegó',fueTodas,'diana']];
@@ -78913,10 +78950,10 @@ function mcHojaNivel(D){
   const nW=Math.max(1,sems.length),gap=6,cel=Math.max(14,Math.min(34,Math.floor((936-(nW-1)*gap)/nW)));
   let meses='',pm='';sems.forEach((l,i)=>{const m=l.slice(5,7);if(m!==pm){pm=m;meses+='<span style="left:'+(i*(cel+gap))+'px">'+MC_MES[+m-1].slice(0,3)+'</span>';}});
   const grid=sems.map(l=>'<div class="mcn-col">'+[0,1,2,3,4,5,6].map(i=>{const dk=dkSumaDias(l,i);if(dk>fin)return '<i class="mcn-d mcn-d--nada"></i>';const d=dmap[dk];return d?mcDiaCel(d):'<i class="mcn-d mcn-d--nada"></i>';}).join('')+'</div>').join('');
-  const ley=[['ok','contestó todo'],['parcial','le faltó uno'],['no','sin contestar'],['fuera','fuera, no cuenta'],['libre','no tocaba']].map(x=>'<span><i class="mcn-d mcn-d--'+x[0]+'">'+(x[0]==='ok'?'<b class="mcn-ck"></b>':'')+'</i>'+x[1]+'</span>').join('');
+  const ley=[['ok','todo a tiempo'],['parcial','uno tarde o sin mandar'],['no','sin mandar'],['fuera','fuera, no cuenta'],['libre','no tocaba']].map(x=>'<span><i class="mcn-d mcn-d--'+x[0]+'">'+(x[0]==='ok'?'<b class="mcn-ck"></b>':'')+'</i>'+x[1]+'</span>').join('');
   /* los puntos: esta semana y la temporada */
   const sem={};R.sem.forEach(e=>{const o=sem[e.k]||(sem[e.k]={n:0,xp:0});o.n++;o.xp+=e.xp;});
-  const FIL=[['parte','Partes contestados'],['parteHora','Partes antes del aviso'],['rpe','RPE contestados'],['rpeHora','RPE antes del aviso'],['racha7','Rachas de 7 días'],['valor','Valoraciones físicas'],['record','Récords personales']];
+  const FIL=[['parte','Wellness a tiempo'],['rpe','RPE a tiempo'],['racha7','Rachas de 7 días'],['valor','Valoraciones físicas'],['record','Récords personales']];
   const pts=FIL.map(f=>{const s=sem[f[0]]||{n:0,xp:0};return '<div class="mcn-pr"><span>'+f[1]+'</span><span>'+(s.n?s.n:'—')+'</span><b>'+(s.xp?'+'+s.xp:'')+'</b><span>'+R.cnt[f[0]]+'</span><b>'+miles(R.sum[f[0]])+'</b></div>';}).join('');
   const logros=R.logros.map(l=>'<div class="mcn-lg'+(l.ok?'':' mcn-lg--x')+'" title="'+E(l.d)+'"><span class="mcz-medal" style="width:78px;height:88px">'+mcMedal(l.ok?'oro':'lock',78,88)+'<span class="mcn-li">'+mcIco(l.ok?l.ic:'candado',34,l.ok?'#1a1d27':'rgba(239,230,212,.45)')+'</span></span><b>'+E(l.n)+'</b></div>').join('');
   return '<div class="mcz-doc mcz-niv">'
@@ -78945,11 +78982,11 @@ function mcXPAbre(){
   const X=mcXP();
   const fila=(k,n,d)=>'<label class="mcz-pw"><span><b>'+n+'</b><small>'+d+'</small></span><input type="number" inputmode="numeric" min="0" max="200" step="5" data-mcxp="'+k+'" value="'+X[k]+'"><i>pts</i></label>';
   const html='<div class="mcz-pws">'
-    +fila('parte','Parte del día','Por contestarlo. Nunca cuenta lo que contesta.')
-    +fila('parteHora','Parte antes del aviso','60 min antes del entreno, 3 h antes del partido, 10:00 con pista sin hora, 15:00 sin entreno.')
-    +fila('rpe','RPE de la sesión','Por contestarlo. Nunca cuenta el esfuerzo que pone.')
-    +fila('rpeHora','RPE antes del aviso','Antes de 3 h después de que empiece la última sesión; 21:00 si la sesión no tiene hora.')
-    +fila('racha7','Cada 7 días de racha','Días seguidos contestando todo lo que tocaba. Los días fuera no cuentan ni la rompen.')
+    +fila('parte','Wellness a tiempo','Antes de la hora de la normativa (la de Multas, sin margen). Si llega tarde, no suma. Nunca cuenta lo que contesta.')
+    +fila('parteHora','Wellness a tiempo · más','Se suma al anterior, también sólo a tiempo (hasta el 10/12 era por llegar antes del recordatorio).')
+    +fila('rpe','RPE a tiempo','Antes de la hora de la normativa, sin margen. Si llega tarde, no suma. Nunca cuenta el esfuerzo que pone.')
+    +fila('rpeHora','RPE a tiempo · más','Se suma al anterior, también sólo a tiempo.')
+    +fila('racha7','Cada 7 días de racha','Días seguidos con todo lo que tocaba a tiempo: uno tarde la rompe. Los días fuera no cuentan ni la rompen.')
     +fila('valor','Valoración física','Por cada día que se le mide algo.')
     +fila('record','Récord personal','Una prueba que mejora su mejor marca anterior más que el cambio mínimo (sin el cuerpo).')
     +'<p class="mcz-pws-n">Nivel: hacen falta 50 × (nivel − 1)² puntos. Los puntos son del club: se guardan para todos los equipos.</p>'
@@ -79018,7 +79055,7 @@ function mcPinta(){
   const body=pl?mcPlantillaHTML():(D.ovr==null?'<p class="mcz-vacio">Sin valoraciones de esta temporada con baremo de su puesto: la carta saldrá en cuanto tenga una.</p>':'')+(H[3]>H[2]?'<div class="mck-duo"><div class="mck-main">'+mcVistaHTML(H,D)+'</div>'+mckSide(D,n)+'</div>':mcVistaHTML(H,D));
   /* v1032 · el marco del modo carrera */
   box.innerHTML=mckShell({n,D,hoja:pl?'plantilla':H[0],sub,err,body,acc:'<button type="button" class="btn ghost" data-mc="pesos">'+(MC.hoja==='nivel'?'Cómo se ganan':'Cómo se calcula')+'</button>'+acc,
-    pie:(MC.hoja==='nivel'?'El nivel es lo que hace cada día y sólo sube: puntos por contestar el parte y el RPE (más si llega antes del aviso), por las rachas, por cada valoración y por cada récord personal. Nunca por lo que contesta, ni por más carga, ni por entrenar con dolor. Los días fuera no cuentan.':(pl?'La media junta físico ('+mcPct('fis')+' %), juego ('+mcPct('jue')+' %), pulso ('+mcPct('pul')+' %) y cuestionarios ('+mcPct('com')+' %); lo que no tiene datos no cuenta y su peso se reparte':mcPesoTxt(D))+'. Se recalcula al cierre de cada semana con lo que se sabía ese día. La carta cambia con la media (hasta 69 · 70–79 · 80–85 · 86–90 · 91 o más) y es la negra 7 días si mejora una prueba física más que el cambio mínimo.')});
+    pie:(MC.hoja==='nivel'?'El nivel es lo que hace cada día y sólo sube: puntos por mandar el wellness y el RPE a tiempo (lo que llega tarde no suma), por las rachas, por cada valoración y por cada récord personal. Nunca por lo que contesta, ni por más carga, ni por entrenar con dolor. Los días fuera no cuentan.':(pl?'La media junta físico ('+mcPct('fis')+' %), juego ('+mcPct('jue')+' %), pulso ('+mcPct('pul')+' %) y cuestionarios ('+mcPct('com')+' %); lo que no tiene datos no cuenta y su peso se reparte':mcPesoTxt(D))+'. Se recalcula al cierre de cada semana con lo que se sabía ese día. La carta cambia con la media (hasta 69 · 70–79 · 80–85 · 86–90 · 91 o más) y es la negra 7 días si mejora una prueba física más que el cambio mínimo.')});
   mckTras(box);
   if(!pl)mcAjusta();
 }
@@ -79776,19 +79813,20 @@ function fbCalc(n,C,desde,hasta,conPen){
     const its=[],porMes={};
     fbMeses(desde,hasta<hoy?hasta:hoy).forEach(m=>{let R=null;try{R=mulMes(m);}catch(e){}const j=R&&R.L.find(x=>x.n===n);const L2=j?j.items.filter(i=>i.dk>=desde&&i.dk<=hasta):[];its.push(...L2);porMes[m]=L2;});
     /* v1034 · lo que no llegó a tiempo resta (con la regla de Multas: lo quitado allí no resta) */
-    if(conPen){const PN=[];its.forEach(i=>{if(!i.falla||!C.penDesde||i.dk<C.penDesde)return;const t=i.est==='tarde',f=t?C.penT:C.pen;if(!(f>0))return;
+    /* v1061 · sin el margen de Multas: un minuto tarde ya resta (`mcQEst`) */
+    if(conPen){const PN=[];its.forEach(i=>{if(!C.penDesde||i.dk<C.penDesde)return;const Q=window.mcQEst?mcQEst(i):(i.falla?'falla':'ok');if(Q!=='falla')return;const t=i.est!=='no',f=t?C.penT:C.pen;if(!(f>0))return;
       let P=null;try{P=mulDia(i.dk);}catch(e){}const q=(typeof mulQMin==='function'?mulQMin(i.q,P):(i.q==='w'?'wellness':'RPE'));
-      PN.push({dk:i.dk,o:(i.lim==null?9999:i.lim),tipo:'pen',f:-f,pen:t?'tarde':'no',txt:(t?'Fuera de plazo: ':'Sin mandar: ')+'el '+q+' del '+fbDiaTxt(i.dk)+(t&&i.t!=null&&typeof mulHm==='function'?' (llegó a las '+mulHm(i.t)+', plazo '+mulHm(i.lim)+')':'')});});
+      PN.push({dk:i.dk,o:(i.lim==null?9999:i.lim),tipo:'pen',f:-f,pen:t?'tarde':'no',txt:(t?'Fuera de plazo: ':'Sin mandar: ')+'el '+q+' del '+fbDiaTxt(i.dk)+(t&&i.t!=null&&typeof mulHm==='function'?' (llegó a las '+(typeof mulHmT==='function'?mulHmT(i.t,i.lim):mulHm(i.t))+', plazo '+mulHm(i.lim)+')':'')});});
       /* v1036 · la reincidencia: desde el fallo `reinN` de la misma semana, cada uno resta `reinX` veces */
       const porSem={};PN.sort((a,b)=>a.dk.localeCompare(b.dk)||a.o-b.o).forEach(x=>{const l=fbLunes(x.dk),k=(porSem[l]=(porSem[l]||0)+1);
         if(C.reinN>0&&C.reinX>1&&k>=C.reinN){x.f*=C.reinX;x.rein=k;x.txt+=' · '+k+'.º fallo de la semana: '+(C.reinX===2?'el doble':'×'+C.reinX);}
         delete x.o;L.push(x);});}
     const sem={};its.forEach(i=>{const l=fbLunes(i.dk);(sem[l]=sem[l]||[]).push(i);});
     Object.keys(sem).sort().forEach(l=>{const dom=dkSumaDias(l,6);if(dom>=hoy||dom>hasta)return;const S=sem[l];
-      if(S.length<C.semMin||S.some(i=>i.falla))return;
+      if(S.length<C.semMin||S.some(i=>window.mcQEst?mcQEst(i)==='falla':i.falla))return;
       L.push({dk:dom,tipo:'sem',f:C.semana,txt:'Semana perfecta (del '+fbFecha(l<desde?desde:l)+' al '+fbFecha(dom)+')'});});
     Object.keys(porMes).forEach(m=>{const ult=dkey(new Date(+m.slice(0,4),+m.slice(5,7),0));if(ult>=hoy||ult>hasta)return;
-      const S=porMes[m];if(S.length<10||S.some(i=>i.falla))return;
+      const S=porMes[m];if(S.length<10||S.some(i=>window.mcQEst?mcQEst(i)==='falla':i.falla))return;
       L.push({dk:ult,tipo:'mes',f:C.mes,txt:'Mes perfecto: '+MUL_MESES[+m.slice(5,7)-1]});});
     /* mejoras: contra su mejor marca de la temporada, en cambios mínimos de cada prueba */
     let st={};try{st=testStats();}catch(e){}
@@ -79910,7 +79948,7 @@ function fbReglas(){const E=bmEsc,C=fbCfg();let st={};try{st=testStats();}catch(
     +'<h3 class="mul-h3">Fichas de salida</h3><div class="fbz-fg">'+num('sal','% de lo ganado','cada uno empieza con esta parte de lo que ganó entre estas dos fechas; 0, sin salida')+'<span></span><label class="fbz-f"><span>Del<small>primer día</small></span><input type="date" data-fbc="salDesde" value="'+E(C.salDesde)+'"></label><label class="fbz-f"><span>Al<small>último día</small></span><input type="date" data-fbc="salHasta" value="'+E(C.salHasta)+'"></label></div>'
     +'<p class="fbz-rt">Nunca el día de partido ni el anterior, tiene que haber entreno de pista y como mucho uno por semana. El último sí lo das tú: el canje lo registras tú.</p>'
     +'<h3 class="mul-h3">Constancia · cuestionarios</h3><div class="fbz-fg">'+num('semana','Semana perfecta','todos los suyos de la semana a tiempo, con la regla de Multas')+num('mes','Mes perfecto','ni uno fuera de plazo en todo el mes')+'</div>'
-    +'<h3 class="mul-h3">Lo que resta · cuestionarios fuera de tiempo</h3><div class="fbz-fg">'+num('pen','Sin mandar','cada wellness o RPE que en Multas cuenta como no enviado')+num('penT','Fuera de plazo','cada uno que llegó tarde (con el margen de Multas)')+'<label class="fbz-f"><span>Resta desde<small>para que lo sepan antes</small></span><input type="date" data-fbc="penDesde" value="'+E(C.penDesde)+'"></label></div><p class="fbz-rt">Lo que quites en Multas (justificado, no entrenó, error…) tampoco resta aquí. Se puede quedar en negativo, y el bote es la suma de todos.</p>'
+    +'<h3 class="mul-h3">Lo que resta · cuestionarios fuera de tiempo</h3><div class="fbz-fg">'+num('pen','Sin mandar','cada wellness o RPE que en Multas cuenta como no enviado')+num('penT','Fuera de plazo','cada uno que llegó tarde, aunque sea un minuto (aquí no hay margen)')+'<label class="fbz-f"><span>Resta desde<small>para que lo sepan antes</small></span><input type="date" data-fbc="penDesde" value="'+E(C.penDesde)+'"></label></div><p class="fbz-rt">Lo que quites en Multas (justificado, no entrenó, error…) tampoco resta aquí. Se puede quedar en negativo, y el bote es la suma de todos.</p>'
     +'<h3 class="mul-h3">La racha que multiplica · la reincidencia</h3><div class="fbz-fg">'+num('rachaX','Días seguidos','cumpliendo con todos los cuestionarios')+num('rachaPct','% más por cada ficha','con esa racha, lo que gana ese día vale más; 0, sin multiplicar')+num('reinN','Desde el fallo número','de la misma semana (de lunes a domingo)')+num('reinX','Resta tantas veces','2 = el doble')+'</div>'
     +'<h3 class="mul-h3">Los créditos · para las cartas</h3><p class="fbz-rt">Las fichas pagan el futbito entre todos; los créditos se ganan compitiendo, son de cada uno y el equipo los junta para comprar cartas:</p><div class="fbz-fg">'+num('duelo','Duelo ganado','cada semana, en salto, tobillo, banca y lanzamiento, contra uno del otro equipo del futbito; empate, la mitad')+num('cDuEq','Su equipo gana los duelos','además, a cada uno del equipo que gana más duelos en la semana')+num('jsem','Jugador de la semana','el que más fichas gana en la semana (lo que suma menos lo que resta)')+num('mvp','MVP del mes','lo vota el vestuario y lo apuntas en Liga')+num('liga','Campeón de la liga','a cada uno del puesto campeón del mes')+num('cFut','Ganar el futbito','a cada uno de los que jugaron en el equipo que gana; empate, la mitad')+num('cNiv','Cada nivel nuevo','0: subir de nivel es cumplir, y eso ya da fichas')+num('crSal','De salida','los que tiene cada uno para empezar')+'</div>'
     +'<h3 class="mul-h3">Las cartas del futbito</h3><p class="fbz-rt">La compra el equipo antes del futbito, poniendo créditos entre varios, y Daniel le da la carta impresa; se juega dejándola en la mesa en cualquier momento del futbito. Como mucho una por futbito: si los dos equipos quieren, la juega el que perdió el último. El Escudo es la única que se juega en respuesta.</p><div class="fbz-fg">'+num('crC','Común','créditos que cuesta')+num('crR','Rara','créditos que cuesta')+num('crE','Épica','créditos que cuesta')+num('crL','Legendaria','créditos que cuesta')+num('crLegDu','Legendarias sólo para el que ganó los últimos duelos','1 sí · 0 no')+'</div>'
@@ -80422,7 +80460,11 @@ function misLunes(dk){return fbLunes(dk||gmHoy());}
 /* lo que le tocaba cada día y si llegó antes del aviso (las reglas de los puntos de nivel) */
 function misDias(n,lun,desde){const B=mcBase(),NB=mcNivelBase(),mW=NB.W[n]||{},mR=NB.R[n]||{},hoy=gmHoy(),ini=B.pri[n];
   return dkRango(lun,dkSumaDias(lun,6)).map(dk=>{if(dk>hoy||dk>B.fin)return {dk,fut:true};if(!ini||dk<ini||(desde&&dk<desde))return {dk,nada:true};
-    const p=mW[dk],r=mR[dk],pl=NB.plazo[dk]||(NB.plazo[dk]=mcPlazo(dk));
+    const p=mW[dk],r=mR[dk];
+    /* v1061 · desde `penDesde`, la regla nueva: a tiempo es antes de la hora de la normativa, sin margen (un cuestionario que ya vence está «mandado o no») */
+    if(window.mcEstricto&&mcEstricto(dk)){const Q=mcDiaQ(n,dk),fu=mcFuera(B,n,dk);
+      return {dk,hoy:dk===hoy,tP:!fu&&Q.w.length>0,tR:!fu&&Q.r.length>0,p:Q.w.length>0,r:Q.r.length>0,pH:Q.wOk,rH:Q.rOk};}
+    const pl=NB.plazo[dk]||(NB.plazo[dk]=mcPlazo(dk));
     const aT=(t,lim)=>!!t&&(t.dk<dk||(t.dk===dk&&(lim==null||(t.min!=null&&t.min<=lim))));
     const fuera=mcFuera(B,n,dk),sw=B.W[dk],sr=B.R[dk];let aj='n';try{aj=calAjDe(dk,n);}catch(e){}
     const tP=!fuera&&!!(sw&&sw.size>=5),tR=!fuera&&!!(sr&&sr.size>=3)&&aj!=='no';
@@ -80435,8 +80477,8 @@ function misSemana(n,lun,desde){const k='mis|'+n+'|'+lun+'|'+(desde||'')+'|'+BM_
   const pasado=d=>!d.fut&&!d.nada;
   const pun=(req,ok,txt,sub,k)=>{const dd=D.filter(d=>pasado(d)&&d[req]),hech=dd.filter(d=>d[ok]).length,mal=dd.some(d=>!d[ok]&&!(d.hoy&&!d[req==='tP'?'p':'r']));
     if(!dd.length&&cerrada)return;out.push({k,txt,sub,hech,de:dd.length,st:mal?'mal':(cerrada?(dd.length?'ok':'nada'):'va'),f:C.mis});};
-  pun('tP','pH','Todos tus partes antes del aviso','el parte de cada día que tocaba, antes de la hora del recordatorio','parte');
-  pun('tR','rH','Todos tus RPE antes del aviso','el RPE de cada sesión, antes de la hora del recordatorio','rpe');
+  pun('tP','pH','Todos tus wellness a tiempo','el de cada día que tocaba, antes de la hora: uno tarde y no vale','parte');
+  pun('tR','rH','Todos tus RPE a tiempo','el de cada sesión, antes de la hora: uno tarde y no vale','rpe');
   /* la racha: el siguiente múltiplo de 7 desde la que tenía el lunes */
   const r0=misRacha(n,dkSumaDias(lun,-1)),X=(Math.floor(r0/7)+1)*7,rAhora=misRacha(n,cerrada?dom:hoy),reset=D.some(d=>pasado(d)&&((d.tP&&!d.p&&!d.hoy)||(d.tR&&!d.r&&!d.hoy)));
   out.push({k:'racha',txt:'Llega a '+X+' días de racha',sub:'empezó la semana con '+r0+(r0===1?' día':' días')+'; ahora lleva '+rAhora,hech:Math.min(rAhora,X),de:X,st:rAhora>=X?'ok':(reset&&X-rAhora>7?'mal':(cerrada?'mal':'va')),f:C.mis});
@@ -80454,7 +80496,7 @@ function misTuya(n,lun,out){let fP=0,fR=0,dP=0,dR=0;
   if(has('racha'))return {k:'racha',por:(dP+dR)?(fP+fR?'casi no falla: a por la racha':'lleva 4 semanas sin fallar: a por la racha'):'a por la racha'};
   return null;}
 const RETOS=[
-  {k:'tiempo',txt:'El vestuario, a tiempo',sub:o=>'el '+o+' % de todos los cuestionarios de la semana dentro de plazo, entre todos',f:i=>i.est==='ok'&&!i.falla,todos:i=>true},
+  {k:'tiempo',txt:'El vestuario, a tiempo',sub:o=>'el '+o+' % de todos los cuestionarios de la semana dentro de plazo, entre todos',f:i=>(window.mcQEst?mcQEst(i)==='ok':(i.est==='ok'&&!i.falla)),todos:i=>true},
   {k:'parte',txt:'Ni un parte sin mandar',sub:o=>'el '+o+' % de los partes de la semana mandados, entre todos',f:i=>i.est!=='no'||!i.falla,todos:i=>i.q==='w'},
   {k:'rpe',txt:'RPE completo',sub:o=>'el '+o+' % de los RPE de la semana mandados, entre todos',f:i=>i.est!=='no'||!i.falla,todos:i=>i.q!=='w'}];
 function retoSemana(lun,desde){const k='reto|'+lun+'|'+(desde||'')+'|'+BM_DV+'|'+gmHoy();if(GM.memo[k])return GM.memo[k];
@@ -80480,7 +80522,7 @@ function misPinta(n){const E=bmEsc,hoy=gmHoy(),portal=gmPortalOculta();
   const nav=portal?'':'<div class="ms-nav"><button type="button" class="mck-arr" data-gm="ml:-7" aria-label="Semana anterior">'+mckSvg('izq')+'</button><b>'+(esta?'Esta semana':'Del '+fbFecha(lun)+' al '+fbFecha(dom))+'</b><button type="button" class="mck-arr" data-gm="ml:7" aria-label="Semana siguiente"'+(esta?' disabled':'')+'>'+mckSvg('der')+'</button></div>';
   return {sub:E(cvCorto(n))+' · '+(esta?'esta semana':'del '+fbFecha(lun)+' al '+fbFecha(dom)),
     body:'<div class="ms">'+nav+'<h3 class="mck-h">Sus misiones</h3><div class="ms-g">'+tarj+'</div><h3 class="mck-h">El reto del vestuario</h3>'+reto+'<h3 class="mck-h">Las semanas anteriores</h3><div class="ms-hl">'+hist.join('')+'</div></div>',
-    pie:'Las misiones se miran con las mismas reglas que los puntos de nivel: «antes del aviso» es la hora del recordatorio y los días fuera no cuentan. Dan fichas al cerrar la semana. «Tu reto» es la misión que más te ha costado en las 4 semanas anteriores (o la racha, si no fallas) y da '+gmCfg().mis+' fichas más. El reto del vestuario cambia cada semana.'};}
+    pie:'Las misiones se miran con las mismas reglas que los puntos de nivel: «a tiempo» es antes de la hora de la normativa, sin margen (un minuto tarde ya no vale), y los días fuera no cuentan. Dan fichas al cerrar la semana. «Tu reto» es la misión que más te ha costado en las 4 semanas anteriores (o la racha, si no fallas) y da '+gmCfg().mis+' fichas más. El reto del vestuario cambia cada semana.'};}
 
 /* ── LIGA POR PUESTOS y MVP ── */
 function ligaMes(mes){const k='liga|'+mes+'|'+BM_DV+'|'+gmHoy();if(GM.memo[k])return GM.memo[k];
@@ -80771,17 +80813,17 @@ function pmNivel(D){
   let h='<div class="pm-nvh"><div class="pm-nva"><svg viewBox="0 0 130 130" aria-hidden="true"><circle cx="65" cy="65" r="'+r+'" class="pm-rb"/><circle cx="65" cy="65" r="'+r+'" class="pm-nvr" stroke-dasharray="'+(L*prog).toFixed(1)+' 999" transform="rotate(-90 65 65)"/></svg>'+cara
     +'<span class="pm-med pm-nvm" style="width:52px;height:58px">'+mcMedal(t,52,58)+'<b style="color:'+mcMedTinta(t)+'">'+R.nivel+'</b></span></div>'
     +'<div class="pm-nvt"><small>Nivel '+R.nivel+'</small><b>'+miles(R.xp)+'<i> puntos</i></b><div class="pm-nb"><i style="width:'+(prog*100).toFixed(1)+'%;background:linear-gradient(90deg,#c48a1f,#fbe3a0)"></i></div><span>faltan '+miles(fal)+' para el '+(R.nivel+1)+' · '+pos+'.º de '+T.length+' en la plantilla</span></div></div>';
-  h+='<div class="pm-figs"><div><small>Racha</small><b>'+R.racha+'<i> '+(R.racha===1?'día':'días')+'</i></b><span>contestando todo</span></div><div><small>Mejor racha</small><b>'+R.mejor+'<i> días</i></b><span>esta temporada</span></div><div><small>Esta semana</small><b>+'+R.semXP+'</b><span>puntos desde el lunes</span></div></div>';
+  h+='<div class="pm-figs"><div><small>Racha</small><b>'+R.racha+'<i> '+(R.racha===1?'día':'días')+'</i></b><span>todo a tiempo</span></div><div><small>Mejor racha</small><b>'+R.mejor+'<i> días</i></b><span>esta temporada</span></div><div><small>Esta semana</small><b>+'+R.semXP+'</b><span>puntos desde el lunes</span></div></div>';
   const dmap={};R.dias.forEach(d=>{dmap[d.dk]=d;});const fin=mcBase().fin,LET=['D','L','M','X','J','V','S'];
   const cel=d=>'<i class="pm-d pm-d--'+(d?d.st:'nada')+'">'+(d&&d.st==='ok'?'<b></b>':'')+'</i>';
   h+=pmSec('Los últimos 14 días','cada día, si contestó lo que tocaba','<div class="pm-c"><div class="pm-14">'+dkRango(dkSumaDias(fin,-13),fin).map(dk=>'<div>'+cel(dmap[dk])+'<span>'+LET[dkToDate(dk).getDay()]+'</span></div>').join('')+'</div>'
-    +'<div class="pm-dl">'+[['ok','contestó todo'],['parcial','le faltó uno'],['no','sin contestar'],['fuera','fuera, no cuenta'],['libre','no tocaba']].map(x=>'<span>'+cel({st:x[0]})+x[1]+'</span>').join('')+'</div></div>');
+    +'<div class="pm-dl">'+[['ok','todo a tiempo'],['parcial','uno tarde o sin mandar'],['no','sin mandar'],['fuera','fuera, no cuenta'],['libre','no tocaba']].map(x=>'<span>'+cel({st:x[0]})+x[1]+'</span>').join('')+'</div></div>');
   const lun=dk=>{const x=dkToDate(dk);x.setDate(x.getDate()-((x.getDay()+6)%7));return dkey(x);};const sems=[];for(let l=lun(R.ini||TEMP_INICIO);l<=fin;l=dkSumaDias(l,7))sems.push(l);
   if(sems.length>1){let pm='',li=-9;const ms=sems.map((l,i)=>{const m=l.slice(5,7);if(m!==pm){pm=m;if(i-li>=3){li=i;return MC_MES[+m-1].slice(0,3);}}return '';});
     h+=pmSec('La temporada, día a día','una columna por semana, de lunes a domingo','<div class="pm-c pm-tg"><div class="pm-tgm" style="grid-template-columns:repeat('+sems.length+',1fr)">'+ms.map(x=>'<span>'+x+'</span>').join('')+'</div><div class="pm-tgg" style="grid-template-columns:repeat('+sems.length+',1fr)">'
       +sems.map(l=>'<div>'+[0,1,2,3,4,5,6].map(i=>{const dk=dkSumaDias(l,i);return dk>fin?'<i class="pm-d pm-d--nada"></i>':cel(dmap[dk]);}).join('')+'</div>').join('')+'</div></div>');}
   const sem={};R.sem.forEach(e=>{const o=sem[e.k]||(sem[e.k]={n:0,xp:0});o.n++;o.xp+=e.xp;});
-  const FIL=[['parte','Partes contestados'],['parteHora','Partes antes del aviso'],['rpe','RPE contestados'],['rpeHora','RPE antes del aviso'],['racha7','Rachas de 7 días'],['valor','Valoraciones físicas'],['record','Récords personales']];
+  const FIL=[['parte','Wellness a tiempo'],['rpe','RPE a tiempo'],['racha7','Rachas de 7 días'],['valor','Valoraciones físicas'],['record','Récords personales']];
   h+=pmSec('Cómo ha sumado','esta semana y en la temporada','<div class="pm-c"><div class="pm-pt pm-pth"><span></span><span>Semana</span><span>Temporada</span></div>'+FIL.map(f=>{const s=sem[f[0]]||{n:0,xp:0};
     return '<div class="pm-pt"><span>'+f[1]+'</span><span>'+(s.xp?'+'+s.xp:'—')+'</span><span><b>'+miles(R.sum[f[0]])+'</b><small>'+R.cnt[f[0]]+'</small></span></div>';}).join('')+'</div>');
   h+=pmSec('Logros','los que tiene y los que le faltan','<div class="pm-ins pm-ins--4">'+R.logros.map(l=>'<div class="pm-in'+(l.ok?'':' lock')+'"><span class="pm-med pm-med--g" style="width:50px;height:56px">'+mcMedal(l.ok?'oro':'lock',50,56)+'<svg class="pm-ic" viewBox="0 0 24 24" style="color:'+(l.ok?'#1a1d27':'rgba(239,230,212,.45)')+'">'+(l.ok?(MC_ICO2[l.ic]||MC_ICO.candado):MC_ICO.candado)+'</svg></span><b>'+bmEsc(l.n)+'</b><small>'+bmEsc(l.d)+'</small></div>').join('')+'</div>');
@@ -81015,8 +81057,8 @@ const VT_LISTA=[
   ['c21','Imparable','21 días seguidos','Constancia','fuego'],
   ['c50','Inquebrantable','50 días seguidos','Constancia','fuego'],
   ['cmes','Mes perfecto','Un mes entero sin fallar un cuestionario','Constancia','calend'],
-  ['cpun','Puntual','50 cuestionarios antes del aviso','Constancia','reloj'],
-  ['c100','Cien','100 cuestionarios contestados','Constancia','check'],
+  ['cpun','Puntual','50 cuestionarios a tiempo','Constancia','reloj'],
+  ['c100','Cien','100 cuestionarios que suman','Constancia','check'],
   ['c250','Doscientos cincuenta','250 cuestionarios contestados','Constancia','check'],
   ['r1','Primer récord','Un récord personal esta temporada','Mejora','estrella'],
   ['r5','Rompe-récords','5 récords personales','Mejora','estrella'],
@@ -81613,11 +81655,11 @@ function guSecciones(o){o=o||{};const E=bmEsc,{C,G,X,pf,pj,pp,pc}=guV();
     +'<div class="gu-cartas"><span class="gu-c gu-c--plata">Plata<small>hasta 69</small></span><span class="gu-c gu-c--oro">Oro<small>70–79</small></span><span class="gu-c gu-c--orof">Oro fuerte<small>80–85</small></span><span class="gu-c gu-c--elite">Élite<small>86–90</small></span><span class="gu-c gu-c--icono">Icono<small>91 o más</small></span></div>'
     +li(['<b>En forma</b> (la negra): mejoras una prueba de verdad en una valoración, y la llevas esa semana.','<b>Especiales</b>: MVP del mes, jugador de la semana y récord del vestuario.','El peso y la grasa se enseñan pero no cuentan, de momento.'])]);
   S.push(['nivel','Tu nivel','<p class="gu-p">El nivel es lo que haces cada día y <b>sólo sube</b>. Puntos:</p>'
-    +kv([['Parte de wellness','+'+X.parte,'+'+X.parteHora+' más si llega antes del aviso'],['RPE','+'+X.rpe,'+'+X.rpeHora+' más si llega antes del aviso'],['Cada 7 días de racha','+'+X.racha7,'sin fallar ningún cuestionario'],['Valoración','+'+X.valor,'el día que te mides'],['Récord personal','+'+X.record,'mejorar tu mejor marca de siempre']])
-    +'<p class="gu-n">Cada nivel cuesta un poco más que el anterior. Nunca puntúa lo que contestas: sólo que contestes y a tiempo.</p>']);
+    +kv([['Wellness a tiempo','+'+((X.parte||0)+(X.parteHora||0)),'antes de la hora; si llega tarde, no suma'],['RPE a tiempo','+'+((X.rpe||0)+(X.rpeHora||0)),'antes de la hora; si llega tarde, no suma'],['Cada 7 días de racha','+'+X.racha7,'todo a tiempo, sin fallar ninguno'],['Valoración','+'+X.valor,'el día que te mides'],['Récord personal','+'+X.record,'mejorar tu mejor marca de siempre']])
+    +'<p class="gu-n">A tiempo es antes de la hora de la normativa: un minuto tarde ya no suma. Cada nivel cuesta un poco más que el anterior. Nunca puntúa lo que contestas: sólo que lo mandes a tiempo.</p>']);
   S.push(['fichas','Las fichas','<p class="gu-p">Se ganan <b>cumpliendo</b> y son para pagar el futbito entre todos.</p>'
     +kv([['Semana perfecta','+'+C.semana,'todos tus cuestionarios a tiempo'],['Mes perfecto','+'+C.mes,'ni uno fuera de plazo'],['Misiones de la semana','+'+G.mis+' cada una','las ves en Objetivos'],['Tu reto de la semana','+'+G.mis+' más','la misión que más te ha costado'],['Reto del vestuario','+'+G.reto,'si lo consigue el grupo'],['Mejora en una valoración','+'+C.m1+' · +'+C.m2+' · +'+C.m3,'real, clara o grande'],['Récord personal','+'+C.rec+' más',''],['Objetivo físico cumplido','+'+C.obj,'']])
-    +'<p class="gu-p"><b>Restan</b> desde el '+E(guFecha(C.penDesde))+': cada cuestionario <b>sin mandar −'+C.pen+'</b> y cada uno <b>fuera de plazo −'+C.penT+'</b>. Desde el '+C.reinN+'.º fallo de la misma semana, cada uno resta '+(C.reinX===2?'el doble':C.reinX+' veces')+'. Lo que se justifica (no entrenaste, estabas con la selección…) no resta. Puedes quedarte en negativo, y entonces le restas al bote de todos.</p>'
+    +'<p class="gu-p"><b>Restan</b> desde el '+E(guFecha(C.penDesde))+': cada cuestionario <b>sin mandar −'+C.pen+'</b> y cada uno <b>fuera de plazo −'+C.penT+'</b>, aunque llegue un minuto tarde. Desde el '+C.reinN+'.º fallo de la misma semana, cada uno resta '+(C.reinX===2?'el doble':C.reinX+' veces')+'. Lo que se justifica (no entrenaste, estabas con la selección…) no resta. Puedes quedarte en negativo, y entonces le restas al bote de todos.</p>'
     +'<p class="gu-n">La racha que multiplica: con '+C.rachaX+' días seguidos cumpliendo, cada ficha que ganas vale un '+C.rachaPct+' % más.</p>']);
   S.push(['futbito','El futbito','<p class="gu-p">Cuesta <b>'+C.precio+' fichas</b>, las pongan quienes las pongan. Cuando el bote llega, Daniel lo canjea para un día:</p>'
     +li(['Nunca el día de partido ni el anterior, con entreno de pista y como mucho uno por semana.','Sustituye al calentamiento y dura <b>8–10 minutos</b>.','Lo juegan los dos equipos del futbito, siempre los mismos.'])
@@ -82105,7 +82147,7 @@ function lzSlides(){const V=lzDatos(),E=bmEsc,{C,G,X}=V,S=[];
    S.push({n:3,cls:'lz-s--tu',h:()=>lzTit('Tu parte','Lo que tienes que hacer')
       +'<div class="lz-tu">'+T.map((x,i)=>(i?lzK:(h,k,c)=>lzA(h,.5,c))('<span class="lz-tui">'+lzIc(x[0])+'</span><div class="lz-tut"><b>'+x[1]+'</b><span>'+x[2]+'</span></div>'
         +'<div class="lz-tup">'+x[3].map(p=>'<p><small>'+bmEsc(p[0])+'</small><b>'+bmEsc(p[1])+'</b></p>').join('')+'</div>',i,'lz-tur')).join('')+'</div>'
-      +lzK('<div class="lz-banda">'+lzIc('check')+'<span><b>Eso es todo.</b> Los plazos son los de la normativa de siempre, con '+(MC0.margen||0)+' minutos de margen. Lo demás lo cuenta la app sola.</span></div>',3)});}
+      +lzK('<div class="lz-banda">'+lzIc('check')+'<span><b>Antes de la hora, siempre.</b> Un minuto tarde ya no suma: resta. Lo demás lo cuenta la app sola.</span></div>',3)});}
   /* juego limpio */
   S.push({n:1,cls:'lz-s--limpio',h:()=>'<div class="lz-cen">'+lzA(lzIc('corazon'),.2,'lz-cico')+lzA('La regla de oro',.4,'lz-ey lz-ey--c')+'<h2 class="lz-a lz-h lz-h--c" style="--d:.6s">Contesta<br>con la verdad.</h2>'
       +lzK('<p class="lz-p lz-p--c">Lo que pones en el wellness o en el RPE no da ni quita nada: sólo cuenta que lo mandes, y a tiempo. Si te duele, dilo. Nunca se premia entrenar con dolor ni meter más carga.</p>',1)+'</div>'});
@@ -82126,7 +82168,7 @@ function lzSlides(){const V=lzDatos(),E=bmEsc,{C,G,X}=V,S=[];
   /* también se pierden */
   const pd=V.hoy===C.penDesde?'Desde hoy':'Desde el '+guFecha(C.penDesde);
   S.push({n:2,cls:'lz-s--neg',h:()=>lzTit('Para el futbito · las fichas','También se pierden')
-      +'<div class="lz-pen">'+lzA('<b>−'+C.pen+'</b><span>cada cuestionario<br>sin mandar</span>',.5,'lz-pn')+lzA('<b>−'+C.penT+'</b><span>cada cuestionario<br>fuera de plazo</span>',.75,'lz-pn')
+      +'<div class="lz-pen">'+lzA('<b>−'+C.pen+'</b><span>cada cuestionario<br>sin mandar</span>',.5,'lz-pn')+lzA('<b>−'+C.penT+'</b><span>cada cuestionario fuera<br>de plazo, aunque sea un minuto</span>',.75,'lz-pn')
       +lzK('<div class="lz-pnx"><b>×'+C.reinX+'</b><span>desde el '+C.reinN+'.º fallo<br>de la misma semana</span></div>',1)+'</div>'
       +lzK('<p class="lz-p lz-p--s">Lo justificado no resta: si no entrenaste o estabas con la selección, no cuenta. Pero si te quedas en negativo, le quitas fichas al bote de todos y el futbito se aleja para el vestuario entero.</p>',2)
       +lzA('<span class="lz-sello">'+E(pd)+'</span>',1.3,'lz-sellow')});
@@ -82248,11 +82290,11 @@ function lzSlides(){const V=lzDatos(),E=bmEsc,{C,G,X}=V,S=[];
       +lzK('<div class="lz-esp"><b>Y las especiales</b>'+[['forma','En forma','mejoras una prueba de verdad'],['jsem','Jugador de la semana','el que más fichas gana'],['mvp','MVP del mes','lo votáis vosotros'],['recv','Récord del vestuario','la mejor marca de todos']]
         .map(x=>'<span class="lz-espi"><span class="lz-esps">'+mcCartaSVG(x[0])+'</span><span><b>'+x[1]+'</b><small>'+x[2]+'</small></span></span>').join('')+'</div>',1)});
   /* el nivel */
-  const xp=[['Cada wellness',X.parte],['Si llega antes del aviso',X.parteHora],['Cada RPE',X.rpe],['Si llega antes del aviso',X.rpeHora],['Cada 7 días de racha',X.racha7],['Día de valoración',X.valor],['Récord personal',X.record]];
+  const xp=[['Cada wellness a tiempo',(X.parte||0)+(X.parteHora||0)],['Cada RPE a tiempo',(X.rpe||0)+(X.rpeHora||0)],['Cada 7 días de racha',X.racha7],['Día de valoración',X.valor],['Récord personal',X.record]];
   S.push({cls:'lz-s--nivel',h:()=>'<div class="lz-dos"><div class="lz-dos-t">'+lzTit('Tu carrera · tu nivel','Sólo sube')
       +lzA('<p class="lz-p">Lo que cumples son puntos, y los puntos suben tu nivel. Nunca baja: el que está lesionado también suma.</p>',.5)
       +'<div class="lz-xp">'+xp.map((x,i)=>'<div class="lz-xpi" data-x="'+i+'"><b>+'+x[1]+'</b><span>'+E(x[0])+'</span></div>').join('')+'</div>'
-      +lzA('<p class="lz-nota lz-nota--s">«Antes del aviso» es antes de la hora del recordatorio: el wellness, una hora antes del entreno; el RPE, en las tres horas siguientes al inicio de la sesión.</p>',1)+'</div>'
+      +lzA('<p class="lz-nota">Lo que llega tarde no suma. Ni un minuto.</p>',1)+'</div>'
       +'<div class="lz-dos-c"><div class="lz-a lz-lv" style="--d:.4s"><svg viewBox="0 0 400 400" aria-hidden="true"><circle cx="200" cy="200" r="176" class="lz-lv-p"/><circle cx="200" cy="200" r="176" class="lz-lv-f" pathLength="100" style="stroke-dashoffset:100"/></svg>'
       +'<div class="lz-lv-t"><small>Nivel</small><b>1</b><span>0 puntos</span></div><div class="lz-lv-up">¡Subes de nivel!</div></div></div></div>',
     al:el=>lzNivelAnim(el,xp)});
@@ -82452,8 +82494,8 @@ window.lzAbre=lzAbre;window.lzSale=lzSale;
    ============================================================ */
 (function(){
 'use strict';
-/*BUILD:2026-12-11.14*/
-const VER_ACTUAL='2026-12-11.14';
+/*BUILD:2026-12-11.15*/
+const VER_ACTUAL='2026-12-11.15';
 window.__BUILD=VER_ACTUAL;
 /* v791 · La marca de ESTE archivo, leída de su propio texto. El 17/11/2026 se
    subió la versión cambiando VER_ACTUAL y no la marca de arriba: el servidor
