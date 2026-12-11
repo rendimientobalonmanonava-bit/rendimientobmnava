@@ -78493,26 +78493,31 @@ function mcFotosTodas(n){const B=mcBase();if(!MC.ft||MC.ft.k!==B.k)MC.ft={k:B.k,
   return MC.ft.P[n]||(MC.ft.P[n]=((STATE.testHist||{})[n]||[]).filter(s=>s&&s.real===true&&s.date&&s.date<=B.fin).sort((a,b)=>String(a.date).localeCompare(String(b.date))));}
 /* su media 0–99 en un juego FIJO de pruebas, un día cualquiera, con las marcas de su temporada hasta ese día.
    Si le falta alguna de esas pruebas no hay media: lo que se compara son siempre las mismas */
-function mcFisC(n,hasta,C){
+/* v1056 · con «mejor», en cada prueba su MEJOR marca de esa temporada hasta ese día (la regla de la Historia) */
+let MC_LB_=null;function mcLB(k){if(!MC_LB_){MC_LB_={};(TESTS||[]).forEach(t=>{MC_LB_[t.k]=!!t.lowerBetter;});}return !!MC_LB_[k];}
+function mcFisC(n,hasta,C,mejor){
   let puesto=null;try{puesto=refPuesto(n);}catch(e){}if(!puesto||!C.length)return null;
-  const desde=mcTempDe(hasta),u={};
-  mcFotosTodas(n).forEach(s=>{if(s.date<desde||s.date>hasta)return;C.forEach(k=>{const x=s.vals&&s.vals[k],v=+x;if(x==null||x===''||!isFinite(v))return;u[k]=v;});});
+  const desde=mcTempDe(hasta),u={},ud={};
+  mcFotosTodas(n).forEach(s=>{if(s.date<desde||s.date>hasta)return;C.forEach(k=>{const x=s.vals&&s.vals[k],v=+x;if(x==null||x===''||!isFinite(v))return;
+    if(mejor&&u[k]!=null&&(mcLB(k)?v>=u[k]:v<=u[k]))return;u[k]=v;ud[k]=s.date;});});
   const G={};for(const k of C){if(u[k]==null)return null;let nc=null;try{nc=refNivelCont(k,u[k],puesto);}catch(e){}if(nc==null)return null;
     const g=mcGrupoDe(k);(G[g]=G[g]||[]).push(mcR(nc));}
   const gm={};Object.keys(G).forEach(g=>{gm[g]=mean(G[g]);});const vs=Object.values(gm);
-  return vs.length?{v:mean(vs),G:gm}:null;
+  return vs.length?{v:mean(vs),G:gm,u,ud}:null;
 }
-/* su primera valoración completa: la primera con tres capacidades o más */
+/* su primera carta: su primera valoración completa (tres capacidades o más) de PRETEMPORADA (julio o agosto),
+   que es donde empieza cada temporada; si no tiene ninguna, su primera valoración completa (v1056) */
 function mcIni(n){const B=mcBase();if(!MC.ini||MC.ini.k!==B.k)MC.ini={k:B.k,P:{}};if(n in MC.ini.P)return MC.ini.P[n];
-  let r=null;const ds=[...new Set(mcFotosTodas(n).map(s=>s.date))];
+  let r=null,r0=null;const ds=[...new Set(mcFotosTodas(n).map(s=>s.date))];
   for(const d of ds){const F=mcSeguro(n,'historia',()=>mcFisico(n,d,mcTempDe(d)),null);if(!F||F.v==null)continue;
-    const gs=F.grupos.filter(g=>g.mv!=null&&!g.fuera);if(gs.length>=MC_HG_MIN){r={d,F,v:F.v,np:gs.reduce((a,g)=>a+g.attrs.length,0)};break;}}
-  MC.ini.P[n]=r;return r;}
+    const gs=F.grupos.filter(g=>g.mv!=null&&!g.fuera);if(gs.length>=MC_HG_MIN){const x={d,F,v:F.v,np:gs.reduce((a,g)=>a+g.attrs.length,0)};if(!r0)r0=x;
+      const m=+String(d).slice(5,7);if(m===7||m===8){r=x;break;}}}
+  r=r||r0;MC.ini.P[n]=r;return r;}
 /* las pruebas que tenía en su primera valoración y tiene esta temporada (sin el cuerpo, que no cuenta) */
 function mcComunes(I,D){const a=new Set(),b=new Set();
   I.F.grupos.forEach(g=>{if(!g.fuera)g.attrs.forEach(x=>a.add(x.k));});D.grupos.forEach(g=>{if(!g.fuera)g.attrs.forEach(x=>b.add(x.k));});
   return [...a].filter(k=>b.has(k));}
-function mcRangoC(d,C,n){const L=[];Object.keys(STATE.players||{}).forEach(p=>{const r=mcFisC(p,d,C);if(r)L.push({n:p,v:r.v});});
+function mcRangoC(d,C,n){const L=[];Object.keys(STATE.players||{}).forEach(p=>{const r=mcFisC(p,d,C,true);if(r)L.push({n:p,v:r.v});});
   const me=L.find(x=>x.n===n);if(!me||L.length<2)return null;const v=Math.round(me.v);
   return {pos:1+L.filter(x=>Math.round(x.v)>v).length,de:L.length,media:Math.round(mean(L.map(x=>x.v)))};}
 /* prueba a prueba: su primera marca de siempre contra la de esta temporada */
@@ -78524,20 +78529,28 @@ function mcPruebas(D){
     L.push({a,de:p.v,dk:p.dk,d,z,r0,est:z>=0.2?'up':z<=-0.2?'dn':'eq'});});});
   L.sort((x,y)=>y.z-x.z);return {L,de:L.length,sube:L.filter(x=>x.est==='up').length,baja:L.filter(x=>x.est==='dn').length};
 }
+/* v1056 · prueba a prueba, las mismas pruebas que la media: su marca de la primera carta contra su mejor marca de esta temporada */
+function mcPruebasC(D,H){
+  const st=testStats(),a0=H.a0,a1=H.a1,L=[];if(!a0||!a1||!H.C)return {L,de:0,sube:0,baja:0};
+  H.C.forEach(k=>{const t=TESTS.find(x=>x.k===k),v0=a0.u[k],v1=a1.u[k];if(!t||v0==null||v1==null)return;
+    const sd=st[k]&&st[k].s,d=v1-v0,z=sd>0?(t.lowerBetter?-d:d)/sd:0;let r0=null,r1=null;try{r0=mcR(refNivelCont(k,v0,D.puesto));r1=mcR(refNivelCont(k,v1,D.puesto));}catch(e){}
+    L.push({a:{k,t,n:MC_TK[k]||t.name,v:v1,dk:a1.ud[k],r:r1,txt:mcFmtV(t,v1)},de:v0,dk:a0.ud[k],d,z,r0,est:z>=0.2?'up':z<=-0.2?'dn':'eq'});});
+  L.sort((x,y)=>y.z-x.z);return {L,de:L.length,sube:L.filter(x=>x.est==='up').length,baja:L.filter(x=>x.est==='dn').length};
+}
 function mcHistoria(D){
   const B=mcBase(),key=B.k+'|'+D.n;if(MC.hi&&MC.hi.k===key)return MC.hi.H;
   const n=D.n,I=mcIni(n),fin=B.fin,ds=[...new Set(mcFotosTodas(n).map(s=>s.date))];
   const H={ini:I,nVal:ds.length,pri:ds[0]||null,pts:[],eq:[]};
   if(I){const C=mcComunes(I,D);H.C=C;
     if(C.length){
-      ds.filter(d=>d>=I.d).forEach(d=>{const r=mcFisC(n,d,C);if(!r)return;
-        const T=[];Object.keys(STATE.players||{}).forEach(p=>{const q=p===n?r:mcFisC(p,d,C);if(q)T.push(q.v);});
+      ds.filter(d=>d>=I.d).forEach(d=>{const r=mcFisC(n,d,C,true);if(!r)return;
+        const T=[];Object.keys(STATE.players||{}).forEach(p=>{const q=p===n?r:mcFisC(p,d,C,true);if(q)T.push(q.v);});
         H.pts.push({d,t:mcTempDe(d),v:r.v});H.eq.push(T.length>=3?mean(T):null);});
-      H.a0=mcFisC(n,I.d,C);H.a1=mcFisC(n,fin,C);
+      H.a0=mcFisC(n,I.d,C,true);H.a1=mcFisC(n,fin,C,true);
       H.rIni=mcRangoC(I.d,C,n);H.rHoy=mcRangoC(fin,C,n);
       if(H.a0&&H.a1)H.caps=MC_G.filter(G=>G.g in H.a0.G&&G.g in H.a1.G).map(G=>({t:G.t,a:Math.round(H.a0.G[G.g]),b:Math.round(H.a1.G[G.g]),
         np:C.filter(k=>mcGrupoDe(k)===G.g).length}));}}
-  H.pr=mcSeguro(n,'historia',()=>mcPruebas(D),{L:[],de:0,sube:0,baja:0});
+  H.pr=mcSeguro(n,'historia',()=>mcPruebasC(D,H),{L:[],de:0,sube:0,baja:0});
   MC.hi={k:key,H};return H;
 }
 /* su media en esas pruebas, valoración a valoración, contra la del equipo con las mismas */
@@ -78599,13 +78612,17 @@ function mcHojaHistoria(D){
   const sg=v=>v>0?'+'+v:v<0?'−'+(-v):'0';
   const fig=(l,v,dd,sub)=>'<div class="mch-fg"><small>'+E(l)+'</small><b>'+v+(dd!=null?'<em class="'+(dd>0?'up':dd<0?'dn':'')+'">'+sg(dd)+'</em>':'')+'</b><span>'+sub+'</span></div>';
   const figs='<div class="mch-figs">'
-    +fig('Media en sus pruebas',a0&&a1?Math.round(a0.v)+'<i>→</i>'+Math.round(a1.v):'—',d,E(C.length+' pruebas medidas en '+mcMesC(I.d)+' y hoy'))
-    +fig('Puesto en el equipo',H.rIni&&H.rHoy?mcOrd(H.rIni.pos)+'<i>→</i>'+mcOrd(H.rHoy.pos):'—',null,H.rIni&&H.rHoy?E('en esas pruebas · de '+H.rIni.de+' entonces, de '+H.rHoy.de+' hoy'):'sin compañeros con esas pruebas')
-    +fig('Pruebas que mejoran',H.pr.sube+'<i class="de">de '+H.pr.de+'</i>',null,E('desde su primera marca'+(H.pr.baja?' · '+H.pr.baja+' bajan':'')))
+    +fig('Media en sus pruebas',a0&&a1?Math.round(a0.v)+'<i>→</i>'+Math.round(a1.v):'—',d,E(C.length+' pruebas · '+mcMesC(I.d)+' y su mejor marca de esta temporada'))
+    /* v1056 · en vez del puesto en el equipo (la plantilla de hoy no es la de entonces), su mayor mejora */
+    +(()=>{const m=H.pr.L.find(x=>x.est==='up');return m?fig('Su mayor mejora','<span class="mch-fgt" style="font:900 28px/1.04 var(--fd);white-space:normal;text-transform:uppercase">'+E(m.a.n)+'</span>',null,E(mcFmtV(m.a.t,m.de)+' → '+m.a.txt)):fig('Su mayor mejora','—',null,'');})()
+    +fig('Pruebas que mejoran',H.pr.sube+'<i class="de">de '+H.pr.de+'</i>',null,E('desde su primera carta'))
     +fig('Valoraciones',String(H.nVal),null,E('desde '+mcMesL(H.pri)))+'</div>';
-  const D0=Object.assign({},D,{ovr:Math.round(I.v),c:{fis:I.v,jue:null,pul:null,com:null},carta:mcTier(Math.round(I.v))});
-  const cartas='<div class="mch-cartas">'+caja(D0,mcMesC(I.d))+caja(D,'Hoy')+'</div>'
-    +'<div class="mch-cps"><p><b>Primera carta</b>'+E(mcFechaL(I.d))+' · sólo físico, '+I.np+' pruebas</p><p><b>Hoy</b>físico, juego, pulso y cuestionarios</p></div>';
+  /* v1056 · las dos cartas, en lo mismo: lo físico, en las mismas pruebas (entonces, su primera carta; hoy, su mejor marca de la temporada) */
+  const v0=a0?a0.v:I.v,v1=a1?a1.v:null;
+  const D0=Object.assign({},D,{ovr:Math.round(v0),c:{fis:v0,jue:null,pul:null,com:null},carta:mcTier(Math.round(v0)),esp:null,dSem:0});
+  const D1=v1!=null?Object.assign({},D,{ovr:Math.round(v1),c:{fis:v1,jue:null,pul:null,com:null},carta:mcTier(Math.round(v1)),esp:null,dSem:0}):D;
+  const cartas='<div class="mch-cartas">'+caja(D0,mcMesC(I.d))+caja(D1,'Hoy')+'</div>'
+    +'<div class="mch-cps"><p><b>Primera carta</b>'+E(mcFechaL(I.d))+' · lo físico, '+C.length+' pruebas</p><p><b>Hoy</b>las mismas pruebas, con su mejor marca de esta temporada</p></div>';
   /* capacidad a capacidad, con las mismas pruebas: entonces (hueco) y hoy (lleno) */
   const sc=v=>Math.max(0,Math.min(100,(v-45)/(99-45)*100));
   const caps=(H.caps||[]).map(c=>{const dd=c.b-c.a,l=Math.min(sc(c.a),sc(c.b)),w=Math.abs(sc(c.b)-sc(c.a));
@@ -78616,7 +78633,7 @@ function mcHojaHistoria(D){
   const escala='<div class="mch-db mch-db--h"><span></span><span>Entonces</span><div class="mch-tk mch-tk--h">'+[62,78,95].map(v=>'<i style="left:'+sc(v).toFixed(1)+'%">'+v+'</i>').join('')+'</div><span>Hoy</span><span></span></div>';
   /* prueba a prueba */
   const MAX=8,L=H.pr.L.slice(0,MAX);
-  const tab=L.length?'<div class="mch-tb"><div class="mch-tr mch-tr--h"><span>Prueba</span><span>Primera marca</span><span>Hoy</span><span>Cambio</span><span>Nivel 0–99</span></div>'
+  const tab=L.length?'<div class="mch-tb"><div class="mch-tr mch-tr--h"><span>Prueba</span><span>Primera carta</span><span>Su mejor hoy</span><span>Cambio</span><span>Nivel 0–99</span></div>'
       +L.map(m=>{const t=m.a.t;return '<div class="mch-tr"><span>'+E(m.a.n)+'</span><span>'+E(mcFmtV(t,m.de))+'<small>'+E(mcMesC(m.dk))+'</small></span><span>'+E(m.a.txt)+'</span>'
         +'<span class="'+(m.est==='up'?'up':m.est==='dn'?'dn':'')+'">'+(m.d>0?'+':m.d<0?'−':'')+E(mcFmtV(t,Math.abs(m.d)))+'</span>'
         +'<span>'+(m.r0!=null&&m.a.r!=null?m.r0+'<i>→</i>'+m.a.r:'—')+'</span></div>';}).join('')
@@ -78626,8 +78643,8 @@ function mcHojaHistoria(D){
    +'<div class="mch-l mch-l--1">'+sec('Su carta')+cartas+'</div>'
    +'<div class="mch-r mch-r--1">'+sec('Su media en las mismas pruebas, valoración a valoración')+mcHistSVG(H,936,330,nom)+'</div>'
    +'<div class="mch-l mch-l--2">'+sec('Capacidad a capacidad')+(caps?escala+caps:'<p class="mcz-nada">Sin capacidades medidas entonces y hoy.</p>')+'</div>'
-   +'<div class="mch-r mch-r--2">'+sec('Prueba a prueba · su primera marca y la de hoy')+tab+'</div>'
-   +'<div class="mch-pie"><span>Valoraciones físicas del club. Media 0–99 contra el baremo de su puesto (62 cerca · 78 listón · 95 Champions). Entonces y hoy se comparan con las mismas pruebas; el equipo, los compañeros con esas pruebas esa temporada. Mejora o baja: más que el cambio mínimo (0,2 DT de la plantilla).</span>'
+   +'<div class="mch-r mch-r--2">'+sec('Prueba a prueba · su primera carta y su mejor marca de hoy')+tab+'</div>'
+   +'<div class="mch-pie"><span>Valoraciones físicas del club. Media 0–99 contra el baremo de su puesto (62 cerca · 78 listón · 95 Champions). Su primera carta es su primera valoración completa de pretemporada; entonces y hoy, con las mismas pruebas y, en cada momento, su mejor marca de esa temporada. El equipo, los compañeros con esas pruebas. Mejora o baja: más que el cambio mínimo (0,2 DT de la plantilla).</span>'
      +'<span>BM Nava · '+E(mcFechaL(hoy))+'</span></div>'
    +'</div>';
 }
@@ -82136,8 +82153,8 @@ window.lzAbre=lzAbre;window.lzSale=lzSale;
    ============================================================ */
 (function(){
 'use strict';
-/*BUILD:2026-12-11.9*/
-const VER_ACTUAL='2026-12-11.9';
+/*BUILD:2026-12-11.10*/
+const VER_ACTUAL='2026-12-11.10';
 window.__BUILD=VER_ACTUAL;
 /* v791 · La marca de ESTE archivo, leída de su propio texto. El 17/11/2026 se
    subió la versión cambiando VER_ACTUAL y no la marca de arriba: el servidor
