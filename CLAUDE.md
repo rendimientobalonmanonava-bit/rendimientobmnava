@@ -2720,6 +2720,24 @@ Daniel, 11/12/2026, horas antes de presentarlo: las cartas *«se tienen que comp
 | Comprobado | En la copia de prueba, con unos equipos inventados sólo en memoria (borrados al acabar): las 44 diapositivas sin nada que se salga y sin errores, las 12 cartas con el texto dentro, Futbito › Duelos a 1.600 y 375 px, y 5 ms en calcular los 29 duelos de una semana. Las cifras reales del ejemplo, en la app de Daniel |
 
 
+#### 6.76 El portal de los jugadores, como una app de móvil (v1055)
+
+Daniel, 11/12/2026, el día que se presenta al vestuario: *«trabaja muchísimo en adaptar la versión de móvil que recibe el jugador al abrir el enlace, debe ser muchísimo más pro y más espectacular»*. `jugador.html` lo genera `tools/portal.py` (carpeta de trabajo, fuera del repositorio); la página cambia entera, **los datos que lee son los mismos** más cuatro campos nuevos en la publicación.
+
+| Elemento | Regla |
+|---|---|
+| Lo que se publica de más | `ptSnap` añade `perfil` (nombre, apellido, puesto, dorsal, carta, media, cambio de la semana, la cara, el color de su carta `MC_GLOW` y la carta entera `mcCartaHTML`, con sus imágenes pasadas por `ptAssets`) y `beta` (`MC_BETA`). **Ni un cálculo nuevo**: es lo que ya pinta la carta |
+| Pantalla de carga | El escudo latiendo, «Mi carrera» con un brillo que pasa y una barra fina; al llegar los datos se desvanece. Si el enlace no vale, lo dice ahí mismo |
+| La barra de abajo | Las cinco secciones (Inicio, Jugador, Objetivos, Futbito, Vestuario) con los iconos de la app, flotando en cristal y respetando la zona del gesto de inicio; la sección elegida, en una pastilla dorada que se desliza con un muelle. Tocar la sección en la que se está sube arriba. Cada sección recuerda su última pestaña |
+| Arriba | El escudo, «Mi carrera», «Beta» si toca y el (i) de «Cómo funciona». Al bajar se vuelve opaca y enseña su cara con su media. Debajo, las pestañas de la sección en pastillas que se deslizan de lado; también se cambia de pestaña **deslizando el dedo** sobre el contenido (no sobre un carrusel, una lámina ni la carta) |
+| Inicio | Su carta grande con el brillo de su color detrás, flotando, con un reflejo que la recorre y **que se inclina con el dedo**; el dorsal gigante en hueco detrás; nombre, puesto y dorsal; y cuatro cifras que cuentan desde cero —media con lo que ha cambiado esta semana, nivel con su anillo de progreso (base 50 × (nivel − 1)²), fichas y créditos—. Tocar la carta abre «Mi carta». La carta repetida dentro de las tarjetas de Inicio se oculta |
+| Las demás pantallas | El título de cada una en grande, con la sección encima y su línea debajo; el contenido entra deslizándose desde el lado hacia el que se va y cada bloque aparece al llegar a él. Del marco de la app (su barra, su jugador y sus pestañas) no queda nada: lo sustituye lo de arriba |
+| Láminas apaisadas | En el móvil llevan «Ampliar»: la lámina a pantalla completa, **girada** para que ocupe la pantalla de pie (con el teléfono tumbado, sin girar). Se cierra tocando. Es una copia de lo pintado |
+| La primera vez | Las tres pantallas de la v1044, y en la primera **su carta se da la vuelta**: sale el dorso con el escudo y gira hasta su cara |
+| Ponla en tu móvil | En un iPhone (o iPad) que no la tiene en la pantalla de inicio, después de la bienvenida y como mucho cada 3 días: cómo añadirla con Safari. También desde el pie |
+| Lo que no cambia | El enlace, cómo se piden los datos (`portal_ver`), lo que se ve en cada pestaña, «Desde tu última visita», la guía y que nada se pueda tocar. Con «reducir movimiento», sin animaciones |
+| Para probar | En la copia de prueba, `jugador.html?f=ls` lee un volcado guardado en `localStorage['pt-prueba']` del mismo origen (sólo en `localhost`); se borra al acabar |
+
 ## 7. Flujo de trabajo
 
 1. **Un cambio por mensaje.** No agrupes varias modificaciones sin pedirlo.
@@ -2755,6 +2773,7 @@ Español neutro, técnico, directo. **Sin adulación.** Daniel especifica requis
 - **Multas** (§6.63): reglas confirmadas por Daniel el 9/12/2026 (vídeo a 45′, lo que llega tarde se multa, 11 = 5 €, la selección sólo si se le pide). Falta que revise octubre y noviembre en la app, quite lo que no sea y las marque como pasadas.
 - **Mi carrera, v1037–v1041** (§6.69–§6.71): que Daniel pase los dos equipos del futbito (hasta entonces los duelos siguen por puesto y no se pueden comprar cartas). El penalti es desde medio campo (decidido el 10/12). **El portal**: falta que Daniel entre en Supabase con su cuenta (Claude no teclea contraseñas) para pegar `7-portal.sql`; después, publicar desde Mi carrera › Ajustes › El portal y mandar a cada uno su enlace por WhatsApp desde esa misma hoja. Presentación al vestuario el viernes 11/12. **v1044** (§6.72): que Daniel compruebe que el portal se actualiza solo con la app abierta en el Mac. **v1046** (§6.73): que Daniel mire la sección «Cuerpo técnico» con sus datos, pruebe «Presentar» en la tele del vestuario y mande «Vuestros puntos» al grupo. **v1047–v1048** (§6.74): que Daniel pase la presentación de lanzamiento en la tele antes de enseñarla (sobre todo en Safari) y diga si el orden de la revelación, de la media más baja a la más alta, le vale.
 - **Mi carrera, v1051** (§6.75): que Daniel mire dentro de dos o tres semanas si el futbito sale cada ~10 días; los valores se cambian en «Cómo se ganan».
+- **El portal nuevo, v1055** (§6.76): que Daniel abra su propio enlace o el de un jugador en el iPhone, mire Inicio, la barra de abajo y «Ampliar», y lo añada a la pantalla de inicio para ver cómo queda.
 - **Mi carrera, v1050** (§6.75): imprimir las cartas físicas del futbito y decidir si el árbitro para al dejar una carta en la mesa (lo añadí yo para que no haya dudas; se puede quitar). Si se miden las cuatro pruebas de los duelos cada semana, mirar los precios de las cartas en Ajustes. Quitar la etiqueta «Beta» (`MC_BETA`) al acabar la primera vuelta.
 - **Mi carrera, v1036** (§6.68): que Daniel mire el primer jugador de la semana el domingo 13/12 y los duelos tras la próxima valoración, y pruebe «En la tele» en la tele del vestuario.
 - **Mi carrera, v1034–v1035** (§6.67): que Daniel elija estilo («Más › Cómo se ve»: Retransmisión o Vestuario) y avise a los jugadores de que **desde el 11/12 los cuestionarios fuera de tiempo restan fichas**; que mire el álbum, que se habrá congelado solo de agosto a noviembre. Las mejoras propuestas el 10/12 están en la conversación, a la espera de que elija.
