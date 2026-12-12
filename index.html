@@ -83164,12 +83164,12 @@ function fdEventos(n,abs){const C=fbCfg(),hoy=dkey(new Date()),h6=dkSumaDias(hoy
         rpUlt=rp.slice().sort((a,b)=>(a.lim==null?9999:a.lim)-(b.lim==null?9999:b.lim)).pop();
       L.forEach(i=>{const nom=i.nom||dpQNom(i.q,i),tt=i.t!=null?(typeof mulHmT==='function'?mulHmT(i.t,i.lim):mulHm(i.t)):'',id='q|'+dk+'|'+i.q+'|'+(i.lim==null?'':i.lim);
         const mis=i.q==='w'?'parte':'rpe';
-        if(i._e==='pend'){out.push({id:'p'+id,dk,o:i.lim,ico:'pend',txt:nom+' '+fdDiaTxt(dk,abs)+': antes de las '+mulHm(i.lim),sub:'A tiempo suma '+(i.q==='w'?(X.parte+X.parteHora):(X.rpe+X.rpeHora))+' de nivel; tarde resta '+C.penT+' ficha y sin mandar '+C.pen});return;}
+        if(i._e==='pend'){out.push({id:'p'+id,dk,o:i.lim,lim:i.lim,nom,ico:'pend',txt:nom+' '+fdDiaTxt(dk,abs)+': antes de las '+mulHm(i.lim),sub:'A tiempo suma '+(i.q==='w'?(X.parte+X.parteHora):(X.rpe+X.rpeHora))+' de nivel; tarde resta '+C.penT+' ficha y sin mandar '+C.pen});return;}
         if(i._e==='ok'){const lv=!mcEstricto(dk)?0:i.q==='w'?(X.parte+X.parteHora):(rpOk&&i===rpUlt?(X.rpe+X.rpeHora):0);
           const al=esta?['sem',mis].map(jk).filter(q=>q&&q.st!=='mal'):[];
-          out.push({id,dk,o:i.t,ico:'ok',lv,txt:nom+' '+fdDiaTxt(dk,abs)+', a tiempo',hora:tt?'llegó a las '+tt+(i.lim!=null?' (plazo '+mulHm(i.lim)+')':''):'',sub:al.length?'Sigue en juego: '+al.map(lst).join(' y '):''});return;}
+          out.push({id,dk,o:i.t,nom,ico:'ok',lv,txt:nom+' '+fdDiaTxt(dk,abs)+', a tiempo',hora:tt?'llegó a las '+tt+(i.lim!=null?' (plazo '+mulHm(i.lim)+')':''):'',sub:al.length?'Sigue en juego: '+al.map(lst).join(' y '):''});return;}
         if(i._e==='falla'){const pe=esta?['sem',mis].map(jk).filter(Boolean):[];
-          out.push({id,dk,o:i.t!=null?i.t:i.lim,ico:'mal',f:i._f?-i._f:0,txt:nom+' '+fdDiaTxt(dk,abs)+(i.est==='no'?', sin mandar':', fuera de plazo'),hora:(tt?'llegó a las '+tt:'no llegó')+(i.lim!=null?' (plazo '+mulHm(i.lim)+')':'')+(i._rein?' · '+i._rein+'.º fallo de la semana: el doble':''),
+          out.push({id,dk,o:i.t!=null?i.t:i.lim,nom,no:i.est==='no',ico:'mal',f:i._f?-i._f:0,txt:nom+' '+fdDiaTxt(dk,abs)+(i.est==='no'?', sin mandar':', fuera de plazo'),hora:(tt?'llegó a las '+tt:'no llegó')+(i.lim!=null?' (plazo '+mulHm(i.lim)+')':'')+(i._rein?' · '+i._rein+'.º fallo de la semana: el doble':''),
             sub:pe.length?'Se pierde: '+pe.map(lst).join(' y '):''});}});});});
   try{fbJug(n).L.forEach(x=>{if(x.tipo==='sal'||x.tipo==='pen'||!(x.f>0)||x.dk<ini)return;out.push({id:'g|'+x.dk+'|'+x.txt,dk:x.dk,o:3000,ico:'mas',f:x.f,txt:x.txt});});}catch(e){}
   out.sort((a,b)=>b.dk.localeCompare(a.dk)||((b.o==null?-1:b.o)-(a.o==null?-1:a.o)));
@@ -83215,6 +83215,65 @@ function fdEquipoHTML(){const E=bmEsc,C=fbCfg();let D=[];try{D=fdEquipo();}catch
         const J=fbEnJuego(n);if(J){o.jg=J.tot;o.jgE=J.entra;}}catch(e){}return o;};}catch(e){}
 })();
 window.fdEventos=fdEventos;window.fdHTML=fdHTML;window.fdEquipoHTML=fdEquipoHTML;
+/* ═══ v1074 · LOS AVISOS EN EL MÓVIL DE LOS JUGADORES ═══
+   Daniel, 12/12/2026: «vamos con lo de Supabase». Lo que «Tus fichas, día a día» enseña, también como aviso en su móvil:
+   cada cuestionario a tiempo (lo que suma), fuera de plazo o sin mandar (lo que resta), lo que entra al cerrar la semana y,
+   de 60 a 5 minutos antes de cada plazo, un recordatorio a quien aún no lo ha mandado. Lo manda esta app al publicar el portal,
+   a través de la función «avisos» del servidor del club, que guarda lo ya avisado para que nada llegue dos veces.
+   **Sólo con las hojas recién leídas** (`__BM_LEIDO` de hace menos de 20 minutos): con la app abierta desde temprano, sin volver
+   a leer las hojas creería que nadie ha mandado el wellness y avisaría de restas que no son. Por eso la publicación automática
+   vuelve a leer las hojas antes de publicar (ptAutoHojas). */
+const PTV={k:'bmnava-ptavisos',fresco:20*60000};
+function ptvMarcas(){try{return JSON.parse(localStorage.getItem(PTV.k)||'{}')||{};}catch(e){return {};}}
+function ptvEventos(n){const hoy=dkey(new Date()),ayer=dkSumaDias(hoy,-1),now=dpMin(),out=[];let L=[];try{L=fdEventos(n,true);}catch(e){return out;}
+  const C=fbCfg(),fich=f=>(-f)+((-f)===1?' ficha':' fichas');
+  L.forEach(x=>{if(x.dk<ayer)return;const q=x.nom||'Cuestionario';
+    if(x.ico==='pend'){if(x.dk!==hoy||x.lim==null)return;const m=Math.round(x.lim-now);if(m>60||m<5)return;
+      out.push({id:'rec|'+x.id,titulo:'⏳ '+q+': quedan '+m+' min',cuerpo:'Antes de las '+mulHm(x.lim)+'. A tiempo suma; tarde resta '+C.penT+' y sin mandar '+C.pen+'. Si ya lo has mandado, no hagas caso.',corto:'⏳ '+q+' antes de las '+mulHm(x.lim)});return;}
+    if(x.ico==='ok'){out.push({id:x.id,titulo:'✓ '+q+' a tiempo'+(x.lv?' · +'+x.lv+' de nivel':''),cuerpo:x.txt+(x.hora?' · '+x.hora:'')+(x.sub?'. '+x.sub:''),corto:'✓ '+q+' a tiempo'});return;}
+    if(x.ico==='mal'){out.push({id:x.id,titulo:(x.f?'−'+fich(x.f)+' · ':'')+q+(x.no?' sin mandar':' fuera de plazo'),cuerpo:x.txt+(x.hora?' · '+x.hora:'')+(x.sub?'. '+x.sub:''),corto:(x.f?'−'+fich(x.f)+' ':'')+q+(x.no?' sin mandar':' tarde')});return;}
+    if(x.ico==='mas'){out.push({id:x.id,titulo:'+'+x.f+(x.f===1?' ficha':' fichas'),cuerpo:x.txt,corto:'+'+x.f+' '+x.txt});}});
+  return out;}
+async function ptvEnvia(){try{
+    if(!window.syFn||!window.syState||!syState().on||STATE.mode!=='live'||window.__RD_CALC)return {no:'sin sesión'};
+    if(!window.__BM_LEIDO||Date.now()-window.__BM_LEIDO>PTV.fresco)return {no:'hojas sin leer'};
+    if(typeof bmaServidor==='function'&&!(await bmaServidor()))return {no:'sin servidor'};
+    const M=ptvMarcas(),lista=[],h3=dkSumaDias(dkey(new Date()),-3);
+    Object.keys(STATE.players||{}).forEach(n=>{const ev=ptvEventos(n).filter(e=>!M[n+'|'+e.id]);if(ev.length)lista.push({jug:n,ev});});
+    if(!lista.length)return {ok:true,enviados:0};
+    const r=await syFn('avisos',{method:'POST',body:{op:'jugadores',lista}});if(!r.ok)return {no:'servidor '+r.status};
+    let j={};try{j=await r.json();}catch(e){}
+    lista.forEach(x=>x.ev.forEach(e=>{M[x.jug+'|'+e.id]=dkey(new Date());}));
+    Object.keys(M).forEach(k=>{if(M[k]<h3)delete M[k];});try{localStorage.setItem(PTV.k,JSON.stringify(M));}catch(e){}
+    return {ok:true,enviados:j.enviados||0};}
+  catch(e){console.warn('bmnava · avisos a los jugadores',e&&e.message);return {no:String(e&&e.message||e)};}}
+/* la publicación automática: antes, las hojas al día (sin cambiar de pantalla ni avisar); después, los avisos */
+async function ptAutoHojas(){if(window.__BM_LEIDO&&Date.now()-window.__BM_LEIDO<14*60000)return true;
+  /* sin dejar entradas en el historial (connect() pasa por el Resumen): con `__BM_LISTO` apagado, navegar no las deja */
+  const v=STATE.view,y=window.scrollY,L0=window.__BM_LISTO;window.__BM_LISTO=false;
+  try{try{await connect();}catch(e){return false;}
+    try{const st=window.syState?syState():null;if(st&&st.on&&window.syRefreshShared){await syRefreshShared();if(window.syInvalidateAppCaches)syInvalidateAppCaches();}}catch(e){}
+    try{if(v&&STATE.view!==v)go(v);window.scrollTo(0,y);}catch(e){}}
+  finally{window.__BM_LISTO=L0;}
+  return STATE.mode==='live'&&!window.__BM_COPIA;}
+(function(){
+  try{const _pp=window.ptPublicar;if(_pp)window.ptPublicar=async function(silencio,soloCambios){
+      /* automática (silencio y sólo cambios): con las hojas al día, y sólo si nadie ha tocado la app en 3 minutos */
+      if(silencio&&soloCambios){if(window.__BM_LEIDO&&Date.now()-window.__BM_LEIDO>=14*60000){if(Date.now()-((typeof PTA!=='undefined'&&PTA.u)||0)<180000)return {no:true,cortado:true};if(!(await ptAutoHojas()))return {no:true};}}
+      /* ¿está ya el servidor de avisos? (el portal sólo ofrece «Activar avisos» cuando lo está) */
+      try{PTV.srv=typeof bmaServidor==='function'?!!(await bmaServidor(!silencio)):false;}catch(e){PTV.srv=false;}
+      const r=await _pp(silencio,soloCambios);
+      try{if(r&&!r.no&&!r.err)r.avisos=await ptvEnvia();}catch(e){}
+      return r;};}catch(e){}
+})();
+try{const _ps=window.ptSnap;if(_ps)window.ptSnap=async function(n){const o=await _ps(n);try{if(o)o.av=!!PTV.srv;}catch(e){}return o;};}catch(e){}
+window.ptvEventos=ptvEventos;window.ptvEnvia=ptvEnvia;
+/* si las hojas llevan 15 minutos sin leerse y la app está quieta, se vuelve a publicar (y avisar) aunque no haya cambiado nada más */
+setInterval(()=>{try{if(document.hidden||esMovil()||(typeof PT!=='undefined'&&PT.on)||window.__RD_CALC||!window.syRest||STATE.mode!=='live')return;
+  const P=gmLoad().portal.pub;if(!P||!P.ok)return;if(!window.__BM_LEIDO||Date.now()-window.__BM_LEIDO<15*60000)return;
+  if(Date.now()-((typeof PTA!=='undefined'&&PTA.u)||0)<180000)return;if(typeof PTA!=='undefined')PTA.t=Date.now();ptPublicar(true,true);}catch(e){}},60000);
+
+
 /* FIN CADA PLAZO v1064 */
 </script>
 <script>
@@ -83237,8 +83296,8 @@ window.fdEventos=fdEventos;window.fdHTML=fdHTML;window.fdEquipoHTML=fdEquipoHTML
    ============================================================ */
 (function(){
 'use strict';
-/*BUILD:2026-12-12.5*/
-const VER_ACTUAL='2026-12-12.5';
+/*BUILD:2026-12-12.6*/
+const VER_ACTUAL='2026-12-12.6';
 window.__BUILD=VER_ACTUAL;
 /* v791 · La marca de ESTE archivo, leída de su propio texto. El 17/11/2026 se
    subió la versión cambiando VER_ACTUAL y no la marca de arriba: el servidor
