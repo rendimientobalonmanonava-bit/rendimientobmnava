@@ -90,9 +90,15 @@ self.addEventListener('push', e => {
 self.addEventListener('notificationclick', e => {
   e.notification.close();
   const url = (e.notification.data && e.notification.data.url) || './';
+  /* v1075 · a la ventana de la misma página (la app o el portal) y con lo que hay que abrir: la app abierta recibe un
+     mensaje con la dirección (`?abre=`); si no hay ninguna, se abre con ella */
   e.waitUntil((async () => {
+    let dest; try { dest = new URL(url, self.registration.scope); } catch (_) { dest = null; }
+    const ruta = u => { try { return new URL(u).pathname.replace(/index\.html$/, ''); } catch (_) { return ''; } };
     const cs = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const igual = dest ? cs.find(c => ruta(c.url) === ruta(dest.href)) : null;
+    if (igual && 'focus' in igual) { try { await igual.focus(); igual.postMessage({ tipo: 'bm-abre', url: dest.href }); return; } catch (_) {} }
+    if (self.clients.openWindow) { await self.clients.openWindow(dest ? dest.href : url); return; }
     for (const c of cs) { if ('focus' in c) { try { await c.focus(); return; } catch (_) {} } }
-    if (self.clients.openWindow) await self.clients.openWindow(url);
   })());
 });
