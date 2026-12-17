@@ -78173,9 +78173,35 @@ function hoySenalados(dk){
     if(rojo('doms'))gym='Una serie menos por bloque, pérdida de velocidad al mínimo y sin contrastes ni pliometría de tren inferior';
     else if(rojo('fatiga')||rojo('acwr'))gym='Una serie menos por bloque y pérdida de velocidad al mínimo';
     const zona=(p.last&&p.last.dk===dk&&p.last.dolor&&p.last.zona)?String(p.last.zona):'';
-    out.push({n,m,nivel,gym,pista:nivel==='bad'?'f75':null,hayGym:bl.has('gym'),hayPista:bl.has('pista'),st:(st&&st.status)||'',zona});});
+    const g=rojo('doms')?'dr':(nivel==='bad'?'r':'a');
+    out.push({n,m,nivel,g,gym,pista:nivel==='bad'?'f75':null,hayGym:bl.has('gym'),hayPista:bl.has('pista'),st:(st&&st.status)||'',zona});});
   return out.sort((x,y)=>ALZ_ORD[y.nivel]-ALZ_ORD[x.nivel]||x.n.localeCompare(y.n,'es'));
 }
+/* v1105 · La readaptación que avanza. Daniel, 17/12/2026, de las automatizaciones propuestas eligió «te avisa (y a Virginia)
+   cuando alguien ya cumple los criterios de su fase o lleva más días de los previstos en ella, con Pasar a la siguiente
+   fase». Lee los episodios abiertos de Médico con plan de fases: los criterios son los de siempre (`medCritOk`, también
+   los que se rellenan solos desde las valoraciones, `crlSyncTodo`) y los días previstos, los de «Fechas y días previstos»
+   (`durDays`). **No avanza solo**: el paso lo da quien lo pulse, y se deshace. Al móvil va sin la lesión ni la fase por
+   nombre (sólo F1, F2…), como todos los avisos (v980). Para preparación física y fisioterapia. */
+function rdvDatos(){
+  const hoy=dkey(new Date()),out=[];try{if(window.crlSyncTodo)crlSyncTodo();}catch(e){}
+  (STATE.med&&STATE.med.inj||[]).forEach(e=>{if(!e||!e.open||e.kind!=='lesion'||!STATE.players[e.name])return;const phs=e.phases||[],idx=e.phaseIdx||0;if(!phs.length||idx>=phs.length)return;
+    const f=phs[idx];if(!f)return;const crit=(f.crit||[]),ok=crit.filter(c=>medCritOk(c)).length,nf=phs[idx+1],n=e.name;
+    const enFase=f.startDk&&f.startDk<=hoy?plvDias(f.startDk,hoy):0,prev=+f.durDays||0,pasada=prev>0&&f.type!=='hito'?enFase-prev:0;
+    if(crit.length&&ok===crit.length){
+      if(nf)out.push({id:'rdv|lst|'+e.id+'|'+idx,ic:'diana',col:'var(--ok)',t:cvCorto(n)+' ya cumple los criterios de su fase',s:'F'+(idx+1)+' «'+(f.nom||'')+'»: '+ok+' de '+crit.length+'. La siguiente es F'+(idx+2)+' «'+(nf.nom||'')+'».',
+        b:'Pasar a F'+(idx+2),a:'rdvsig:'+e.id,b2:'Ver en Médico',a2:'rdvver:'+e.id,para:['pf','fisio'],push:true,pt:'Readaptación: '+cvCorto(n)+' puede pasar de fase',pc:'Cumple los criterios de F'+(idx+1)+'. Toca para verlo.'});
+      else out.push({id:'rdv|fin|'+e.id+'|'+idx,ic:'diana',col:'var(--ok)',t:cvCorto(n)+' cumple los criterios de la última fase',s:'F'+(idx+1)+' «'+(f.nom||'')+'»: '+ok+' de '+crit.length+'. Lo que queda es el alta.',
+        b:'Ver en Médico',a:'rdvver:'+e.id,para:['pf','fisio'],push:true,pt:'Readaptación: '+cvCorto(n)+' cumple la última fase',pc:'Toca para verlo en Médico.'});}
+    else if(pasada>0)out.push({id:'rdv|tar|'+e.id+'|'+idx,ic:'diana',col:'var(--warn)',t:cvCorto(n)+' lleva '+pasada+(pasada===1?' día':' días')+' más de lo previsto en su fase',s:'F'+(idx+1)+' «'+(f.nom||'')+'»: '+enFase+' días de '+prev+' previstos'+(crit.length?' · criterios '+ok+' de '+crit.length:'')+'.',
+      b:'Ver en Médico',a:'rdvver:'+e.id,para:['pf','fisio'],push:true,pt:'Readaptación: '+cvCorto(n)+' va más lento de lo previsto',pc:'Lleva '+pasada+(pasada===1?' día':' días')+' más en F'+(idx+1)+'. Toca para verlo.'});});
+  return out;
+}
+/* el paso a la siguiente fase, con «Deshacer» (lo mismo que «Pasar a … →» de Médico) */
+function rdvSiguiente(id){const e=medInj(id);if(!e)return;const i0=e.phaseIdx||0,nf=(e.phases||[])[i0+1];if(!nf)return;const s0=nf.startDk||null;
+  e.phaseIdx=i0+1;if(!nf.startDk)nf.startDk=medToday();medPersist();try{renderMedico();}catch(x){}try{AP.memo=null;bmHoyTarjeta();}catch(x){}
+  try{bmHecho(cvCorto(e.name)+' pasa a F'+(i0+2)+' «'+(nf.nom||'')+'»',()=>{const x=medInj(id);if(!x)return;x.phaseIdx=i0;const f=(x.phases||[])[i0+1];if(f){if(s0)f.startDk=s0;else delete f.startDk;}medPersist();try{renderMedico();}catch(err){}try{AP.memo=null;bmHoyTarjeta();}catch(err){}},cvCorto(e.name)+' vuelve a F'+(i0+1));}catch(x){}}
+window.rdvDatos=rdvDatos;window.rdvSiguiente=rdvSiguiente;
 /* el texto corto de un jugador: «Pablo (dolor muscular 4, ACWR 1,42)» */
 function alzCorto(x){return cvCorto(x.n)+' ('+x.m.map(m=>m.k==='acwr'?m.t:m.t.charAt(0).toLowerCase()+m.t.slice(1)).join(', ')+')';}
 /* v977 · Los informes que se preparan solos: el de la semana pasada (de lunes a
@@ -78270,41 +78296,77 @@ document.addEventListener('click',e=>{
     else if(k==='mes'){hoyInfMarca('mes',val);try{bmInformeMes(val);}catch(err){}}
     setTimeout(()=>{try{bmHoyTarjeta();}catch(err){}},400);return;}
 });
-/* v1104 · la hoja de las alarmas de carga: por qué salta cada uno, la propuesta para el gimnasio y la pista de hoy, y su
-   plan de hoy, que se cambia aquí con las opciones del plan individual del calendario (`CAL_AJ`). La rutina de BuilderPro
-   no se toca desde aquí: la propuesta es para que la ajuste Daniel. */
+/* v1105 · la alarma, repartida por ajuste (Daniel, 17/12/2026, de tres formas eligió «el gimnasio de hoy, ya repartido»):
+   en vez de ir jugador por jugador, la hoja agrupa por lo que cambia hoy —una serie menos y sin contrastes de pierna,
+   una serie menos, pérdida de velocidad al mínimo y como está programado— y sale lista para pasarla al que lleve el
+   gimnasio (texto o imagen). Mismos jugadores, motivos y ajustes que la v1104: sólo cambia cómo se enseña. */
+const ALZ_G={dr:{lab:'Una serie menos por bloque, pérdida de velocidad al mínimo y sin contrastes ni pliometría de tren inferior',corto:'Sin contrastes de pierna',s:'bad'},
+  r:{lab:'Una serie menos por bloque y pérdida de velocidad al mínimo',corto:'Una serie menos',s:'bad'},
+  a:{lab:'Pérdida de velocidad al mínimo del rango del día',corto:'VL al mínimo',s:'warn'}};
+function alzReparto(dk){
+  const S=hoySenalados(dk),G={dr:[],r:[],a:[]},fuera=[],marc=new Set(S.map(x=>x.n));S.forEach(x=>G[x.g].push(x));
+  const normal=[];let bl=new Set();try{bl=calBloquesPlan(dk);}catch(e){}
+  Object.keys(STATE.players||{}).sort((a,b)=>a.localeCompare(b,'es')).forEach(n=>{if(marc.has(n))return;
+    let st=null;try{st=effectiveStatus(n,dk);}catch(e){}
+    if(st&&st.status&&NOAV_ST.indexOf(st.status)>=0){fuera.push({n,why:(PHYSTAT[st.status]||{}).lab||st.status});return;}
+    try{if(typeof conLaSeleccion==='function'&&conLaSeleccion(n,dk)){fuera.push({n,why:'con su selección'});return;}}catch(e){}
+    normal.push(n);});
+  return {S,G,normal,fuera,hayGym:bl.has('gym'),hayPista:bl.has('pista')};
+}
+/* el título de un grupo: el ajuste del gimnasio si hoy hay gimnasio; si sólo hay pista, lo que cambia en pista */
+function alzGTit(R,g){if(R.hayGym)return ALZ_G[g].lab;return g==='a'?'A vigilar · en pista, sin cambios':'Su plan de pista al 75 %';}
+function alzGCorto(R,g){if(R.hayGym)return ALZ_G[g].corto;return g==='a'?'A vigilar':'Pista al 75 %';}
+/* el texto para el grupo del gimnasio (sólo nombres y lo que cambia: ningún motivo ni dato de salud) */
+function alzTexto(dk){
+  const R=alzReparto(dk),d=dkToDate(dk),WD=['dom','lun','mar','mié','jue','vie','sáb'],L=[];
+  L.push((R.hayGym?'Gimnasio de hoy':'Pista de hoy')+' · '+WD[d.getDay()]+' '+d.getDate()+'/'+(d.getMonth()+1));
+  ['dr','r','a'].forEach(g=>{if(R.G[g].length)L.push('• '+alzGTit(R,g)+': '+R.G[g].map(x=>cvCorto(x.n)).join(', '));});
+  if(R.hayGym&&R.hayPista&&(R.G.dr.length||R.G.r.length))L.push('• En pista, al 75 %: '+R.G.dr.concat(R.G.r).map(x=>cvCorto(x.n)).join(', '));
+  if(R.normal.length)L.push('• Como está programado: '+R.normal.map(cvCorto).join(', '));
+  return L.join('\n');
+}
 function hoySenHoja(_n){
   const hoy=dkey(new Date()),esc=bmEsc;
   if(window.__RD_CALC||dkey(REF())!==hoy){if((_n||0)>12)return;if(!window.__RD_CALC){try{setRefDate(hoy);}catch(e){}}setTimeout(()=>{try{hoySenHoja((_n||0)+1);}catch(e){}},700);return;}
-  const S=hoySenalados(hoy),L=CONFIG.load;
-  const opts=c=>Object.keys(CAL_AJ).map(k=>'<option value="'+k+'"'+(k===c?' selected':'')+'>'+CAL_AJ[k].lab+'</option>').join('');
-  const filas=S.map(x=>{const f=(window.photoFor&&photoFor(x.n))||'',aj=calAjDe(hoy,x.n),sl=(PHYSTAT[x.st]||{}).label||'';
-    const ctx=[sl?sl+' en Médico':'',x.zona?'hoy declara dolor en '+esc(x.zona):''].filter(Boolean).join(' · ');
-    let pr='';
-    if(x.hayGym)pr+='<span><em>Gimnasio</em>'+esc(x.gym)+'</span>';
-    if(x.hayPista)pr+='<span><em>Pista</em>'+(x.pista?'su plan de hoy al 75 %':'sin cambios')+'</span>';
-    return '<div class="hsn-r alz-r"><span class="hsn-av">'+(f?'<img src="'+f+'" alt="" loading="lazy">':'<i>'+esc(String(x.n).charAt(0))+'</i>')+'</span>'
-      +'<div class="hsn-tx"><b>'+esc(x.n)+'</b>'+(ctx?'<small>'+ctx+'</small>':'')
-      +'<ul class="alz-m">'+x.m.map(m=>'<li><i class="alz-d alz-'+m.s+'"></i><span>'+esc(m.t)+' <span class="alz-c">· '+esc(m.c)+'</span></span></li>').join('')+'</ul>'
-      +(pr?'<div class="alz-pr">'+pr+'</div>':'')+'</div>'
-      +'<div class="alz-aj"><label class="hsn-aj"><span>Su plan de hoy</span><select data-hsn="'+esc(x.n)+'">'+opts(aj)+'</select></label>'
-      +(x.hayPista&&x.pista&&aj!==x.pista?'<button type="button" class="hoy-b" data-alz75="'+esc(x.n)+'">Ponerlo al 75 %</button>':'')+'</div></div>';}).join('');
-  const html='<p class="hsn-p">Quién llega hoy con la fatiga o el dolor muscular peor que lo suyo, o con el ACWR por encima de '+fmt(L.acwrYellowHi,1)+'. Ánimo, estrés y sueño no cuentan. La app te propone el ajuste; lo decides tú.</p>'
-    +(filas||'<p class="hsn-p">Nadie, ahora mismo.</p>')
-    +'<p class="hsn-nota"><b>Ámbar:</b> pérdida de velocidad al mínimo del rango del día. <b>Rojo:</b> una serie menos por bloque y pérdida de velocidad al mínimo; si es el dolor muscular, además sin contrastes ni pliometría de tren inferior; en pista, su plan de hoy al 75 %. Si coinciden, manda el ajuste más fuerte.</p>'
-    +'<p class="hsn-nota">La rutina de BuilderPro no se cambia sola: el ajuste del gimnasio lo haces tú. El plan de pista es el mismo que el del día del calendario: cuenta para su carga planificada y la proyección del ACWR.</p>';
+  const R=alzReparto(hoy),L=CONFIG.load;
+  const cara=(n,sub,extra)=>{const f=(window.photoFor&&photoFor(n))||'';return '<div class="alz-j">'+'<span class="alz-av">'+(f?'<img src="'+f+'" alt="" loading="lazy">':'<i>'+esc(String(n).charAt(0))+'</i>')+'</span><span class="alz-jn"><b>'+esc(cvCorto(n))+'</b>'+(sub?'<small>'+sub+'</small>':'')+'</span>'+(extra||'')+'</div>';};
+  const mot=x=>x.m.map(m=>esc(m.k==='acwr'?m.t:m.t.charAt(0).toLowerCase()+m.t.slice(1))).join(' · ');
+  let h='';
+  ['dr','r','a'].forEach(g=>{const L2=R.G[g];if(!L2.length)return;const sv=ALZ_G[g].s;
+    let pista='';
+    if(R.hayPista&&sv==='bad'){const pend=L2.filter(x=>calAjDe(hoy,x.n)!=='f75').length;
+      pista='<div class="alz-gp"><span>'+(R.hayGym?'En pista: su plan de hoy al 75 %':'Su plan de hoy en pista: al 75 %')+'</span>'+(pend?'<button type="button" class="hoy-b" data-alzg="'+g+'">Ponérselo a '+(pend===L2.length?(pend===1?'él':'los '+pend):'los '+pend+' que faltan')+'</button>':'<em>Hecho</em>')+'</div>';}
+    h+='<section class="alz-g alz-g--'+sv+'"><div class="alz-gh"><i class="alz-d alz-'+sv+'"></i><b>'+esc(alzGTit(R,g))+'</b><span class="alz-gn">'+L2.length+'</span></div>'+pista
+      +'<div class="alz-gl">'+L2.map(x=>cara(x.n,mot(x)+(x.zona?' · dolor en '+esc(x.zona):'')+(x.st&&PHYSTAT[x.st]?' · '+esc(PHYSTAT[x.st].lab)+' en Médico':''),calAjDe(hoy,x.n)==='f75'?'<em class="alz-75">75 %</em>':'')).join('')+'</div></section>';});
+  if(R.normal.length)h+='<section class="alz-g alz-g--ok"><div class="alz-gh"><i class="alz-d alz-ok"></i><b>Como está programado</b><span class="alz-gn">'+R.normal.length+'</span></div><div class="alz-gl alz-gl--n">'+R.normal.map(n=>cara(n,'','')).join('')+'</div></section>';
+  if(R.fuera.length)h+='<p class="hsn-nota">No entrenan con el grupo: '+R.fuera.map(x=>esc(cvCorto(x.n))+' ('+esc(String(x.why).toLowerCase())+')').join(' · ')+'.</p>';
+  const d=dkToDate(hoy),WD=['domingo','lunes','martes','miércoles','jueves','viernes','sábado'];
+  const doc='<div id="alz-doc" class="alz-doc"><div class="alz-dh"><b>'+(R.hayGym?'El gimnasio de hoy':'La pista de hoy')+'</b><span>'+WD[d.getDay()]+' '+d.getDate()+'/'+(d.getMonth()+1)+'</span></div>'+h+'</div>';
+  const filasPlan=R.S.map(x=>'<label class="alz-pl"><span>'+esc(x.n)+'</span><select data-hsn="'+esc(x.n)+'">'+Object.keys(CAL_AJ).map(k=>'<option value="'+k+'"'+(k===calAjDe(hoy,x.n)?' selected':'')+'>'+CAL_AJ[k].lab+'</option>').join('')+'</select></label>').join('');
+  const html='<p class="hsn-p">Agrupados por lo que cambia hoy. Cuentan la fatiga y el dolor muscular de su parte, comparados con lo suyo, y el ACWR (por encima de '+fmt(L.acwrYellowHi,1)+'). Ánimo, estrés y sueño no cuentan. La app propone; lo decides tú.</p>'
+    +(R.S.length?'':'<p class="hsn-p"><b>Nadie, ahora mismo.</b></p>')+doc
+    +'<div class="alz-acc" data-html2canvas-ignore="true"><button type="button" class="btn" data-alzx="txt">'+(esMovil()?'Enviar al del gimnasio':'Copiar para el gimnasio')+'</button><button type="button" class="btn ghost" data-alzx="png">Imagen</button></div>'
+    +(R.S.length?'<details class="alz-det"><summary>Cambiar el plan de hoy de uno</summary>'+filasPlan+'<p class="hsn-nota">El plan de hoy es el mismo que el del día del calendario: cuenta para su carga planificada y la proyección del ACWR.</p></details>':'')
+    +'<p class="hsn-nota">La rutina de BuilderPro no se cambia sola: el ajuste del gimnasio lo haces tú.</p>';
+  /* abierta y visible: se repinta en su sitio (conserva el desplazamiento y el desplegable abierto); si no, se abre */
   const ya=document.getElementById('bmh-hoysen');
-  if(ya){const c=ya.querySelector('.bmh-c,.bmh-cuerpo');if(c){c.innerHTML=html;return;}}
+  if(ya&&ya.classList.contains('vis')){const c=ya.querySelector('.bmh-cuerpo');if(c){const op=!!(c.querySelector('.alz-det')||{}).open,y=c.scrollTop;c.innerHTML=html;if(op){const dd=c.querySelector('.alz-det');if(dd)dd.open=true;}c.scrollTop=y;return;}}
   bmHoja({id:'hoysen',titulo:'Bajar la carga hoy',html});
 }
-document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('#bmh-hoysen [data-alz75]');if(!b)return;
-  const n=b.dataset.alz75,hoy=dkey(new Date()),antes=calAjDe(hoy,n);
-  if(calAjSet(hoy,n,'f75')){try{buildPlayers();renderAll();}catch(err){}try{hoySenHoja();}catch(err){}
-    try{bmHecho('Plan de hoy de '+cvCorto(n)+': al 75 %',()=>{calAjSet(hoy,n,antes);try{buildPlayers();renderAll();}catch(err){}try{hoySenHoja();}catch(err){}},'Plan de hoy de '+cvCorto(n)+' como estaba');}catch(err){}}});
+/* poner la pista al 75 % a todo un grupo (con «Deshacer», que devuelve a cada uno lo que tenía) */
+document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('#bmh-hoysen [data-alzg]');if(!b)return;
+  const g=b.dataset.alzg,hoy=dkey(new Date()),R=alzReparto(hoy),ant={};
+  (R.G[g]||[]).forEach(x=>{const c=calAjDe(hoy,x.n);if(c!=='f75'){ant[x.n]=c;calAjSet(hoy,x.n,'f75');}});
+  const ns=Object.keys(ant);if(!ns.length)return;try{buildPlayers();renderAll();}catch(err){}try{hoySenHoja();}catch(err){}
+  try{bmHecho('Pista al 75 % hoy: '+ns.map(cvCorto).join(', '),()=>{ns.forEach(n=>calAjSet(hoy,n,ant[n]));try{buildPlayers();renderAll();}catch(err){}try{hoySenHoja();}catch(err){}},'Plan de hoy como estaba');}catch(err){}});
+document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('#bmh-hoysen [data-alzx]');if(!b)return;
+  const hoy=dkey(new Date());
+  if(b.dataset.alzx==='txt'){try{bmCompartirTexto(alzTexto(hoy));}catch(err){}return;}
+  if(b.dataset.alzx==='png'){try{exportNodePNG('alz-doc','gimnasio_hoy_'+hoy+'.png');}catch(err){}}});
 document.addEventListener('change',e=>{const s=e.target&&e.target.closest&&e.target.closest('#bmh-hoysen select[data-hsn]');if(!s)return;
   const n=s.dataset.hsn,hoy=dkey(new Date()),antes=calAjDe(hoy,n),c=s.value;
-  if(calAjSet(hoy,n,c)){try{buildPlayers();renderAll();}catch(err){}
-    try{bmHecho('Plan de hoy de '+cvCorto(n)+': '+CAL_AJ[c].lab.toLowerCase(),()=>{calAjSet(hoy,n,antes);try{buildPlayers();renderAll();}catch(err){}const x=document.querySelector('#bmh-hoysen select[data-hsn="'+CSS.escape(n)+'"]');if(x)x.value=antes;},'Plan de hoy de '+cvCorto(n)+' como estaba');}catch(err){}}});
+  if(calAjSet(hoy,n,c)){try{buildPlayers();renderAll();}catch(err){}try{hoySenHoja();}catch(err){}
+    try{bmHecho('Plan de hoy de '+cvCorto(n)+': '+CAL_AJ[c].lab.toLowerCase(),()=>{calAjSet(hoy,n,antes);try{buildPlayers();renderAll();}catch(err){}try{hoySenHoja();}catch(err){}},'Plan de hoy de '+cvCorto(n)+' como estaba');}catch(err){}}});
 /* v977 · la valoración: cada jugador medido con su carta y su informe del mes */
 function hoyValHoja(f){
   let jug=[];try{Object.keys(STATE.testHist||{}).forEach(n=>{if(STATE.players[n]&&(STATE.testHist[n]||[]).some(h=>h&&h.real&&String(h.date||'').slice(0,10)===f&&Object.keys(h.vals||{}).length))jug.push(n);});}catch(e){}
@@ -84473,14 +84535,16 @@ function apItems(){const hoy=apHoy(),now=apMin(),k=BM_DV+'|'+hoy+'|'+Math.floor(
      de la primera sesión, si es antes) hasta que empieza la última sesión del día, con las hojas leídas hace menos de 20
      minutos; cada jugador nuevo, o que pasa de ámbar a rojo, vuelve a avisar. */
   try{if(!window.__RD_CALC&&dkey(REF())===hoy&&calBloquesPlan(hoy).size){const S=hoySenalados(hoy);if(S.length){
-    const rj=S.filter(x=>x.nivel==='bad').length,lst=S.map(alzCorto),D=mulDia(hoy);
+    const rj=S.filter(x=>x.nivel==='bad').length,RR=alzReparto(hoy),lst=['dr','r','a'].filter(g=>RR.G[g].length).map(g=>alzGCorto(RR,g)+': '+RR.G[g].map(x=>cvCorto(x.n)).join(', ')),D=mulDia(hoy);
     const ses=(D.evs||[]).map(e=>mulMin(e.time)).filter(v=>v!=null).sort((a,b)=>a-b);
     const desde=Math.min(D.w&&D.w.lim!=null?D.w.lim:8*60,ses.length?ses[0]-60:24*60),hasta=ses.length?ses[ses.length-1]:20*60;
     const fresco=!!(window.__BM_LEIDO&&Date.now()-window.__BM_LEIDO<20*60000&&!window.__BM_COPIA);
     const M=apMarcas(),pre=new Set(),pf='carga|'+hoy+'|';Object.keys(M).forEach(id=>{if(id.indexOf(pf)===0)id.slice(pf.length).split(',').forEach(t=>pre.add(t));});
     const tok=S.map(x=>x.n+':'+x.nivel),nuevo=tok.some(t=>!pre.has(t));
     out.unshift({id:pf+tok.join(','),ic:'fuego',col:rj?'var(--bad)':'var(--warn)',t:'Bajar la carga hoy · '+S.length+(S.length===1?' jugador':' jugadores')+(rj?' ('+rj+' en rojo)':''),s:lst.join(' · '),b:'Ver y ajustar',a:'carga',para:['pf'],
-      push:!!(fresco&&nuevo&&now>=desde&&now<hasta),pt:'Bajar la carga hoy: '+S.length+(rj?' ('+rj+' en rojo)':''),pc:lst.join(' · ')});}}}catch(e){console.warn('bmnava · alarmas de carga',e);}
+      push:!!(fresco&&nuevo&&now>=desde&&now<hasta),pt:'Bajar la carga hoy: '+S.length+(rj?' ('+rj+' en rojo)':''),pc:lst.join(' · ').slice(0,178)});}}}catch(e){console.warn('bmnava · alarmas de carga',e);}
+  /* 11 · v1105 · la readaptación que avanza: quien ya cumple los criterios de su fase, o lleva más días de los previstos en ella */
+  try{rdvDatos().forEach(r=>{out.push(r);});}catch(e){console.warn('bmnava · readaptación',e);}
   AP.memo={k,L:out};return out;}
 
 /* los avisos de la agenda, a los móviles del cuerpo técnico (cada uno una vez) */
@@ -84564,6 +84628,8 @@ function apAbre(a){if(!a)return;try{
   else if(a==='duelos'){apIrA('duelos');setTimeout(()=>{try{duHojaElige();}catch(e){}},300);}
   else if(a==='piloto')apIrA('staff');
   else if(a==='carga')hoySenHoja();
+  else if(a.indexOf('rdvsig:')===0)rdvSiguiente(a.slice(7));
+  else if(a.indexOf('rdvver:')===0){try{estadoGoMedico(a.slice(7));}catch(e){}}
 }catch(e){console.warn('bmnava · abrir',a,e);}}
 document.addEventListener('click',ev=>{const b=ev.target&&ev.target.closest&&ev.target.closest('[data-ap]');if(!b)return;ev.preventDefault();apAbre(b.dataset.ap);});
 /* un aviso tocado: la app abierta recibe el mensaje; la que se abre trae `?abre=` */
@@ -84591,7 +84657,7 @@ try{const _sp=(typeof GM_VISTAS!=='undefined')&&GM_VISTAS.staff;if(_sp)GM_VISTAS
 
 /* ── la tarjeta «Hoy»: lo de la agenda que es de quien usa este equipo ── */
 try{const _hh=window.hoyHTML;if(_hh)window.hoyHTML=function(D){let h=_hh(D);try{const y0=(typeof notaYo==='function'&&notaYo())||'',yo=(y0==='entrenador'||y0==='fisio')?y0:'pf';
-    apItems().filter(x=>(x.para||['pf']).includes(yo)&&x.id.indexOf('mvpv|')!==0).forEach(x=>{const r='<li class="hoy-f"><i style="background:'+(x.col||'var(--accent)')+'"></i><span class="hoy-tx"><b>'+bmEsc(x.t)+'</b><small>'+bmEsc(x.s)+'</small></span><button type="button" class="hoy-b" data-ap="'+bmEsc(x.a)+'">'+bmEsc(x.b)+'</button></li>';if(x.a==='carga')h=r+h;else h+=r;});}catch(e){}return h;};}catch(e){}
+    apItems().filter(x=>(x.para||['pf']).includes(yo)&&x.id.indexOf('mvpv|')!==0).forEach(x=>{const r='<li class="hoy-f"><i style="background:'+(x.col||'var(--accent)')+'"></i><span class="hoy-tx"><b>'+bmEsc(x.t)+'</b><small>'+bmEsc(x.s)+'</small></span><button type="button" class="hoy-b" data-ap="'+bmEsc(x.a)+'">'+bmEsc(x.b)+'</button>'+(x.b2&&String(x.a2||'').indexOf('rdv')===0?'<button type="button" class="hoy-b" data-ap="'+bmEsc(x.a2)+'">'+bmEsc(x.b2)+'</button>':'')+'</li>';if(x.a==='carga')h=r+h;else h+=r;});}catch(e){}return h;};}catch(e){}
 
 /* ── el pulso: cada 4 minutos, en cualquier equipo del cuerpo técnico con la app abierta ── */
 async function apTick(){if(AP.on)return;
@@ -85975,6 +86041,30 @@ html.bm-tema-vt::view-transition-new(root){z-index:2}
 .alz-aj{flex:none;display:flex;flex-direction:column;gap:8px;align-items:flex-end}
 @media (max-width:620px){.alz-aj{width:100%;padding-left:52px;align-items:stretch}.alz-aj .hsn-aj select{width:100%}}
 @media (min-width:761px) and (min-height:501px),(min-width:761px) and (pointer:fine),(min-width:761px) and (orientation:portrait){#bmh-hoysen .bmh-caja{width:min(680px,92vw)}}
+/* v1105 · la hoja repartida por ajuste */
+.alz-doc{background:var(--panel);border-radius:14px;padding:4px 0 2px}
+.alz-dh{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:6px 2px 8px}
+.alz-dh b{font-size:16px}.alz-dh span{font-size:12.5px;color:var(--muted)}
+.alz-g{border-top:.5px solid var(--hair);padding:12px 0 10px}
+.alz-gh{display:flex;align-items:center;gap:8px}
+.alz-gh b{flex:1;min-width:0;font-size:14px;line-height:1.3}
+.alz-gn{flex:none;font-size:12px;font-weight:700;color:var(--muted);background:var(--panel2);border-radius:10px;padding:1px 8px}
+.alz-d.alz-ok{background:var(--ok)}
+.alz-gp{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:6px 0 2px 16px;font-size:12.5px;color:var(--muted)}
+.alz-gp em{font-style:normal;font-weight:600;color:var(--ok-text)}
+.alz-gl{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:6px 12px;margin:8px 0 0 16px}
+.alz-gl--n{grid-template-columns:repeat(auto-fill,minmax(130px,1fr))}
+.alz-j{display:flex;align-items:center;gap:8px;min-width:0}
+.alz-av{flex:none;width:30px;height:30px;border-radius:50%;overflow:hidden;background:var(--panel2);display:grid;place-items:center}
+.alz-av img{width:100%;height:100%;object-fit:cover}.alz-av i{font-style:normal;font-weight:700;font-size:12px;color:var(--muted)}
+.alz-jn{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.25}
+.alz-jn b{font-size:13px;font-weight:600}.alz-jn small{font-size:11.5px;color:var(--muted)}
+.alz-75{flex:none;font-style:normal;font-size:11px;font-weight:700;color:var(--muted);border:.5px solid var(--hair);border-radius:6px;padding:1px 5px}
+.alz-acc{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 4px}
+.alz-det{margin-top:6px}.alz-det summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--acc-seg,var(--accent));padding:13px 0;line-height:18px}
+.alz-pl{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 0;font-size:13px}
+.alz-pl+.alz-pl{border-top:.5px solid var(--hair)}.alz-pl select{font:inherit;font-size:13px;min-width:160px}
+@media (max-width:620px){.alz-gl,.alz-gl--n{grid-template-columns:1fr 1fr;margin-left:0}.alz-gp{margin-left:0;flex-wrap:wrap}}
 /* v983 · capturas de Polar */
 .pcap-ent{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:4px 0 12px}
 .pcap-ent .small{flex:1;min-width:200px}
