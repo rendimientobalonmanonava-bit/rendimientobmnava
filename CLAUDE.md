@@ -260,7 +260,7 @@ Los estados de lesión los gobierna **exclusivamente el módulo Médico**. Dispo
 
 ### 4.1 Stack
 
-Chart.js 4.4.1 · PapaParse 5.4.1 · html2canvas 1.4.1 · Inter · `localStorage`. pdf.js 3.11.174 sólo al importar un PDF de Handball AI (v969). Tesseract.js 5.1.1 (jsDelivr, con su núcleo y el idioma inglés, unos 4 MB) sólo al leer capturas de Polar (v983).
+Chart.js 4.4.1 · PapaParse 5.4.1 · html2canvas 1.4.1 · Inter · `localStorage`. **Desde la v1105 las tres librerías de cdnjs llevan `integrity` (sha512, el valor que publica cdnjs) y `crossorigin`**: si alguna vez se cambia de versión, hay que poner la huella de la nueva o el navegador no la carga. pdf.js 3.11.174 sólo al importar un PDF de Handball AI (v969). Tesseract.js 5.1.1 (jsDelivr, con su núcleo y el idioma inglés, unos 4 MB) sólo al leer capturas de Polar (v983).
 
 ### 4.1.1 Rendimiento · lo que de verdad cuesta
 
