@@ -78141,21 +78141,43 @@ window.minAutoPropuesta=minAutoPropuesta;window.minAutoAplica=minAutoAplica;
 const HOY_LS='bmnava-hoycard',HOYINF_LS='bmnava-hoyinf';
 function hoyInfVisto(){try{return JSON.parse(localStorage.getItem(HOYINF_LS)||'{}')||{};}catch(e){return {};}}
 function hoyInfMarca(k,v){const o=hoyInfVisto();o[k]=v;try{localStorage.setItem(HOYINF_LS,JSON.stringify(o));}catch(e){}}
-/* v976 · ACWR por encima de `acwrRedHi` (1,5) o readiness en rojo (por debajo
-   de 55, `recSev`) en el parte de HOY. Los mismos criterios y la misma cifra
-   redondeada que el cuadrante del Resumen (`cuaDatos`). Quien está fuera ese
-   día no sale: ya no entrena con el grupo. */
+/* v1104 · Alarmas de carga. Daniel, 17/12/2026: «lo único importante para automatizar si bajamos la carga de
+   entrenamiento o adaptamos la parte de fuerza es su dolor muscular, fatiga o factores de carga del jugador; quiero que
+   queden fuera mood o estrés». Sustituye al criterio de la v976 (ACWR por encima de 1,5 o readiness en rojo): el
+   readiness lleva dentro ánimo, estrés y sueño, así que aquí no se usa. Tres señales, con cortes que ya existen:
+   · la fatiga y el dolor muscular (DOMS) de su parte de HOY, contra lo suyo: el ámbar y el rojo del parte (`alertSev`:
+     0,8 y 1,6 desviaciones, `CONFIG.z`). Con menos de 14 partes no hay «lo suyo» y vale el valor: 4 o 5, rojo;
+   · el ACWR de su ficha, sobre la cifra redondeada que se ve: por encima de 1,3 ámbar y de 1,5 rojo (`acwrClass`).
+   Quien está fuera ese día (`NOAV_ST`, la readaptación incluida: ahí manda Médico) o con su selección no sale.
+   La propuesta, la que Daniel aprobó: ámbar → pérdida de velocidad al mínimo del rango del día; fatiga o ACWR en rojo →
+   una serie menos por bloque y pérdida de velocidad al mínimo; dolor muscular en rojo → lo mismo y sin contrastes ni
+   pliometría de tren inferior. Si coinciden, manda el ajuste más fuerte. En pista, con algo en rojo, su plan de hoy al
+   75 % (`CAL_AJ.f75`). La app propone; el ajuste lo da Daniel. */
+const ALZ_ORD={warn:1,bad:2};
 function hoySenalados(dk){
-  const L=CONFIG.load,out=[];
+  const L=CONFIG.load,out=[];let bl=new Set();try{bl=calBloquesPlan(dk);}catch(e){}
   Object.keys(STATE.players||{}).sort((a,b)=>a.localeCompare(b,'es')).forEach(n=>{const p=STATE.players[n];
     let st=null;try{st=effectiveStatus(n,dk);}catch(e){}
     if(st&&st.status&&NOAV_ST.indexOf(st.status)>=0)return;
-    const m=[];const a=p.acwr||{};
-    if(a.rel&&isFinite(a.ratio)&&a.acute>0){const ac=+fmt(a.ratio,2).replace(',','.');if(ac>L.acwrRedHi)m.push({t:'ACWR '+fmt(ac,2),k:'acwr'});}
-    if(p.last&&p.last.dk===dk&&p.readiness!=null&&isFinite(p.readiness)){const rd=Math.round(p.readiness);if(recSev(rd)==='bad')m.push({t:'readiness '+rd,k:'rd'});}
-    if(m.length)out.push({n,m});});
-  return out;
+    try{if(typeof conLaSeleccion==='function'&&conLaSeleccion(n,dk))return;}catch(e){}
+    const m=[],a=p.acwr||{};
+    if(a.rel&&isFinite(a.ratio)&&a.acute>0){const ac=+(+a.ratio).toFixed(2),s=ac>L.acwrRedHi?'bad':ac>L.acwrYellowHi?'warn':null;
+      if(s)m.push({k:'acwr',s,t:'ACWR '+fmt(ac,2),c:s==='bad'?'por encima de '+fmt(L.acwrRedHi,1):'entre '+fmt(L.acwrYellowHi,1)+' y '+fmt(L.acwrRedHi,1)});}
+    if(p.last&&p.last.dk===dk)['fatiga','doms'].forEach(k=>{const z=(p.z||{})[k];if(!z||!isFinite(z.val))return;let s=null,c='';
+      if(z.rel){s=z.alertSev||null;c=s==='bad'?'mucho peor que lo suyo':'peor que lo suyo';}
+      else if(z.val>=4){s='bad';c='aún no tiene 14 partes para saber lo suyo';}
+      if(s)m.push({k,s,t:(k==='doms'?'Dolor muscular ':'Fatiga ')+fmt(z.val,0),c});});
+    if(!m.length)return;
+    const rojo=k=>m.some(x=>x.k===k&&x.s==='bad'),nivel=m.some(x=>x.s==='bad')?'bad':'warn';
+    let gym='Pérdida de velocidad al mínimo del rango del día';
+    if(rojo('doms'))gym='Una serie menos por bloque, pérdida de velocidad al mínimo y sin contrastes ni pliometría de tren inferior';
+    else if(rojo('fatiga')||rojo('acwr'))gym='Una serie menos por bloque y pérdida de velocidad al mínimo';
+    const zona=(p.last&&p.last.dk===dk&&p.last.dolor&&p.last.zona)?String(p.last.zona):'';
+    out.push({n,m,nivel,gym,pista:nivel==='bad'?'f75':null,hayGym:bl.has('gym'),hayPista:bl.has('pista'),st:(st&&st.status)||'',zona});});
+  return out.sort((x,y)=>ALZ_ORD[y.nivel]-ALZ_ORD[x.nivel]||x.n.localeCompare(y.n,'es'));
 }
+/* el texto corto de un jugador: «Pablo (dolor muscular 4, ACWR 1,42)» */
+function alzCorto(x){return cvCorto(x.n)+' ('+x.m.map(m=>m.k==='acwr'?m.t:m.t.charAt(0).toLowerCase()+m.t.slice(1)).join(', ')+')';}
 /* v977 · Los informes que se preparan solos: el de la semana pasada (de lunes a
    miércoles), el de la última valoración y el del último partido (de la última
    semana). Cada uno sale hasta que se abre. */
@@ -78205,7 +78227,6 @@ function hoyHTML(D){
   if(D.rachaR&&D.rachaR.length)h+=fila('var(--warn)','Racha en juego: '+D.rachaR.length+' sin el parte de hoy',D.rachaR.slice(0,4).map(x=>esc(cvCorto(x.n))+' ('+x.r+' días)').join(' · ')+(D.rachaR.length>4?' y '+(D.rachaR.length-4)+' más':''),bt(rec+' recordatorio','data-brec="well"'));
   if(D.refHoy&&D.wellOk)h+=fila('var(--accent)','El parte de hoy, listo para mandar',D.well.length?'Faltan '+D.well.length+' por responder':'',bt('Compartir','data-hoy="parte"'));
   if(D.rpe.length)h+=fila('var(--warn)','RPE de ayer: faltan '+D.rpe.length,nom(D.rpe),bt(rec+' recordatorio','data-brec="rpe" data-dk="'+D.ayer+'"'));
-  if(D.sen.length)h+=fila('var(--bad)','Antes de la sesión, mirar a '+D.sen.length,D.sen.slice(0,3).map(x=>esc(cvCorto(x.n))+' ('+x.m.map(m=>m.t).join(' · ')+')').join(' · ')+(D.sen.length>3?' y '+(D.sen.length-3)+' más':''),bt('Ver','data-hoy="sen"'));
   D.inf.forEach(x=>{h+=fila('var(--accent)',esc(x.t),esc(x.s),bt(x.b,'data-hoy="inf" data-k="'+x.k+'" data-v="'+x.v+'"'));});
   if(D.comp)h+=fila('var(--accent)','Compensatorio tras el partido de '+(D.comp.d===1?'ayer':'anteayer')+': '+D.comp.l.length,nom(D.comp.l.map(f=>f.n)),bt('Ver','data-hoy="comp"'));
   if(D.rev&&D.rev.n)h+=fila('var(--warn)','Revisión de datos: '+D.rev.n+(D.rev.n===1?' cosa que no cuadra':' cosas que no cuadran'),esc(revResumen(D.rev)),bt('Revisar','data-hoy="rev"'));
@@ -78249,18 +78270,37 @@ document.addEventListener('click',e=>{
     else if(k==='mes'){hoyInfMarca('mes',val);try{bmInformeMes(val);}catch(err){}}
     setTimeout(()=>{try{bmHoyTarjeta();}catch(err){}},400);return;}
 });
-/* v976 · la hoja de a quién mirar: el motivo y su plan de hoy, que se cambia aquí
-   mismo con las mismas opciones del plan individual del calendario (`CAL_AJ`). */
-function hoySenHoja(){
-  const hoy=dkey(new Date()),S=hoySenalados(hoy),esc=bmEsc;
+/* v1104 · la hoja de las alarmas de carga: por qué salta cada uno, la propuesta para el gimnasio y la pista de hoy, y su
+   plan de hoy, que se cambia aquí con las opciones del plan individual del calendario (`CAL_AJ`). La rutina de BuilderPro
+   no se toca desde aquí: la propuesta es para que la ajuste Daniel. */
+function hoySenHoja(_n){
+  const hoy=dkey(new Date()),esc=bmEsc;
+  if(window.__RD_CALC||dkey(REF())!==hoy){if((_n||0)>12)return;if(!window.__RD_CALC){try{setRefDate(hoy);}catch(e){}}setTimeout(()=>{try{hoySenHoja((_n||0)+1);}catch(e){}},700);return;}
+  const S=hoySenalados(hoy),L=CONFIG.load;
   const opts=c=>Object.keys(CAL_AJ).map(k=>'<option value="'+k+'"'+(k===c?' selected':'')+'>'+CAL_AJ[k].lab+'</option>').join('');
-  const filas=S.map(x=>{const f=(window.photoFor&&photoFor(x.n))||'';
-    return '<div class="hsn-r"><span class="hsn-av">'+(f?'<img src="'+f+'" alt="" loading="lazy">':'<i>'+esc(String(x.n).charAt(0))+'</i>')+'</span>'
-      +'<div class="hsn-tx"><b>'+esc(x.n)+'</b><small>'+x.m.map(m=>m.k==='acwr'?m.t+' · por encima de '+fmt(CONFIG.load.acwrRedHi,1):m.t+' · en rojo en su parte de hoy').join(' · ')+'</small></div>'
-      +'<label class="hsn-aj"><span>Su plan de hoy</span><select data-hsn="'+esc(x.n)+'">'+opts(calAjDe(hoy,x.n))+'</select></label></div>';}).join('');
-  bmHoja({id:'hoysen',titulo:'Antes de la sesión',html:'<p class="hsn-p">Quién llega hoy con el ACWR por encima de '+fmt(CONFIG.load.acwrRedHi,1)+' o con el readiness en rojo en su parte de hoy. La app sólo los señala: el ajuste lo eliges tú.</p>'
-    +(filas||'<p class="hsn-p">Nadie, ahora mismo.</p>')+'<p class="hsn-nota">El plan de hoy es el mismo que en el día del calendario: cuenta para su carga planificada y la proyección del ACWR.</p>'});
+  const filas=S.map(x=>{const f=(window.photoFor&&photoFor(x.n))||'',aj=calAjDe(hoy,x.n),sl=(PHYSTAT[x.st]||{}).label||'';
+    const ctx=[sl?sl+' en Médico':'',x.zona?'hoy declara dolor en '+esc(x.zona):''].filter(Boolean).join(' · ');
+    let pr='';
+    if(x.hayGym)pr+='<span><em>Gimnasio</em>'+esc(x.gym)+'</span>';
+    if(x.hayPista)pr+='<span><em>Pista</em>'+(x.pista?'su plan de hoy al 75 %':'sin cambios')+'</span>';
+    return '<div class="hsn-r alz-r"><span class="hsn-av">'+(f?'<img src="'+f+'" alt="" loading="lazy">':'<i>'+esc(String(x.n).charAt(0))+'</i>')+'</span>'
+      +'<div class="hsn-tx"><b>'+esc(x.n)+'</b>'+(ctx?'<small>'+ctx+'</small>':'')
+      +'<ul class="alz-m">'+x.m.map(m=>'<li><i class="alz-d alz-'+m.s+'"></i><span>'+esc(m.t)+' <span class="alz-c">· '+esc(m.c)+'</span></span></li>').join('')+'</ul>'
+      +(pr?'<div class="alz-pr">'+pr+'</div>':'')+'</div>'
+      +'<div class="alz-aj"><label class="hsn-aj"><span>Su plan de hoy</span><select data-hsn="'+esc(x.n)+'">'+opts(aj)+'</select></label>'
+      +(x.hayPista&&x.pista&&aj!==x.pista?'<button type="button" class="hoy-b" data-alz75="'+esc(x.n)+'">Ponerlo al 75 %</button>':'')+'</div></div>';}).join('');
+  const html='<p class="hsn-p">Quién llega hoy con la fatiga o el dolor muscular peor que lo suyo, o con el ACWR por encima de '+fmt(L.acwrYellowHi,1)+'. Ánimo, estrés y sueño no cuentan. La app te propone el ajuste; lo decides tú.</p>'
+    +(filas||'<p class="hsn-p">Nadie, ahora mismo.</p>')
+    +'<p class="hsn-nota"><b>Ámbar:</b> pérdida de velocidad al mínimo del rango del día. <b>Rojo:</b> una serie menos por bloque y pérdida de velocidad al mínimo; si es el dolor muscular, además sin contrastes ni pliometría de tren inferior; en pista, su plan de hoy al 75 %. Si coinciden, manda el ajuste más fuerte.</p>'
+    +'<p class="hsn-nota">La rutina de BuilderPro no se cambia sola: el ajuste del gimnasio lo haces tú. El plan de pista es el mismo que el del día del calendario: cuenta para su carga planificada y la proyección del ACWR.</p>';
+  const ya=document.getElementById('bmh-hoysen');
+  if(ya){const c=ya.querySelector('.bmh-c,.bmh-cuerpo');if(c){c.innerHTML=html;return;}}
+  bmHoja({id:'hoysen',titulo:'Bajar la carga hoy',html});
 }
+document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('#bmh-hoysen [data-alz75]');if(!b)return;
+  const n=b.dataset.alz75,hoy=dkey(new Date()),antes=calAjDe(hoy,n);
+  if(calAjSet(hoy,n,'f75')){try{buildPlayers();renderAll();}catch(err){}try{hoySenHoja();}catch(err){}
+    try{bmHecho('Plan de hoy de '+cvCorto(n)+': al 75 %',()=>{calAjSet(hoy,n,antes);try{buildPlayers();renderAll();}catch(err){}try{hoySenHoja();}catch(err){}},'Plan de hoy de '+cvCorto(n)+' como estaba');}catch(err){}}});
 document.addEventListener('change',e=>{const s=e.target&&e.target.closest&&e.target.closest('#bmh-hoysen select[data-hsn]');if(!s)return;
   const n=s.dataset.hsn,hoy=dkey(new Date()),antes=calAjDe(hoy,n),c=s.value;
   if(calAjSet(hoy,n,c)){try{buildPlayers();renderAll();}catch(err){}
@@ -84391,7 +84431,7 @@ function apMultas(){const hoy=apHoy(),d=+hoy.slice(8,10);if(d>5)return;if(d===1&
   AP.memo=null;try{mulRepinta();}catch(e){}}
 
 /* ── la agenda de Daniel ── */
-function apItems(){const hoy=apHoy(),now=apMin(),k=BM_DV+'|'+hoy+'|'+Math.floor(now/5);if(AP.memo&&AP.memo.k===k)return AP.memo.L;
+function apItems(){const hoy=apHoy(),now=apMin(),k=BM_DV+'|'+hoy+'|'+Math.floor(now/5)+'|'+(window.__RD_CALC?'c':dkey(REF()));if(AP.memo&&AP.memo.k===k)return AP.memo.L;
   const dow=apDow(hoy),A=apS(),out=[],add=o=>out.push(o);let C={};try{C=fbCfg();}catch(e){}
   /* 1 · el bote llega: se avisa (canjearlo lo hace Daniel cuando le digan el día) */
   try{const tot=fbBote(fbTodos()),prox=fbCanjes().filter(c=>c.dk>=hoy);if(C.precio&&tot>=C.precio&&!prox.length){const n=fbCanjes().length;
@@ -84429,6 +84469,18 @@ function apItems(){const hoy=apHoy(),now=apMin(),k=BM_DV+'|'+hoy+'|'+Math.floor(
   /* 9 · el jueves, si esta semana no se ha medido ninguna prueba de los duelos */
   try{if([4,5,6,0].includes(dow)&&(dow!==4||now>=9*60)&&eqOk(eqHoy())&&typeof duVals==='function'){const lun=fbLunes(hoy);if(!(duVals()[lun]||[]).length)add({id:'du|'+lun,ic:'diana',t:'Esta semana aún no hay duelos',
     s:'No se ha medido ninguna prueba de los duelos (salto, tobillo, press de banca o lanzamiento). La hoja dice quién contra quién.',b:'Hoja de los duelos',a:'duelos',para:['pf'],push:dow===4,pt:'Esta semana aún no hay duelos',pc:'No se ha medido ninguna de sus pruebas. Toca para la hoja.'});}}catch(e){}
+  /* 10 · v1104 · las alarmas de carga: a quién bajarle la carga hoy. Al móvil, desde el plazo del wellness (o una hora antes
+     de la primera sesión, si es antes) hasta que empieza la última sesión del día, con las hojas leídas hace menos de 20
+     minutos; cada jugador nuevo, o que pasa de ámbar a rojo, vuelve a avisar. */
+  try{if(!window.__RD_CALC&&dkey(REF())===hoy&&calBloquesPlan(hoy).size){const S=hoySenalados(hoy);if(S.length){
+    const rj=S.filter(x=>x.nivel==='bad').length,lst=S.map(alzCorto),D=mulDia(hoy);
+    const ses=(D.evs||[]).map(e=>mulMin(e.time)).filter(v=>v!=null).sort((a,b)=>a-b);
+    const desde=Math.min(D.w&&D.w.lim!=null?D.w.lim:8*60,ses.length?ses[0]-60:24*60),hasta=ses.length?ses[ses.length-1]:20*60;
+    const fresco=!!(window.__BM_LEIDO&&Date.now()-window.__BM_LEIDO<20*60000&&!window.__BM_COPIA);
+    const M=apMarcas(),pre=new Set(),pf='carga|'+hoy+'|';Object.keys(M).forEach(id=>{if(id.indexOf(pf)===0)id.slice(pf.length).split(',').forEach(t=>pre.add(t));});
+    const tok=S.map(x=>x.n+':'+x.nivel),nuevo=tok.some(t=>!pre.has(t));
+    out.unshift({id:pf+tok.join(','),ic:'fuego',col:rj?'var(--bad)':'var(--warn)',t:'Bajar la carga hoy · '+S.length+(S.length===1?' jugador':' jugadores')+(rj?' ('+rj+' en rojo)':''),s:lst.join(' · '),b:'Ver y ajustar',a:'carga',para:['pf'],
+      push:!!(fresco&&nuevo&&now>=desde&&now<hasta),pt:'Bajar la carga hoy: '+S.length+(rj?' ('+rj+' en rojo)':''),pc:lst.join(' · ')});}}}catch(e){console.warn('bmnava · alarmas de carga',e);}
   AP.memo={k,L:out};return out;}
 
 /* los avisos de la agenda, a los móviles del cuerpo técnico (cada uno una vez) */
@@ -84511,6 +84563,7 @@ function apAbre(a){if(!a)return;try{
   else if(a==='pcap'){try{bmHojaCierra('bmh-appol');}catch(e){}pcapElegir();}
   else if(a==='duelos'){apIrA('duelos');setTimeout(()=>{try{duHojaElige();}catch(e){}},300);}
   else if(a==='piloto')apIrA('staff');
+  else if(a==='carga')hoySenHoja();
 }catch(e){console.warn('bmnava · abrir',a,e);}}
 document.addEventListener('click',ev=>{const b=ev.target&&ev.target.closest&&ev.target.closest('[data-ap]');if(!b)return;ev.preventDefault();apAbre(b.dataset.ap);});
 /* un aviso tocado: la app abierta recibe el mensaje; la que se abre trae `?abre=` */
@@ -84538,7 +84591,7 @@ try{const _sp=(typeof GM_VISTAS!=='undefined')&&GM_VISTAS.staff;if(_sp)GM_VISTAS
 
 /* ── la tarjeta «Hoy»: lo de la agenda que es de quien usa este equipo ── */
 try{const _hh=window.hoyHTML;if(_hh)window.hoyHTML=function(D){let h=_hh(D);try{const y0=(typeof notaYo==='function'&&notaYo())||'',yo=(y0==='entrenador'||y0==='fisio')?y0:'pf';
-    apItems().filter(x=>(x.para||['pf']).includes(yo)&&x.id.indexOf('mvpv|')!==0).forEach(x=>{h+='<li class="hoy-f"><i style="background:var(--accent)"></i><span class="hoy-tx"><b>'+bmEsc(x.t)+'</b><small>'+bmEsc(x.s)+'</small></span><button type="button" class="hoy-b" data-ap="'+bmEsc(x.a)+'">'+bmEsc(x.b)+'</button></li>';});}catch(e){}return h;};}catch(e){}
+    apItems().filter(x=>(x.para||['pf']).includes(yo)&&x.id.indexOf('mvpv|')!==0).forEach(x=>{const r='<li class="hoy-f"><i style="background:'+(x.col||'var(--accent)')+'"></i><span class="hoy-tx"><b>'+bmEsc(x.t)+'</b><small>'+bmEsc(x.s)+'</small></span><button type="button" class="hoy-b" data-ap="'+bmEsc(x.a)+'">'+bmEsc(x.b)+'</button></li>';if(x.a==='carga')h=r+h;else h+=r;});}catch(e){}return h;};}catch(e){}
 
 /* ── el pulso: cada 4 minutos, en cualquier equipo del cuerpo técnico con la app abierta ── */
 async function apTick(){if(AP.on)return;
@@ -85512,8 +85565,8 @@ window.etdHero=etdHero;window.etdLed=etdLed;window.etdDial=etdDial;window.etdPar
    ============================================================ */
 (function(){
 'use strict';
-/*BUILD:2026-12-17.1*/
-const VER_ACTUAL='2026-12-17.1';
+/*BUILD:2026-12-17.2*/
+const VER_ACTUAL='2026-12-17.2';
 window.__BUILD=VER_ACTUAL;
 /* v791 · La marca de ESTE archivo, leída de su propio texto. El 17/11/2026 se
    subió la versión cambiando VER_ACTUAL y no la marca de arriba: el servidor
@@ -85909,6 +85962,19 @@ html.bm-tema-vt::view-transition-new(root){z-index:2}
 .hsn-tx small{font-size:12px;color:var(--muted)}
 .hsn-aj{display:flex;flex-direction:column;gap:2px;font-size:11px;color:var(--muted)}
 .hsn-aj select{font:inherit;font-size:13px;min-width:150px}
+/* v1104 · alarmas de carga */
+.alz-r{align-items:flex-start;flex-wrap:wrap}
+.alz-m{list-style:none;margin:4px 0 0;padding:0;display:flex;flex-direction:column;gap:3px}
+.alz-m li{display:flex;align-items:baseline;gap:7px;font-size:13px;line-height:1.35}
+.alz-d{flex:none;width:8px;height:8px;border-radius:50%;align-self:center}
+.alz-d.alz-bad{background:var(--bad)}
+.alz-d.alz-warn{background:var(--warn)}
+.alz-c{color:var(--muted);font-size:12px}
+.alz-pr{margin-top:7px;display:flex;flex-direction:column;gap:3px;font-size:12.5px;line-height:1.35}
+.alz-pr em{font-style:normal;font-weight:600;margin-right:6px}
+.alz-aj{flex:none;display:flex;flex-direction:column;gap:8px;align-items:flex-end}
+@media (max-width:620px){.alz-aj{width:100%;padding-left:52px;align-items:stretch}.alz-aj .hsn-aj select{width:100%}}
+@media (min-width:761px) and (min-height:501px),(min-width:761px) and (pointer:fine),(min-width:761px) and (orientation:portrait){#bmh-hoysen .bmh-caja{width:min(680px,92vw)}}
 /* v983 · capturas de Polar */
 .pcap-ent{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:4px 0 12px}
 .pcap-ent .small{flex:1;min-width:200px}
