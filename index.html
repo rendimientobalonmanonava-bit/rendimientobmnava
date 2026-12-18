@@ -82341,7 +82341,7 @@ async function jsImagen(lun){const S=lun?jsSemana(lun):jsUltimo();if(!S||!S.gan)
    press de banca o en velocidad de lanzamiento, es decir, en pruebas que se pueden realizar más asiduamente durante la semana.
    A nivel nutricional no quiero tanto que lo compares». Cada semana (de lunes a domingo) y en cada prueba que se mida a DU_MIN
    jugadores o más: cada uno contra el del otro equipo del futbito más parecido a él EN ESA PRUEBA (su marca anterior al lunes,
-   en desviaciones de la plantilla). Gana el que más mejore su marca, en cambios mínimos de la prueba (0,2 DT). La semana se cierra
+   en desviaciones de la plantilla). Gana el que haga la mejor marca esa semana (v1111; antes, el que más mejoraba su marca). La semana se cierra
    el domingo y entonces dan créditos. El cuerpo no entra: la composición es del nutricionista, va al mes y en Mi carrera no se
    premia (v1024, v1028). Antes (v1036–v1049) era un duelo por valoración, por media física y con todas las pruebas. */
 const DU_CATS=[{k:'salto',t:'Salto',ts:['cmj','cmju'],d:'CMJ o CMJ unilateral'},{k:'tobillo',t:'Tobillo',ts:['tobm'],d:'movilidad de tobillo'},
@@ -82370,14 +82370,19 @@ function duProxW(){const W=fbLunes(g2Hoy());try{if(window.eqDe&&eqOk(eqDe(W)))re
 function duParejas(V){const W=fbLunes(V),k=g2K('dp|'+W);if(G2.memo[k])return G2.memo[k];let out=[];
   try{const Q=window.eqDe?eqDe(W):null;if(Q&&eqOk(Q))DU_CATS.forEach(cat=>{out=out.concat(eqParejas(W,Q,cat));});}catch(e){console.error('bmnava · duelos',e);}
   G2.memo[k]=out;return out;}
-/* lo que mejora esa semana en esa prueba, contra su marca anterior, en cambios mínimos */
-function duPuntos(n,cat,W){const st=duSt(),det=[];cat.ts.forEach(kk=>{const t=duTest(kk),sd=st[kk]&&st[kk].s;if(!t||!(sd>0))return;const v=duSemana(n,kk,W);if(v==null)return;const a=duAntes(n,kk,W);
-    det.push({k:kk,t,v,best:a,cm:a==null?null:Math.max(-4,Math.min(4,(t.lowerBetter?a-v:v-a)/(0.2*sd)))});});
-  if(!det.length)return null;const ok=det.filter(x=>x.cm!=null);if(!ok.length)return {s:null,det,sinAntes:true};
-  return {s:ok.reduce((a,x)=>a+x.cm,0)/ok.length,det};}
+/* v1111 · gana quien haga la mejor marca esa semana. Daniel, 18/12/2026: «es a ver quién salta más». De cada prueba, su mejor
+   intento de la semana (duSemana), en desviaciones de la plantilla para poder juntar dos pruebas (CMJ y CMJ unilateral, a 7 y a 9 m);
+   en duResultado se comparan sólo las pruebas que hayan hecho todos los del duelo. Antes (v1050–v1110) ganaba el que más mejoraba
+   su marca anterior, en cambios mínimos */
+function duPuntos(n,cat,W){const st=duSt(),det=[];cat.ts.forEach(kk=>{const t=duTest(kk),q=st[kk];if(!t||!q||!(q.s>0))return;const v=duSemana(n,kk,W);if(v==null)return;
+    det.push({k:kk,t,v,best:duAntes(n,kk,W),z:(t.lowerBetter?-1:1)*(v-q.m)/q.s});});
+  if(!det.length)return null;return {s:det.reduce((a,x)=>a+x.z,0)/det.length,det,mw:duMarcaW(det)};}
+function duMarcaW(det){return (det||[]).map(x=>(DU_LAB[x.k]?DU_LAB[x.k]+' ':'')+rcNum(x.v,x.t)+(x.t.unit?' '+x.t.unit:'')).join(' · ');}
 function duResultado(V){const W=fbLunes(V),k=g2K('dr|'+W);if(G2.memo[k])return G2.memo[k];const med=duVals()[W]||[];
   const R=duParejas(W).filter(p=>med.includes(p.cat)).map(p=>{const cat=duCat(p.cat),js=p.js.map(x=>{const P=duPuntos(x.n,cat,W);return Object.assign({},x,P||{s:null,det:[],aus:true});});
-    const val=js.filter(x=>x.s!=null);let gan=[];if(val.length>=2){const mx=Math.max(...val.map(x=>x.s));gan=val.filter(x=>mx-x.s<0.05).map(x=>x.n);}
+    const val=js.filter(x=>x.s!=null);let gan=[];if(val.length>=2){const com=cat.ts.filter(kk=>val.every(x=>(x.det||[]).some(d=>d.k===kk)));
+      if(com.length)val.forEach(x=>{const d=x.det.filter(q=>com.includes(q.k));x.s=d.reduce((a,q)=>a+q.z,0)/d.length;x.mw=duMarcaW(d);});
+      const mx=Math.max(...val.map(x=>x.s));gan=val.filter(x=>mx-x.s<1e-9).map(x=>x.n);}
     return {g:p.g,cat:p.cat,eq:p.eq,js,gan,emp:gan.length>1};});
   G2.memo[k]=R;return R;}
 function duTodos(){const C=fbCfg(),hoy=g2Hoy(),d0=fbLunes(C.desde||hoy);
@@ -82386,7 +82391,7 @@ function duDe(n){const out=[];duTodos().forEach(({V,R,abierto})=>{R.filter(p=>p.
 /* v1037 · los duelos ya no dan fichas: dan créditos (crGanado) */
 function duVS(p,n,res){const E=bmEsc;
   const lado=x=>{const gan=res&&res.gan.includes(x.n);return '<div class="du-j'+(x.n===n?' du-j--yo':'')+(gan?' du-j--g':'')+'">'+g2Cara(x.n,'du-av')+'<b>'+E(g2Nom(x.n))+'</b>'+(x.l&&p.eq?'<u class="du-eq">'+E(p.eq[x.l])+'</u>':'')
-    +(res?'<em>'+(x.s!=null?g2Cm(x.s)+' cambios mínimos':x.sinAntes?'sin marca anterior':'no se midió')+'</em>':'<em>'+(x.mk?E(x.mk):'sin marca todavía')+'</em>')+(gan?'<i>'+(res.emp?'Empate':'Gana')+'</i>':'')+'</div>';};
+    +(res?'<em>'+(x.s!=null?E(x.mw||''):'no se midió')+'</em>':'<em>'+(x.mk?E(x.mk):'sin marca todavía')+'</em>')+(gan?'<i>'+(res.emp?'Empate':'Gana')+'</i>':'')+'</div>';};
   return '<div class="du-p'+(p.js.some(x=>x.n===n)?' du-p--yo':'')+'"><small>'+E(p.g)+'</small><div class="du-pj">'+p.js.map(lado).join('<span class="du-vs">VS</span>')+'</div></div>';}
 function duSemTxt(W){return 'del '+fbFecha(W)+' al '+fbFecha(dkSumaDias(W,6));}
 function duPinta(n){const E=bmEsc,hoy=g2Hoy(),C=fbCfg(),W=duProxW(),esta=W<=hoy,P=duParejas(W),mias=P.filter(p=>p.js.some(x=>x.n===n)),med=duVals()[W]||[];
@@ -82394,17 +82399,17 @@ function duPinta(n){const E=bmEsc,hoy=g2Hoy(),C=fbCfg(),W=duProxW(),esta=W<=hoy,
   let h='';
   if(mias.length){h+='<h3 class="mck-h">'+(esta?'Sus duelos de esta semana':'Sus duelos de la semana que viene')+' · '+E(duSemTxt(W))+'</h3><div class="du-mis">'
     +mias.map(p=>{const cat=duCat(p.cat),yo=p.js.find(x=>x.n===n),riv=p.js.filter(x=>x.n!==n&&x.l!==yo.l),com=p.js.filter(x=>x.n!==n&&x.l===yo.l),rr=abie?abie.R.find(q=>q.cat===p.cat&&q.js.some(x=>x.n===n)):null,yr=rr&&rr.js.find(x=>x.n===n);
-      return '<div class="du-mi"><small>'+E(cat.t)+' · '+E(cat.d)+'</small><b>Contra '+E(riv.map(x=>g2Nom(x.n)).join(' y '))+'</b>'+(com.length?'<span>En trío, con '+E(com.map(x=>g2Nom(x.n)).join(' y '))+', de tu equipo: gana el que más mejore de los tres</span>':'')
+      return '<div class="du-mi"><small>'+E(cat.t)+' · '+E(cat.d)+'</small><b>Contra '+E(riv.map(x=>g2Nom(x.n)).join(' y '))+'</b>'+(com.length?'<span>En trío, con '+E(com.map(x=>g2Nom(x.n)).join(' y '))+', de tu equipo: gana el que haga la mejor marca de los tres</span>':'')
         +'<span>Su marca: '+E(yo.mk||'sin marca todavía')+'<br>La de '+E(g2Nom(riv[0].n))+': '+E(riv[0].mk||'sin marca todavía')+'</span>'
-        +'<em>'+(yr&&yr.s!=null?'Esta semana: '+g2Cm(yr.s)+' cambios mínimos':med.includes(p.cat)&&esta?'Esta prueba ya se está midiendo':'Cuenta la semana que se mida esta prueba')+'</em></div>';}).join('')+'</div>';}
+        +'<em>'+(yr&&yr.s!=null?'Esta semana: '+E(yr.mw||''):med.includes(p.cat)&&esta?'Esta prueba ya se está midiendo':'Cuenta la semana que se mida esta prueba')+'</em></div>';}).join('')+'</div>';}
   else h+='<p class="rc-vac">'+(window.eqOk&&eqOk(eqDe(W))?'Sin duelos: no está en ninguno de los dos equipos del futbito.':'Los duelos empiezan cuando estén hechos los dos equipos del futbito.')+'</p>';
   if(ult){const Tm=window.duEquipos?duEquipos(ult.V):null;h+='<h3 class="mck-h">La última semana de duelos · '+E(duSemTxt(ult.V))+'</h3>'+(Tm?'<div class="du-tm"><b>'+E(Tm.na)+'</b><em>'+String(Tm.a).replace('.',',')+' – '+String(Tm.b).replace('.',',')+'</em><b>'+E(Tm.nb)+'</b><small>'+(Tm.gan?'gana '+E(Tm.gan==='a'?Tm.na:Tm.nb)+' · +'+C.cDuEq+' créditos a cada uno':'empate')+'</small></div>':'')+'<div class="du-g">'+ult.R.map(p=>duVS(p,n,p)).join('')+'</div>';}
   h+=P.length?'<h3 class="mck-h">'+(esta?'Todos los duelos de esta semana':'Todos los duelos de la semana que viene')+'</h3>'+DU_CATS.map(cat=>{const L=P.filter(p=>p.cat===cat.k);return L.length?'<h4 class="du-ch">'+E(cat.t)+'<span>'+E(cat.d)+'</span></h4><div class="du-g">'+L.map(p=>duVS(p,n,null)).join('')+'</div>':'';}).join(''):'';
   if(his.length)h+='<h3 class="mck-h">Sus duelos</h3><div class="du-hl">'+his.slice().reverse().map(x=>{const riv=x.p.js.filter(j=>j.n!==n).map(j=>g2Nom(j.n)).join(' y '),yo=x.p.js.find(j=>j.n===n);
-      return '<div class="du-hr du-hr--'+x.res+'"><b>'+({G:'Ganado',E:'Empate',P:'Perdido',N:'Sin resultado'})[x.res]+'</b><span>'+E(x.p.g)+' · semana del '+E(fbFecha(x.V))+' · contra '+E(riv)+'</span><em>'+g2Cm(yo&&yo.s)+'</em></div>';}).join('')+'</div>';
+      return '<div class="du-hr du-hr--'+x.res+'"><b>'+({G:'Ganado',E:'Empate',P:'Perdido',N:'Sin resultado'})[x.res]+'</b><span>'+E(x.p.g)+' · semana del '+E(fbFecha(x.V))+' · contra '+E(riv)+'</span><em>'+E((yo&&yo.mw)||'—')+'</em></div>';}).join('')+'</div>';
   const g=his.filter(x=>x.res==='G').length;
   return {sub:E(g2Nom(n))+(his.length?' · '+g+' de '+his.length+' ganados':''),body:'<div class="du">'+h+'</div>',
-    pie:'Cada semana, de lunes a domingo, hay duelos en cada prueba que se mida a '+DU_MIN+' jugadores o más: salto (CMJ o CMJ unilateral), movilidad de tobillo, press de banca (1RM) y velocidad de lanzamiento (a 7 o a 9 m). En cada una, cada uno contra el del otro equipo del futbito con la marca más parecida a la suya antes del lunes (si sobra uno, se hace un trío). Gana el que más mejore su marca anterior, medido en cambios mínimos de esa prueba (0,2 desviaciones de la plantilla); si a uno de los dos no se le mide esa semana, ese duelo no se juega. Los duelos se cierran el domingo: ganar da '+C.duelo+' créditos (el empate, la mitad), y el equipo que gana más duelos de la semana se lleva '+C.cDuEq+' más cada uno. El cuerpo no entra: la composición es del nutricionista y va al mes.'};}
+    pie:'Cada semana, de lunes a domingo, hay duelos en cada prueba que se mida a '+DU_MIN+' jugadores o más: salto (CMJ o CMJ unilateral), movilidad de tobillo, press de banca (1RM) y velocidad de lanzamiento (a 7 o a 9 m). En cada una, cada uno contra el del otro equipo del futbito con la marca más parecida a la suya antes del lunes (si sobra uno, se hace un trío). Gana el que haga la mejor marca esa semana (si se mide más de una vez, cuenta la mejor; con dos pruebas, las que hayan hecho los dos); si a uno de los dos no se le mide esa semana, ese duelo no se juega. Los duelos se cierran el domingo: ganar da '+C.duelo+' créditos (el empate, la mitad), y el equipo que gana más duelos de la semana se lleva '+C.cDuEq+' más cada uno. El cuerpo no entra: la composición es del nutricionista y va al mes.'};}
 
 /* ── LA VITRINA ── */
 const VT_RAR={leyenda:['Legendario','#f0c463'],epico:['Épico','#b48cff'],raro:['Raro','#6f9bff'],comun:['Común','#c3c9d4']};
@@ -82716,7 +82721,7 @@ function crGanado(n){const k=crK('g|'+n);if(CR.memo[k])return CR.memo[k];
     try{crNiveles(n).forEach(x=>add(x.dk,'niv',C.cNiv,'Sube al nivel '+x.lv));}catch(e){}
     try{duTodos().forEach(({V,R,abierto})=>{if(abierto)return;const dom=dkSumaDias(V,6),mias=R.filter(q=>q.js.some(j=>j.n===n));if(!mias.length)return;
       mias.forEach(p=>{if(!p.gan.includes(n))return;const riv=p.js.filter(x=>x.n!==n).map(x=>crNom(x.n)).join(' y '),yo=p.js.find(x=>x.n===n);
-        add(dom,'duelo',p.emp?Math.round(C.duelo/p.gan.length):C.duelo,(p.emp?'Duelo de ':'Duelo de ')+p.g.toLowerCase()+(p.emp?' empatado con ':' ganado a ')+riv+', semana del '+fbFecha(V)+' ('+g2Cm(yo&&yo.s)+' cambios mínimos)');});
+        add(dom,'duelo',p.emp?Math.round(C.duelo/p.gan.length):C.duelo,(p.emp?'Duelo de ':'Duelo de ')+p.g.toLowerCase()+(p.emp?' empatado con ':' ganado a ')+riv+', semana del '+fbFecha(V)+((yo&&yo.mw)?' ('+yo.mw+')':''));});
       const T=duEquipos(V),yo=mias[0].js.find(x=>x.n===n);
       if(T&&T.gan&&yo&&yo.l===T.gan&&C.cDuEq>0)add(dom,'dueq',C.cDuEq,'Su equipo ganó los duelos de la semana del '+fbFecha(V)+' ('+crPuntos(T.a)+'–'+crPuntos(T.b)+')');});}catch(e){console.error('bmnava · créditos · duelos',e);}
     try{jsApuntes(n).forEach(x=>add(x.dk,'jsem',x.f,x.txt));}catch(e){}
@@ -83011,7 +83016,7 @@ function inPinta(n){const E=bmEsc,D=gmD(n),hoy=dkey(new Date()),T=[];const mil=v
       bar:pool==null?null:Math.min(1,pool/C.crC),g:'Las cartas',go:'cartas'});}}catch(e){}
   try{const X=window.eqsDatos?eqsDatos():null;if(X){const l=eqDeJug(n);T.push({txt:1,ic:'grupo',t:'Los equipos',v:E(X.na)+' '+X.va+' – '+X.vb+' '+E(X.nb),s:'victorias · futbitos y valoraciones'+(l?' · el suyo: '+E(l==='a'?X.na:X.nb):''),g:'La clasificación',go:'equipos'});}}catch(e){}
   try{const Vp=duProxW(),P=duParejas(Vp),cuando=Vp<=hoy?'esta semana':'la semana que viene',mine=P.find(p=>p.js.some(x=>x.n===n)),his=duDe(n),ult=his&&his.length?his[his.length-1]:null;
-    if(mine){const mias=P.filter(p=>p.js.some(x=>x.n===n)),yoL=(mine.js.find(x=>x.n===n)||{}).l,riv=mine.js.filter(x=>x.n!==n&&x.l!==yoL).map(x=>cvCorto(x.n)).join(' y ');T.push({txt:1,ic:'duelo',t:mias.length>1?'Sus duelos':'Su duelo',v:mias.length>1?E(mias.length+' '+cuando):'Contra '+E(riv),s:(mias.length>1?mias.map(p=>p.g+' contra '+p.js.filter(x=>x.n!==n&&x.l!==yoL).map(x=>cvCorto(x.n)).join(' y ')).map(E).join(' · ')+' · ':cuando+' · ')+'gana quien más mejore su marca',g:'Los duelos',go:'duelos'});}}catch(e){}
+    if(mine){const mias=P.filter(p=>p.js.some(x=>x.n===n)),yoL=(mine.js.find(x=>x.n===n)||{}).l,riv=mine.js.filter(x=>x.n!==n&&x.l!==yoL).map(x=>cvCorto(x.n)).join(' y ');T.push({txt:1,ic:'duelo',t:mias.length>1?'Sus duelos':'Su duelo',v:mias.length>1?E(mias.length+' '+cuando):'Contra '+E(riv),s:(mias.length>1?mias.map(p=>p.g+' contra '+p.js.filter(x=>x.n!==n&&x.l!==yoL).map(x=>cvCorto(x.n)).join(' y ')).map(E).join(' · ')+' · ':cuando+' · ')+'gana quien haga la mejor marca',g:'Los duelos',go:'duelos'});}}catch(e){}
   try{const x=D&&D.prox&&D.prox[0];if(x)T.push({txt:1,ic:'camino',t:'Su próxima meta',v:E(x.a.n),s:'faltan '+E(x.txtFalta)+' para '+E((MC_NIV&&MC_NIV[x.lv])||'subir')+' · '+E(x.a.txt)+' → '+E(x.txtObj),bar:x.frac||0,g:'Sus metas',go:'progresion'});}catch(e){}
   try{const r=rcTodos().find(x=>x.n===n);if(r)T.push({ic:'copa',t:'Su último récord',v:rcNum(r.a,r.t)+'<em>&nbsp;'+E((r.t&&r.t.unit)||'')+'</em>',s:E(rcNom(r))+' · '+E(mcFechaL(r.dk)),g:'Sus récords',go:'records'});}catch(e){}
   const carta=D&&D.ovr!=null?'<div class="in-c"><span class="in-cw"><span class="mcz-doc in-cd">'+mcCartaHTML(D)+'</span></span><button type="button" class="in-cg" data-mc="h:carta">Ver su carta ›</button></div>'
@@ -83085,7 +83090,7 @@ function guSecciones(o){o=o||{};const E=bmEsc,{C,G,X,pf,pj,pp,pc}=guV();
     +li(['<b>Como mucho una carta por futbito.</b> Si los dos equipos quieren, la juega el que perdió el último.','El <b>Escudo</b> es la única que se juega en respuesta: anula la del rival.',(C.crLegDu?'Las <b>legendarias</b>, sólo el equipo que ganó los duelos de la última valoración.':'Cualquier carta, también las <b>legendarias</b>, la puede comprar el equipo que junte los créditos.')])
     +'<p class="gu-p"><b>Las reglas de todas las cartas</b></p>'+li((typeof CF_REGLAS!=='undefined'?CF_REGLAS:[]).map(x=>'<b>'+E(x[0])+'.</b> '+E(x[2])))
     +'<div class="gu-mzs">'+mazo+'</div>']);
-  S.push(['duelos','Los duelos','<p class="gu-p">Cada semana (de lunes a domingo) hay duelos en cuatro pruebas, las que se pueden medir cualquier semana: <b>salto</b> (CMJ o CMJ unilateral), <b>movilidad de tobillo</b>, <b>press de banca</b> (1RM) y <b>velocidad de lanzamiento</b> (a 7 o a 9 m). En cada prueba que se mida esa semana, tu rival es el del <b>otro equipo</b> del futbito con la marca más parecida a la tuya. Gana el que más mejore su marca anterior, en cambios mínimos de esa prueba; si a uno de los dos no se le mide, ese duelo no se juega. Los duelos se cierran el domingo: el que gana se lleva créditos, y el equipo que gana más duelos de la semana, créditos a todos. El cuerpo no entra: la composición la lleva el nutricionista, al mes.</p><p class="gu-p">En <b>Futbito › Equipos</b> va la clasificación entre los dos equipos: futbitos y valoraciones ganadas, goles, créditos juntados y cartas jugadas.</p>']);
+  S.push(['duelos','Los duelos','<p class="gu-p">Cada semana (de lunes a domingo) hay duelos en cuatro pruebas, las que se pueden medir cualquier semana: <b>salto</b> (CMJ o CMJ unilateral), <b>movilidad de tobillo</b>, <b>press de banca</b> (1RM) y <b>velocidad de lanzamiento</b> (a 7 o a 9 m). En cada prueba que se mida esa semana, tu rival es el del <b>otro equipo</b> del futbito con la marca más parecida a la tuya. Gana el que haga la mejor marca esa semana; si a uno de los dos no se le mide, ese duelo no se juega. Los duelos se cierran el domingo: el que gana se lleva créditos, y el equipo que gana más duelos de la semana, créditos a todos. El cuerpo no entra: la composición la lleva el nutricionista, al mes.</p><p class="gu-p">En <b>Futbito › Equipos</b> va la clasificación entre los dos equipos: futbitos y valoraciones ganadas, goles, créditos juntados y cartas jugadas.</p>']);
   S.push(['vestuario','El vestuario',li(['<b>Jugador de la semana</b>: el que más fichas gana en la semana. Se lleva créditos y su carta especial.','<b>El siete de la semana</b>: en cada puesto, el que más puntos de nivel sumó en la semana. Los siete llevan su carta especial la semana siguiente.','<b>Liga por puestos</b>: los puntos de nivel del mes de cada puesto, divididos entre sus jugadores. El puesto campeón se lleva créditos.','<b>MVP del mes</b>: lo vota el vestuario.','<b>La jornada</b>: el siete ideal de cada partido, con la puntuación de Handball AI.','<b>El álbum</b>: tu carta de cada mes. Se revela cuando acaba el mes y ya no cambia.','<b>Trofeos</b>: tu vitrina. Cuanto menos gente tiene un trofeo, más raro es.','<b>Tu año</b>: en diciembre y enero, tu año en una lámina para compartir: días contestados, tu mejor racha, tus récords, tus partidos y tu carta de cada mes.'])]);
   S.push(['limpio','Juego limpio',li(['Nada de lo que contestas da ni quita puntos: sólo que contestes y a tiempo. <b>Contesta con la verdad</b>: es lo que protege tu salud.','Nunca se premia más carga, ni entrenar con dolor.','Si estás lesionado, tu vuelta va por niveles: lo que puedes hacer y lo que te falta.'])]);
   return S;}
@@ -83603,7 +83608,7 @@ function lzSlides(){const V=lzDatos(),E=bmEsc,{C,G,X}=V,S=[];
    const hh=x=>String(x||'').replace(/^0(\d)/,'$1'),ant=x=>/^(24|0?0):00$/.test(String(x||''))?'antes de medianoche':'antes de las '+hh(x);
    const T=[['check','El wellness, cada mañana','Desde el móvil, como siempre.',[['Entreno por la mañana',MC0.preVideo+'′ antes del vídeo'],['Entreno por la tarde',ant(MC0.limTarde)],['Sin entreno',ant(MC0.limDesc)]]],
      ['reloj','El RPE de cada sesión','Pista y gimnasio, cada uno el suyo.',[['Cada sesión',ant(MC0.limRpe)],['Día de partido',ant(MC0.limRpePar)]]],
-     ['nivel','A tope en las valoraciones','Y en los duelos: ahí gana el que más mejora.',[['Lo que cuenta','lo que mejoras tú']]]];
+     ['nivel','A tope en las valoraciones','Y en los duelos: ahí gana el que hace la mejor marca.',[['Lo que cuenta','tu mejor marca']]]];
    S.push({n:3,cls:'lz-s--tu',h:()=>lzTit('Tu parte','Lo que tienes que hacer')
       +'<div class="lz-tu">'+T.map((x,i)=>(i?lzK:(h,k,c)=>lzA(h,.5,c))('<span class="lz-tui">'+lzIc(x[0])+'</span><div class="lz-tut"><b>'+x[1]+'</b><span>'+x[2]+'</span></div>'
         +'<div class="lz-tup">'+x[3].map(p=>'<p><small>'+bmEsc(p[0])+'</small><b>'+bmEsc(p[1])+'</b></p>').join('')+'</div>',i,'lz-tur')).join('')+'</div>'
@@ -83685,7 +83690,7 @@ function lzSlides(){const V=lzDatos(),E=bmEsc,{C,G,X}=V,S=[];
   /* los duelos */
   S.push({n:1,cls:'lz-s--du',h:()=>lzTit('Para el futbito · los duelos','Uno contra uno')
       +'<div class="lz-duv">'+lzA('<span class="lz-sil lz-sil--a">'+lzIc('camiseta')+'</span><b>Tú</b>',.5,'lz-dup')+lzA('VS',.8,'lz-vsx lz-vsx--g')+lzA('<span class="lz-sil lz-sil--b">'+lzIc('camiseta')+'</span><b>Alguien del otro equipo</b>',.5,'lz-dup lz-dup--b')+'</div>'
-      +lzA('<p class="lz-p lz-p--c">Cada semana te toca alguien del otro equipo con una marca parecida a la tuya. No gana el más fuerte: gana <b>el que más mejora la suya</b>.</p>',1.1)
+      +lzA('<p class="lz-p lz-p--c">Cada semana te toca alguien del otro equipo con una marca parecida a la tuya, así que el duelo está igualado. Gana <b>el que haga la mejor marca</b>.</p>',1.1)
       +lzK('<div class="lz-dupr"><span><b>+'+C.duelo+'</b> créditos al que gana</span><span><b>+'+C.cDuEq+'</b> a todo el equipo que gane más duelos de la semana</span></div>',1)});
   /* v1050 · las cuatro pruebas de los duelos */
   if(typeof DU_CATS!=='undefined')S.push({cls:'lz-s--du4',h:()=>lzTit('Para el futbito · los duelos','Cuatro pruebas')
@@ -83700,7 +83705,7 @@ function lzSlides(){const V=lzDatos(),E=bmEsc,{C,G,X}=V,S=[];
     if(ejs.length)S.push({cls:'lz-s--dex',h:()=>lzTit('Para el futbito · los duelos','Por ejemplo')
       +'<div class="lz-dex">'+ejs.map((p,i)=>{const c=duCat(p.cat),lado=(x,cls)=>'<div class="lz-dexj'+cls+'">'+rcCara(x.n,'lz-av lz-av--m')+'<b>'+E(cvCorto(x.n))+'</b><small>'+E(p.eq&&p.eq[x.l]||'')+'</small><span>'+E(x.mk||'')+'</span></div>';
         return lzA('<h3>'+lzIc(LZ_DUI[c.k])+E(c.t)+'<small>'+E(c.d)+'</small></h3><div class="lz-dexp">'+lado(p.js[0],' lz-dexj--a')+'<i>VS</i>'+lado(p.js[1],' lz-dexj--b')+'</div>'
-          +'<p>Marcas parecidas. Gana el que más mejore la suya.</p>',.45+i*.35,'lz-dexc');}).join('')+'</div>'
+          +'<p>Marcas parecidas. Gana el que haga la mejor.</p>',.45+i*.35,'lz-dexc');}).join('')+'</div>'
       +lzA('<p class="lz-p lz-p--c">Cada uno tiene un rival así en cada prueba. Los duelos se juegan la semana que se mida esa prueba, y cada uno ve los suyos en su móvil.</p>',1.4)});}
   /* v1050 · un ejemplo: juntar créditos para una carta */
   {const n8=V.eq?Math.max(V.eq.a.length,V.eq.b.length):8,du=2*n8,gana=Math.round(du*.625),G1=n8*C.crSal,G2=gana*C.duelo,G3=n8*C.cDuEq,G4=n8*C.cFut,T=G1+G2+G3+G4,
@@ -84182,7 +84187,7 @@ function duHoja(W,cats){const E=bmEsc;let P=[];try{P=duParejas(W);}catch(e){}con
   const ok=cats.filter(k=>duCat(k)&&P.some(p=>p.cat===k)),tot=ok.length;
   const hoja=(k,i)=>{const c=duCat(k),L=P.filter(p=>p.cat===k);
     return '<section class="bmit-p duh"><div class="bmit-hd"><img src="escudo.png" alt="" onerror="this.remove()"><div><b>Los duelos · '+E(c.t)+'</b><span>Semana del '+E(fbFecha(W))+' · '+E(eqNom(Q,'a'))+' contra '+E(eqNom(Q,'b'))+' · '+E(c.d)+'</span></div></div>'
-      +'<div class="bmit-c">'+(i===0?'<p class="duh-i">Cada uno contra el del otro equipo con la marca más parecida. Gana quien más mejora su marca anterior (en cambios mínimos de la prueba). Apunta en el hueco la marca de hoy; después entra por la sesión de valoración de siempre.</p>':'')
+      +'<div class="bmit-c">'+(i===0?'<p class="duh-i">Cada uno contra el del otro equipo con la marca más parecida. Gana quien haga la mejor marca. Apunta en el hueco la marca de hoy; después entra por la sesión de valoración de siempre.</p>':'')
       +'<section class="duh-s">'+L.map(p=>{const A=p.js.filter(x=>x.l==='a'),B=p.js.filter(x=>x.l==='b');
         return '<div class="duh-p"><div class="duh-l">'+A.map(caja).join('')+'</div><span class="duh-vs">vs</span><div class="duh-l">'+B.map(caja).join('')+'</div></div>';}).join('')+'</section></div>'
       +'<div class="bmit-ft"><span>BM Nava · Mi carrera · los duelos</span><span>'+(i+1)+' / '+tot+'</span></div></section>';};
@@ -85827,8 +85832,8 @@ window.etdHero=etdHero;window.etdLed=etdLed;window.etdDial=etdDial;window.etdPar
    ============================================================ */
 (function(){
 'use strict';
-/*BUILD:2026-12-18.4*/
-const VER_ACTUAL='2026-12-18.4';
+/*BUILD:2026-12-18.5*/
+const VER_ACTUAL='2026-12-18.5';
 window.__BUILD=VER_ACTUAL;
 /* v791 · La marca de ESTE archivo, leída de su propio texto. El 17/11/2026 se
    subió la versión cambiando VER_ACTUAL y no la marca de arriba: el servidor
