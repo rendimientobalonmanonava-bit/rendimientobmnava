@@ -2937,6 +2937,19 @@ Daniel, 17/12/2026: *«pasa mobile-native y fix-layout-shift por el portal de un
 | Lo que queda | El título «Mi carrera» de la pantalla de carga se redibuja con su letra cuando llega (≈ 3,7 s con red lenta): se mueve sólo él, unos píxeles. Quitarlo obligaría a esconder el título hasta que llegue la letra. Al cambiar de sección, el pie se recoloca porque cambia lo de arriba: es lo que se ha pedido |
 | No visto en un teléfono | La espera del toque, el menú al mantener, el hundido al pulsar y el `:hover` pegado sólo se ven en un iPhone de verdad |
 
+#### 6.86 Auditoría del 19/12/2026 (v1112)
+
+Daniel, 18/12/2026, con una captura del panel de la duración de la sesión (letras tapadas por bloques oscuros): *«estoy viendo cosas raras, podrías hacer alguna auditoría y comprobar que está todo bien… tanto esto como el modo carrera»*. Recorrido con sus datos, en su app publicada y sin guardar nada: las 17 pantallas, las pestañas de Cargas, Pulsómetros, Perfil físico, el Calendario y la ficha, a 1.745, 1.440 y 375 px; las 23 pestañas de Mi carrera de los 16 jugadores (en el ordenador y en el móvil); la foto del portal de tres jugadores; diez informes; y la coherencia de fichas, créditos, bote, multas y nivel.
+
+| Elemento | Regla |
+|---|---|
+| La captura no era un dato | El texto del panel estaba bien guardado (`textContent` idéntico al código) y en Chrome se pintaba bien: lo de la captura son trozos mal pintados por el navegador. Una recarga lo arregla; si vuelve, saber en qué navegador |
+| v1112 · La barra de arriba no cabía | En Cargas (seis pestañas) y en Pulsómetros, con «Sincronizado» a la derecha, la barra se salía 90 px a 1.745 y 160 a 1.440: «⋯» y el estado de la sincronización quedaban fuera y la página se desplazaba de lado. `bmTbAjusta` prueba ahora por pasos: entera, compacta, con el control de sección dentro del contenido (`bm-tbs-fuera`, la misma salida que por debajo de 1.360 px) y, si aún no cabe, «Sincronizado» sólo con su punto (`bm-tb-justo`). Mide también `#sy-badge`, que no contaba |
+| v1112 · Las tarjetas flotantes, sobre un formulario | «Hoy» y «Desde tu última visita» (`#bm-pila`) tapaban un formulario abierto en una ventana estrecha. Con `body.modal-open` se apartan, como ya hacían con un documento (v1009) |
+| v1112 · La misión de la valoración | `misValDias` contaba como valoración un día con sólo peso, grasa o músculo (la revisión del nutricionista), y esas pruebas no dan fichas por mejorar: la misión «Mejora una de tus marcas» salía imposible. Cuentan ahora las mismas pruebas que las mejoras (`mcKs()` sin Composición). *Comprobado: ninguna ficha ni ningún bote cambia hacia atrás* |
+| v1112 · «1 fichas restadas» | En la tarjeta «Hoy», en singular |
+| Comprobado y bien | Ningún error, «NaN» ni «undefined» en ninguna pantalla ni informe; la suma de las fichas de los 16 es el bote (172); ninguna ficha ni ningún crédito repetidos; las restas de diciembre cuadran con Multas salvo el wellness de Pablo del 18/12 (9:46 con plazo a las 9:45), que en Multas entra por el margen de 5 minutos y en Mi carrera resta: es la regla de la v1061 |
+
 ## 7. Flujo de trabajo
 
 1. **Un cambio por mensaje.** No agrupes varias modificaciones sin pedirlo.
@@ -3409,6 +3422,7 @@ No los repitas.
 | Guardar en un valor lo que dos equipos pueden cambiar a la vez | El enlace de Alex se cambió en un equipo y la fusión de Supabase lo devolvió al anterior: en un objeto sin sello, cada campo en conflicto lo gana el bloque escrito después, aunque el otro equipo sólo hubiera cambiado otro campo. Lo que no puede volver atrás se guarda en **mapas que sólo ganan claves** (lo creado, lo dado de baja) y el valor se deduce de ellos (v1069) |
 | Llamar a `dpPlazos(n)` sin el día en una comprobación | Sin el segundo argumento todo salía «sin mandar» y le dije a Daniel que la app no veía los wellness: era mi consulta. **Antes de dar una función por rota, mirar su firma** (ya estaba escrito con `teamDayAgg`) |
 | Fiarse de que el portal está al día | El portal es lo que publicó la app abierta, y con la app cerrada desde la madrugada los jugadores vieron «sin mandar» toda la mañana. **Lo que ve otra persona sin la app tiene que decir de cuándo es el dato**, y lo que no se puede confirmar se dice «sin confirmar», no «se pasó el plazo» (v1102) |
+| Añadir botones a la barra de arriba sin volver a medirla a todos los anchos | La v736 midió que la barra cabía; después llegaron «Informes», la línea de tiempo, «Dos pantallas» y «⋯», y en Cargas, con sus seis pestañas y «Sincronizado», se salía 90 px en el Mac de Daniel. En la copia de prueba no se veía porque allí no sale el estado de la sincronización. **Lo que cambia la barra se mide con todo lo que sale en la app de verdad**, y `bmTbAjusta` tiene que tener siempre una salida que quepa (v1112) |
 
 ---
 

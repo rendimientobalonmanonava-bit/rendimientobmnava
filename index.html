@@ -54834,12 +54834,18 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.getElement
    ventana y del ancho de la barra lateral. */
 function bmTbAjusta(){
   const b=document.body;
-  if(esMovil()||!bmEscFino()||!b.classList.contains('bm-tbs-on')){b.classList.remove('bm-tb-ancha');return;}
+  /* v1112 · en Cargas (seis pestañas) y en Pulsómetros la barra no cabía ni a 1.745 px: el estado de la sincronización y «⋯» se salían
+     y la página se desplazaba de lado. Se prueba por pasos: entera, compacta, con el control de sección dentro del contenido
+     (bm-tbs-fuera) y, si aún no cabe, el estado de la sincronización sólo con su punto (bm-tb-justo) */
+  b.classList.remove('bm-tbs-fuera','bm-tb-justo');
+  if(esMovil()||!bmEscFino()){b.classList.remove('bm-tb-ancha');return;}
   const h=document.querySelector('header .hub');if(!h)return;
-  b.classList.add('bm-tb-ancha');
-  const its=[...h.querySelectorAll('button,input')].filter(e=>e.getClientRects().length);
-  const lim=Math.min(innerWidth-6,h.getBoundingClientRect().right+1);
-  if(h.scrollWidth>h.clientWidth+1||its.some(e=>e.getBoundingClientRect().right>lim))b.classList.remove('bm-tb-ancha');
+  const sale=()=>{const its=[...h.querySelectorAll('button,input,#sy-badge')].filter(e=>e.getClientRects().length);const lim=Math.min(innerWidth-6,h.getBoundingClientRect().right+1);
+    return h.scrollWidth>h.clientWidth+1||its.some(e=>e.getBoundingClientRect().right>lim);};
+  if(b.classList.contains('bm-tbs-on')){b.classList.add('bm-tb-ancha');if(!sale())return;b.classList.remove('bm-tb-ancha');if(!sale())return;
+    b.classList.add('bm-tbs-fuera','bm-tb-ancha');if(!sale())return;b.classList.remove('bm-tb-ancha');if(!sale())return;}
+  else b.classList.remove('bm-tb-ancha');
+  if(sale())b.classList.add('bm-tb-justo');
 }
 (function(){let t=0;const pide=()=>{cancelAnimationFrame(t);t=requestAnimationFrame(()=>{try{bmTbAjusta();}catch(e){}});};
   window.addEventListener('resize',pide);
@@ -78331,7 +78337,7 @@ function hoyHTML(D){
   D.inf.forEach(x=>{h+=fila('var(--accent)',esc(x.t),esc(x.s),bt(x.b,'data-hoy="inf" data-k="'+x.k+'" data-v="'+x.v+'"'));});
   if(D.comp)h+=fila('var(--accent)','Compensatorio tras el partido de '+(D.comp.d===1?'ayer':'anteayer')+': '+D.comp.l.length,nom(D.comp.l.map(f=>f.n)),bt('Ver','data-hoy="comp"'));
   if(D.rev&&D.rev.n)h+=fila('var(--warn)','Revisión de datos: '+D.rev.n+(D.rev.n===1?' cosa que no cuadra':' cosas que no cuadran'),esc(revResumen(D.rev)),bt('Revisar','data-hoy="rev"'));
-  if(D.pen&&D.pen.length){const js=[...new Set(D.pen.map(x=>x.n))];h+=fila('var(--warn)','Mi carrera: '+(-D.pen.reduce((s,x)=>s+x.f,0))+' fichas restadas por cuestionarios fuera de tiempo',nom(js),bt('Ver','data-hoy="fichas"'));}
+  if(D.pen&&D.pen.length){const js=[...new Set(D.pen.map(x=>x.n))];const fr=-D.pen.reduce((s,x)=>s+x.f,0);h+=fila('var(--warn)','Mi carrera: '+fr+(fr===1?' ficha restada':' fichas restadas')+' por cuestionarios fuera de tiempo',nom(js),bt('Ver','data-hoy="fichas"'));}
   return h;
 }
 function hoyPila(){let p=document.getElementById('bm-pila');if(!p){p=document.createElement('div');p.id='bm-pila';document.body.appendChild(p);}return p;}
@@ -81816,7 +81822,12 @@ function misDias(n,lun,desde){const B=mcBase(),NB=mcNivelBase(),mW=NB.W[n]||{},m
     const tP=!fuera&&!!(sw&&sw.size>=5),tR=!fuera&&!!(sr&&sr.size>=3)&&aj!=='no';
     return {dk,hoy:dk===hoy,tP,tR,p:!!p,r:!!r,pH:p?aT(p.t,pl.well):false,rH:r?aT(r.t,pl.rpe):false};});}
 function misRacha(n,hasta){let R=null;try{R=mcNivel(n);}catch(e){}if(!R)return 0;let r=0;R.dias.forEach(d=>{if(d.dk>hasta)return;if(d.st==='ok')r++;else if(d.st==='parcial'||d.st==='no')r=0;});return r;}
-function misValDias(lun){const dom=dkSumaDias(lun,6),c={};Object.keys(STATE.players||{}).forEach(n=>{let F=[];try{F=mcFotosTodas(n);}catch(e){}new Set(F.filter(s=>s.date>=lun&&s.date<=dom).map(s=>s.date)).forEach(d=>{c[d]=(c[d]||0)+1;});});
+/* v1112 · un día sólo con peso, grasa o músculo (la revisión del nutricionista) no es una valoración para esta misión: esas
+   pruebas no dan fichas por mejorar, así que la misión saldría imposible. Cuentan las mismas pruebas que las mejoras (fbCalc) */
+function misValDias(lun){const dom=dkSumaDias(lun,6),c={};const comp=new Set(((typeof CAP_GRUPOS!=='undefined'?CAP_GRUPOS:[]).find(g=>g.g==='Composición')||{ks:[]}).ks);
+  let ks=null;try{ks=new Set([...mcKs()].filter(x=>!comp.has(x)));}catch(e){}
+  const vale=sn=>Object.keys(sn.vals||{}).some(k=>(ks?ks.has(k):!comp.has(k))&&sn.vals[k]!=null&&sn.vals[k]!=='');
+  Object.keys(STATE.players||{}).forEach(n=>{let F=[];try{F=mcFotosTodas(n);}catch(e){}new Set(F.filter(s=>s.date>=lun&&s.date<=dom&&vale(s)).map(s=>s.date)).forEach(d=>{c[d]=(c[d]||0)+1;});});
   return Object.keys(c).filter(d=>c[d]>=5).sort();}
 function misSemana(n,lun,desde){if(!desde){try{desde=fbCfg().desde;}catch(e){}}const k='mis|'+n+'|'+lun+'|'+(desde||'')+'|'+BM_DV+'|'+gmHoy();if(GM.memo[k])return GM.memo[k];
   const C=gmCfg(),hoy=gmHoy(),dom=dkSumaDias(lun,6),cerrada=dom<hoy,D=misDias(n,lun,desde),out=[];
@@ -85832,8 +85843,8 @@ window.etdHero=etdHero;window.etdLed=etdLed;window.etdDial=etdDial;window.etdPar
    ============================================================ */
 (function(){
 'use strict';
-/*BUILD:2026-12-18.5*/
-const VER_ACTUAL='2026-12-18.5';
+/*BUILD:2026-12-19.1*/
+const VER_ACTUAL='2026-12-19.1';
 window.__BUILD=VER_ACTUAL;
 /* v791 · La marca de ESTE archivo, leída de su propio texto. El 17/11/2026 se
    subió la versión cambiando VER_ACTUAL y no la marca de arriba: el servidor
@@ -86203,6 +86214,15 @@ html.bm-tema-vt::view-transition-new(root){z-index:2}
 /* v975 · «Hoy» y la pila de tarjetas flotantes (con «Desde tu última visita») */
 #bm-pila{position:fixed;z-index:9000;right:20px;bottom:20px;width:360px;max-width:calc(100vw - 32px);display:flex;flex-direction:column;gap:10px;pointer-events:none}
 #bm-pila:empty{display:none}
+/* v1112 · con un formulario abierto, las tarjetas flotantes («Hoy», «Desde tu última visita») se apartan: tapaban el formulario */
+body.modal-open #bm-pila{display:none!important}
+/* v1112 · la barra de arriba, cuando no cabe (bmTbAjusta) */
+@media (min-width:761px) and (pointer:fine){
+  body.bm-tbs-fuera #bm-tbs{display:none!important}
+  body.bm-tbs-fuera .bm-tbs-src{display:flex!important}
+  body.bm-tb-justo header #sy-badge .sy-lbl{display:none!important}
+  body.bm-tb-justo header #sy-badge{padding-left:8px!important;padding-right:8px!important}
+}
 #bm-pila>*{pointer-events:auto}
 #bm-pila>#bm-uv{position:static;right:auto;bottom:auto;width:auto;max-width:none}
 #bm-hoy{padding:12px 14px;border-radius:14px;background:var(--panel);color:var(--txt);box-shadow:0 0 0 .5px var(--hair),0 14px 40px rgba(0,0,0,.18);
