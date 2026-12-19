@@ -7040,6 +7040,8 @@ html[data-theme="dark"] .cua-zl-mas{color:var(--acc-seg,var(--accent))}
   .cta-per button,.rec-modo button{min-height:44px;padding:4px 12px}
 }
 /* FIN COUBBER CSS */
+#haip-caja{position:fixed;left:50%;top:18px;transform:translateX(-50%);z-index:12000;max-width:min(560px,92vw);display:flex;flex-direction:column;gap:2px;padding:12px 16px;border-radius:14px;background:var(--panel,#fff);color:var(--txt,#141a24);box-shadow:0 8px 30px rgba(0,0,0,.18);font-size:14px;border-left:4px solid var(--accent,#3056c4)}
+#haip-caja b{font-size:12.5px;color:var(--muted,#5a6270)}#haip-caja.haip--ok{border-left-color:var(--ok,#1ea863)}#haip-caja.haip--rev{border-left-color:var(--warn,#e0a800)}#haip-caja.haip--mal{border-left-color:var(--bad,#e23b32)}
 </style>
 </head>
 <body>
@@ -77340,6 +77342,12 @@ document.addEventListener('click',e=>{if(!e.target||!e.target.closest)return;
 function haiGuardar(){const L=HAIIMP.lotes||[];
   const sin=L.filter(l=>!l.dk);if(sin.length){toast('Falta la fecha de '+sin.map(l=>l.m.rival).join(', '));return;}
   const dks=L.map(l=>l.dk);if(new Set(dks).size!==dks.length){toast('Dos partidos con la misma fecha: revisa las fechas');return;}
+  const r=haiGuardarCore(L);if(!r.ok){toast('No se ha guardado: revisa el aviso');return;}
+  HAIF.m=null;bmHojaCierra('bmh-hai');
+  toast('Guardado · '+L.length+(L.length===1?' partido':' partidos')+' · '+r.n+' filas de jugador');
+  try{renderAll();}catch(e){}try{haiPinta();}catch(e){}}
+/* v1116 · lo que guarda, sin hoja: lo usan «Guardar» y el puente con Handball AI */
+function haiGuardarCore(L){
   const mem=haiLoad(),al=haiAliasLoad(),ahora=Date.now(),quitar=[];let n=0;
   L.forEach(l=>{const prev=mem.filter(r=>r.dk===l.dk);const nuevos={};
     l.jug.forEach(j=>{
@@ -77352,10 +77360,8 @@ function haiGuardar(){const L=HAIIMP.lotes||[];
     for(let i=mem.length-1;i>=0;i--)if(mem[i].dk===l.dk)mem.splice(i,1);
     Object.values(nuevos).forEach(r=>{mem.push(r);n++;});});
   if(quitar.length)try{lsTumbarIds(LS_HAI,quitar);}catch(e){}
-  if(!haiPersist()){toast('No se ha guardado: revisa el aviso');return;}
-  HAIF.m=null;bmHojaCierra('bmh-hai');
-  toast('Guardado · '+L.length+(L.length===1?' partido':' partidos')+' · '+n+' filas de jugador');
-  try{renderAll();}catch(e){}try{haiPinta();}catch(e){}}
+  if(!haiPersist())return {ok:false,n:0};
+  HAIF.m=null;return {ok:true,n};}
 function haiQuitar(dk){const mem=haiLoad(),fu=mem.filter(r=>r.dk===dk);if(!fu.length)return;
   for(let i=mem.length-1;i>=0;i--)if(mem[i].dk===dk)mem.splice(i,1);
   try{lsTumbarIds(LS_HAI,fu.map(r=>r.dk+'|'+r.name));}catch(e){}haiPersist();HAIF.m=null;
@@ -77363,6 +77369,81 @@ function haiQuitar(dk){const mem=haiLoad(),fu=mem.filter(r=>r.dk===dk);if(!fu.le
   bmHecho('Quitado '+riv,()=>{const t=Date.now();fu.forEach(r=>mem.push(Object.assign({},r,{upd:t})));haiPersist();HAIF.m=null;try{renderAll();}catch(e){}haiPinta();},'Vuelve '+riv);
   try{renderAll();}catch(e){}haiPinta();}
 window.haiQuitar=haiQuitar;
+
+/* ─── v1116 · El puente con Handball AI ───
+   Handball AI hace el PDF del partido en el propio navegador. Una pestaña de
+   Handball AI con la sesión de Daniel abre la app con ?haipuente=1 y le pasa
+   ese PDF por postMessage; la app lo lee con haiTextoPDF y haiParse, el mismo
+   camino que un PDF subido a mano. Sólo se escucha si la app se abrió así, y
+   sólo lo que llega de app.handball.ai desde la ventana que la abrió.
+   Se guarda solo si todo cuadra; si algo no cuadra (un nombre que podría ser
+   de la plantilla, la fecha contra el calendario, el rival), no se guarda nada
+   y se abre la hoja de importar de siempre para revisarlo a mano. */
+const HAIP_ORIGEN='https://app.handball.ai';
+const HAIP={avisado:false,t0:Date.now()};
+function haipActivo(){try{return new URLSearchParams(location.search).has('haipuente')&&!!window.opener;}catch(e){return false;}}
+function haipListo(){try{return !!(window.__BM_LISTO&&STATE.mode==='live'&&Object.keys(STATE.players||{}).length&&window.syState&&syState().on&&syState().status==='ok');}catch(e){return false;}}
+function haipManda(o){try{if(window.opener)window.opener.postMessage(o,HAIP_ORIGEN);}catch(e){}}
+function haipCaja(t,est){let el=document.getElementById('haip-caja');
+  if(!el){el=document.createElement('div');el.id='haip-caja';el.setAttribute('role','status');document.body.appendChild(el);}
+  el.className=est?'haip--'+est:'';el.innerHTML='<b>Handball AI</b><span>'+bmEsc(t)+'</span>';}
+function haipDias(a,b){return Math.round((new Date(a+'T12:00:00')-new Date(b+'T12:00:00'))/864e5);}
+/* qué falta para poder guardarlo solo; deja en cada jugador su «sel» */
+function haipRevisa(l,fecha,rivalHai){const dudas=[],fuera=[],al=haiAliasLoad(),usados={};
+  const tok=x=>String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().split(/[^a-z0-9]+/).filter(t=>t.length>=4);
+  l.jug.forEach(j=>{const s=haiNombre(j.nh);j.sel=s||'';
+    if(s){if(usados[s])dudas.push(j.nh+' y '+usados[s]+' salen como el mismo jugador ('+s+')');else usados[s]=j.nh;}});
+  const libres=Object.keys(STATE.players||{}).filter(n=>!usados[n]&&!esBaja(n));
+  l.jug.filter(j=>!j.sel).forEach(j=>{
+    if(Object.prototype.hasOwnProperty.call(al,j.nh)&&al[j.nh]===''){fuera.push('#'+j.num);return;}
+    const t=tok(j.nh),dor=String(j.num);
+    const parece=libres.filter(n=>tok(n).some(x=>t.indexOf(x)>=0)||String(((STATE.info||{})[n]||{}).dorsal||'')===dor);
+    if(parece.length)dudas.push('#'+j.num+' «'+j.nh+'» podría ser '+parece.join(' o '));else fuera.push('#'+j.num+' '+j.pos);});
+  if(rivalHai&&l.m&&l.m.rival){const a=escRival(rivalHai),b=escRival(l.m.rival);if(a&&b&&a!==b)dudas.push('el rival no coincide: '+rivalHai+' / '+l.m.rival);}
+  const cal=haiFechasCal(l.m&&l.m.rival);
+  if(cal.length&&cal.indexOf(fecha)<0){const cerca=cal.filter(dk=>Math.abs(haipDias(dk,fecha))<=3);
+    if(cerca.length)dudas.push('en el calendario el partido contra '+l.m.rival+' es el '+cerca.map(ddmm).join(', ')+', no el '+ddmm(fecha));}
+  return {dudas,fuera};}
+async function haipSubido(fecha){/* lo guardado tiene que estar en el servidor antes de cerrar la ventana */
+  for(let i=0;i<40;i++){await new Promise(r=>setTimeout(r,i?750:900));
+    try{if(syState().status!=='ok')continue;
+      const r=await syRest('bmnava_state?select=v&k=eq.'+LS_HAI);if(!r.ok)continue;const rows=await r.json();
+      const v=rows&&rows[0]&&rows[0].v;const arr=typeof v==='string'?JSON.parse(v):v;
+      const n=(Array.isArray(arr)?arr:[]).filter(x=>x&&x.dk===fecha).length;if(n)return n;}catch(e){}}
+  return 0;}
+async function haipRecibe(d){const id=d.id||'';const fecha=String(d.fecha||'');
+  const res=o=>Object.assign({bm:'hai-res',id,fecha},o);
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(fecha)||fecha>dkey(new Date()))return res({estado:'error',motivo:'fecha no válida: '+fecha});
+  const buf=d.pdf;if(!buf||!buf.byteLength)return res({estado:'error',motivo:'no ha llegado el PDF'});
+  let l;try{const pages=await haiTextoPDF(new Blob([buf],{type:'application/pdf'}));l=haiParse(pages,String(d.nombre||'Handball AI '+fecha));}
+  catch(e){return res({estado:'error',motivo:'no se ha podido leer el PDF: '+(e&&e.message||e)});}
+  if(!l||!l.jug||!l.jug.length||!l.m)return res({estado:'error',motivo:'el PDF no trae a los jugadores del Nava'});
+  l.dk=fecha;l.src='hai';l.file=String(d.nombre||'');
+  const rv=haipRevisa(l,fecha,d.rival);
+  const resumen={rival:l.m.rival,gf:l.m.gf,gc:l.m.gc,jugadores:l.jug.filter(j=>j.sel).length,fuera:rv.fuera};
+  /* prueba: se lee y se devuelve sin guardar nada, para comparar con lo que ya hay */
+  if(d.prueba)return res(Object.assign({estado:'prueba',dudas:rv.dudas,m:l.m,filas:l.jug.map(j=>({nh:j.nh,num:j.num,sel:j.sel,min:j.min,gol:j.gol,posn:j.posn,pt:j.pt}))},resumen));
+  if(rv.dudas.length){HAIIMP.lotes=[l];HAIIMP.malos=[];try{haiImpPinta();}catch(e){}
+    haipCaja('Por revisar: '+rv.dudas.join(' · '),'rev');return res(Object.assign({estado:'revisar',dudas:rv.dudas},resumen));}
+  const g=haiGuardarCore([l]);if(!g.ok){haipCaja('No se ha podido guardar el partido del '+ddmm(fecha),'mal');return res(Object.assign({estado:'error',motivo:'no se ha guardado'},resumen));}
+  try{renderAll();}catch(e){}try{haiPinta();}catch(e){}
+  haipCaja('Guardado el partido del '+ddmm(fecha)+' contra '+l.m.rival+'. Subiendo…');
+  const enServidor=await haipSubido(fecha);
+  haipCaja(enServidor?'Guardado y subido: '+ddmm(fecha)+' contra '+l.m.rival+' ('+enServidor+' jugadores)':'Guardado aquí, pero todavía no se ve en el servidor',enServidor?'ok':'rev');
+  return res(Object.assign({estado:enServidor?'ok':'sin-subir',filas:g.n,enServidor},resumen));}
+if(haipActivo()){
+  window.addEventListener('message',async e=>{if(e.origin!==HAIP_ORIGEN||e.source!==window.opener)return;const d=e.data;
+    if(!d||typeof d!=='object')return;
+    if(d.bm==='hai-hola'){if(haipListo())haipManda({bm:'hai-listo',dks:Object.keys(haiIdx()).sort(),ver:VER_ACTUAL});return;}
+    if(d.bm!=='hai-pdf')return;
+    if(!haipListo()){haipManda({bm:'hai-res',id:d.id||'',fecha:d.fecha||'',estado:'error',motivo:'la app aún no está lista'});return;}
+    haipCaja('Leyendo el partido del '+ddmm(String(d.fecha||''))+'…');
+    let r;try{r=await haipRecibe(d);}catch(err){r={bm:'hai-res',id:d.id||'',fecha:d.fecha||'',estado:'error',motivo:String(err&&err.message||err)};}
+    haipManda(r);});
+  const mira=()=>{if(haipListo()){if(!HAIP.avisado){HAIP.avisado=true;haipCaja('Conectada con Handball AI');haipManda({bm:'hai-listo',dks:Object.keys(haiIdx()).sort(),ver:VER_ACTUAL});}return;}
+    if(Date.now()-HAIP.t0>120000){haipManda({bm:'hai-nolisto',motivo:'la app no ha terminado de cargar o no hay sesión'});return;}
+    setTimeout(mira,1000);};
+  setTimeout(()=>{haipCaja('Esperando a que cargue la app…');mira();},1500);}
 
 /* ─── cómo llegó cada uno a cada partido ───
    El readiness de esa mañana con la fecha prestada y devuelta en la MISMA tarea
@@ -85995,8 +86076,8 @@ window.etdHero=etdHero;window.etdLed=etdLed;window.etdDial=etdDial;window.etdPar
    ============================================================ */
 (function(){
 'use strict';
-/*BUILD:2026-12-19.4*/
-const VER_ACTUAL='2026-12-19.4';
+/*BUILD:2026-12-19.5*/
+const VER_ACTUAL='2026-12-19.5';
 window.__BUILD=VER_ACTUAL;
 /* v791 · La marca de ESTE archivo, leída de su propio texto. El 17/11/2026 se
    subió la versión cambiando VER_ACTUAL y no la marca de arriba: el servidor
