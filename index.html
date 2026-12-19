@@ -22277,7 +22277,7 @@ function bmTelefono(){
    Mientras la función no esté desplegada no pasa nada: se pregunta una vez
    cada seis horas si existe y, si no, ni se ofrece ni se envía.
    `BMA.vapid` es la clave PÚBLICA; por eso puede estar aquí. */
-const BMA={vapid:'BAhk5Dv3IKhilX4u-7N2VJCuDuXmwsyoDWikrCRwgDQ40za0_yacDybzjMu-J4iZdnjpN6pIIAim0GKxHdS39Pc',fn:'avisos',k:'bmnava-avisos',ks:'bmnava-avisos-srv'};
+const BMA={vapid:'BJjhpzqJOlAh1-H95ajYXCMycVZI4htBd84P5UOhyH6bsQB6F5tTx34HvwZvuj7NJvCpw6jkPvxuvh222BPNkrU',fn:'avisos',k:'bmnava-avisos',ks:'bmnava-avisos-srv'};
 const bmaAdmite=()=>('serviceWorker' in navigator)&&('PushManager' in window)&&('Notification' in window);
 async function bmaServidor(fuerza){
   try{const c=JSON.parse(localStorage.getItem(BMA.ks)||'null');if(!fuerza&&c&&Date.now()-c.t<6*3600e3)return !!c.ok;}catch(e){}
@@ -24669,7 +24669,7 @@ const RECP_LS='bmnava_recplan';
 function recHm(min){min=Math.max(0,Math.min(23*60+45,Math.round(min)));return String(Math.floor(min/60)).padStart(2,'0')+':'+String(min%60).padStart(2,'0');}
 function recMin(t){const m=/^(\d{1,2}):(\d{2})/.exec(String(t||''));return m?(+m[1])*60+(+m[2]):null;}
 function recPlanDia(dk){
-  if(window.mulVac&&mulVac(dk))return {well:null,wPor:'vacaciones',rpe:null,rPor:'vacaciones',wEsp:[],rEsp:[],vac:true};
+  if(window.mulVac&&mulVac(dk))return {well:null,wPor:'vacaciones',rpe:null,rPor:'vacaciones',wEsp:[],rEsp:[],vac:true,parte:null};
   const evs=((STATE.calendar||{})[dk]||[]).filter(e=>e&&!evSP(e)&&evBloque(e));
   const conHora=evs.filter(e=>recMin(e.time)!=null);
   const par=conHora.filter(evEsPartido).sort((a,b)=>recMin(a.time)-recMin(b.time))[0];
@@ -24685,7 +24685,9 @@ function recPlanDia(dk){
   const ns=Object.keys(STATE.players||{});
   const wEsp=ns.filter(n=>{try{if(!playerGroupEligibility(n,dk).eligible)return false;}catch(e){}try{if(conLaSeleccion(n,dk))return false;}catch(e){}return true;});
   const rEsp=rpe?ns.filter(n=>{try{const ev=effectiveStatus(n,dk);if(ev&&ev.status&&NOAV_ST.indexOf(ev.status)>=0)return false;}catch(e){}try{if(calAjDe(dk,n)==='no')return false;}catch(e){}return true;}):[];
-  return {well,wPor,rpe,rPor,wEsp:wEsp.sort(),rEsp:rEsp.sort()};
+  /* v1117 · el aviso del parte de wellness: el plazo del wellness (el de Multas) más 15 minutos; lo manda Supabase */
+  let parte=null;try{const w=(window.mulDia?window.mulDia(dk):{}).w||{};if(w.lim!=null)parte=recHm(w.lim+15);}catch(e){}
+  return {well,wPor,rpe,rPor,wEsp:wEsp.sort(),rEsp:rEsp.sort(),parte};
 }
 function recPlanCalcula(){
   const dias={};const d0=new Date();
@@ -80700,7 +80702,7 @@ function mulVacs(){return String(mulCfg().vac||'').split(/[;\n]+/).map(x=>x.trim
 function mulVac(dk){dk=String(dk||'').slice(0,10);return mulVacs().find(v=>dk>=v.d&&dk<=v.h)||null;}
 /* ¿toda la semana que empieza el lunes `lun` es de vacaciones? */
 function mulVacSem(lun){for(let i=0;i<7;i++)if(!mulVac(dkSumaDias(lun,i)))return false;return true;}
-window.mulVac=mulVac;window.mulVacs=mulVacs;window.mulVacSem=mulVacSem;
+window.mulVac=mulVac;window.mulVacs=mulVacs;window.mulVacSem=mulVacSem;if(!window.mulDia)window.mulDia=mulDia;
 function mulMin(t){if(t==null)return null;const m=/^(\d{1,2}):(\d{2})/.exec(String(t));return m?(+m[1])*60+(+m[2]):null;}
 /* v1029h · una hora de envío se lee como en un reloj (sin redondear el minuto) y, si cae en el minuto del plazo, con sus segundos: «11:30:28» y no «11:30» al lado de un plazo de las 11:30 */
 function mulHmT(t,lim){if(t==null||!isFinite(t))return '';if(lim!=null&&Math.floor(t+1e-9)===lim&&t>lim){const s=Math.round((t-lim)*60);return mulHm(lim)+':'+String(Math.min(59,s)).padStart(2,'0');}return mulHm(Math.floor(t+1e-9));}
@@ -84953,7 +84955,8 @@ function apEqAuto(){try{MC.hoja='equipos';go('carrera');}catch(e){}try{eqEditar(
 function apIrA(h){try{MC.hoja=h;go('carrera');if(window.mcPinta)mcPinta();}catch(e){}}
 function apPolarHoja(){bmHoja({id:'appol',titulo:'El Polar de hoy',html:'<div class="fbz-rg"><p class="fbz-ri">Haz en el iPad las capturas de «Resumen de la sesión» (todas las que hagan falta para ver a todos) y elígelas aquí: la app las lee sola y te enseña la hoja para revisarlas antes de añadir.</p><div class="fbz-rb"><button type="button" class="btn" data-ap="pcap">Elegir las capturas</button></div></div>',clase:'bmh-fb'});}
 function apAbre(a){if(!a)return;try{
-  if(a==='canje'){apIrA('fbt');setTimeout(()=>{try{fbCanje();}catch(e){}},300);}
+  if(a==='parte'){go('parte');setTimeout(()=>{try{exportParte();}catch(e){}},900);}   /* v1117 · el aviso del parte: abre la imagen lista para compartir */
+  else if(a==='canje'){apIrA('fbt');setTimeout(()=>{try{fbCanje();}catch(e){}},300);}
   else if(a.indexOf('marcador:')===0)fbMarcador(a.slice(9));
   else if(a.indexOf('res:')===0)cfResultado(a.slice(4));
   else if(a.indexOf('fpimg:')===0)fpHoja(a.slice(6));
@@ -86078,8 +86081,8 @@ window.etdHero=etdHero;window.etdLed=etdLed;window.etdDial=etdDial;window.etdPar
    ============================================================ */
 (function(){
 'use strict';
-/*BUILD:2026-12-19.7*/
-const VER_ACTUAL='2026-12-19.7';
+/*BUILD:2026-12-19.8*/
+const VER_ACTUAL='2026-12-19.8';
 window.__BUILD=VER_ACTUAL;
 /* v791 · La marca de ESTE archivo, leída de su propio texto. El 17/11/2026 se
    subió la versión cambiando VER_ACTUAL y no la marca de arriba: el servidor
