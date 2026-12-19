@@ -77387,6 +77387,7 @@ function haipManda(o){try{if(window.opener)window.opener.postMessage(o,HAIP_ORIG
 function haipCaja(t,est){let el=document.getElementById('haip-caja');
   if(!el){el=document.createElement('div');el.id='haip-caja';el.setAttribute('role','status');document.body.appendChild(el);}
   el.className=est?'haip--'+est:'';el.innerHTML='<b>Handball AI</b><span>'+bmEsc(t)+'</span>';}
+function haipDm(dk){dk=String(dk||'');return dk.length>=10?dk.slice(8,10)+'/'+dk.slice(5,7):dk;}
 function haipDias(a,b){return Math.round((new Date(a+'T12:00:00')-new Date(b+'T12:00:00'))/864e5);}
 /* qué falta para poder guardarlo solo; deja en cada jugador su «sel» */
 function haipRevisa(l,fecha,rivalHai){const dudas=[],fuera=[],al=haiAliasLoad(),usados={};
@@ -77402,7 +77403,7 @@ function haipRevisa(l,fecha,rivalHai){const dudas=[],fuera=[],al=haiAliasLoad(),
   if(rivalHai&&l.m&&l.m.rival){const a=escRival(rivalHai),b=escRival(l.m.rival);if(a&&b&&a!==b)dudas.push('el rival no coincide: '+rivalHai+' / '+l.m.rival);}
   const cal=haiFechasCal(l.m&&l.m.rival);
   if(cal.length&&cal.indexOf(fecha)<0){const cerca=cal.filter(dk=>Math.abs(haipDias(dk,fecha))<=3);
-    if(cerca.length)dudas.push('en el calendario el partido contra '+l.m.rival+' es el '+cerca.map(ddmm).join(', ')+', no el '+ddmm(fecha));}
+    if(cerca.length)dudas.push('en el calendario el partido contra '+l.m.rival+' es el '+cerca.map(ddmm).join(', ')+', no el '+haipDm(fecha));}
   return {dudas,fuera};}
 async function haipSubido(fecha){/* lo guardado tiene que estar en el servidor antes de cerrar la ventana */
   for(let i=0;i<40;i++){await new Promise(r=>setTimeout(r,i?750:900));
@@ -77425,22 +77426,22 @@ async function haipRecibe(d){const id=d.id||'';const fecha=String(d.fecha||'');
   if(d.prueba)return res(Object.assign({estado:'prueba',dudas:rv.dudas,m:l.m,filas:l.jug.map(j=>({nh:j.nh,num:j.num,sel:j.sel,min:j.min,gol:j.gol,posn:j.posn,pt:j.pt}))},resumen));
   if(rv.dudas.length){HAIIMP.lotes=[l];HAIIMP.malos=[];try{haiImpPinta();}catch(e){}
     haipCaja('Por revisar: '+rv.dudas.join(' · '),'rev');return res(Object.assign({estado:'revisar',dudas:rv.dudas},resumen));}
-  const g=haiGuardarCore([l]);if(!g.ok){haipCaja('No se ha podido guardar el partido del '+ddmm(fecha),'mal');return res(Object.assign({estado:'error',motivo:'no se ha guardado'},resumen));}
+  const g=haiGuardarCore([l]);if(!g.ok){haipCaja('No se ha podido guardar el partido del '+haipDm(fecha),'mal');return res(Object.assign({estado:'error',motivo:'no se ha guardado'},resumen));}
   try{renderAll();}catch(e){}try{haiPinta();}catch(e){}
-  haipCaja('Guardado el partido del '+ddmm(fecha)+' contra '+l.m.rival+'. Subiendo…');
+  haipCaja('Guardado el partido del '+haipDm(fecha)+' contra '+l.m.rival+'. Subiendo…');
   const enServidor=await haipSubido(fecha);
-  haipCaja(enServidor?'Guardado y subido: '+ddmm(fecha)+' contra '+l.m.rival+' ('+enServidor+' jugadores)':'Guardado aquí, pero todavía no se ve en el servidor',enServidor?'ok':'rev');
+  haipCaja(enServidor?'Guardado y subido: '+haipDm(fecha)+' contra '+l.m.rival+' ('+enServidor+' jugadores)':'Guardado aquí, pero todavía no se ve en el servidor',enServidor?'ok':'rev');
   return res(Object.assign({estado:enServidor?'ok':'sin-subir',filas:g.n,enServidor},resumen));}
 if(haipActivo()){
   window.addEventListener('message',async e=>{if(e.origin!==HAIP_ORIGEN||e.source!==window.opener)return;const d=e.data;
     if(!d||typeof d!=='object')return;
-    if(d.bm==='hai-hola'){if(haipListo())haipManda({bm:'hai-listo',dks:Object.keys(haiIdx()).sort(),ver:VER_ACTUAL});return;}
+    if(d.bm==='hai-hola'){if(haipListo())haipManda({bm:'hai-listo',dks:Object.keys(haiIdx()).sort(),ver:(typeof VER_ACTUAL!=='undefined'?VER_ACTUAL:'')});return;}
     if(d.bm!=='hai-pdf')return;
     if(!haipListo()){haipManda({bm:'hai-res',id:d.id||'',fecha:d.fecha||'',estado:'error',motivo:'la app aún no está lista'});return;}
-    haipCaja('Leyendo el partido del '+ddmm(String(d.fecha||''))+'…');
+    haipCaja('Leyendo el partido del '+haipDm(String(d.fecha||''))+'…');
     let r;try{r=await haipRecibe(d);}catch(err){r={bm:'hai-res',id:d.id||'',fecha:d.fecha||'',estado:'error',motivo:String(err&&err.message||err)};}
     haipManda(r);});
-  const mira=()=>{if(haipListo()){if(!HAIP.avisado){HAIP.avisado=true;haipCaja('Conectada con Handball AI');haipManda({bm:'hai-listo',dks:Object.keys(haiIdx()).sort(),ver:VER_ACTUAL});}return;}
+  const mira=()=>{if(haipListo()){if(!HAIP.avisado){HAIP.avisado=true;haipCaja('Conectada con Handball AI');haipManda({bm:'hai-listo',dks:Object.keys(haiIdx()).sort(),ver:(typeof VER_ACTUAL!=='undefined'?VER_ACTUAL:'')});}return;}
     if(Date.now()-HAIP.t0>120000){haipManda({bm:'hai-nolisto',motivo:'la app no ha terminado de cargar o no hay sesión'});return;}
     setTimeout(mira,1000);};
   setTimeout(()=>{haipCaja('Esperando a que cargue la app…');mira();},1500);}
@@ -86076,8 +86077,8 @@ window.etdHero=etdHero;window.etdLed=etdLed;window.etdDial=etdDial;window.etdPar
    ============================================================ */
 (function(){
 'use strict';
-/*BUILD:2026-12-19.5*/
-const VER_ACTUAL='2026-12-19.5';
+/*BUILD:2026-12-19.6*/
+const VER_ACTUAL='2026-12-19.6';
 window.__BUILD=VER_ACTUAL;
 /* v791 · La marca de ESTE archivo, leída de su propio texto. El 17/11/2026 se
    subió la versión cambiando VER_ACTUAL y no la marca de arriba: el servidor
