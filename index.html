@@ -4674,7 +4674,23 @@ html[data-theme="dark"] .skel::after{background:linear-gradient(90deg,transparen
 .ult-when{display:flex;flex-direction:column;line-height:1.15;min-width:0}
 .ult-when b{font-size:13px;font-variant-numeric:tabular-nums}
 .ult-when span{font-size:10px;color:var(--muted2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:150px}
-.ult-mtag{font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:var(--bad-text);border:1px solid var(--bad);border-radius:5px;padding:1px 5px}
+.ult-mtag{font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:var(--txt);border:1px solid var(--line);border-radius:5px;padding:1px 5px}
+/* v1115 · la tarjeta del partido: los colores del partido del calendario, igual en los dos temas */
+.ult-card.ult-card--par{background:linear-gradient(158deg,#3a3a7e 0%,#6a5577 55%,#8a5c6a 100%) no-repeat;border-color:transparent;color:#fff;--c-ink:#fff}
+.ult-card--par.ult-card--last{box-shadow:0 0 0 2px var(--accent)}
+.ult-card--par .ult-when b{color:#fff}.ult-card--par .ult-when span{color:rgba(255,255,255,.92);max-width:none}
+.ult-card--par .ult-kpis{color:rgba(255,255,255,.92)}.ult-card--par .ult-kpis em{color:#fff}
+.ult-card--par .ult-cno{color:rgba(255,255,255,.92)}.ult-card--par .ult-dots i{background:rgba(255,255,255,.28)}
+.ult-lv.ult-lv--par{background:rgba(255,255,255,.94);color:var(--ct,#1d1d1f)}
+.ult-pz{display:flex;align-items:center;justify-content:center;gap:14px;margin:2px 0 3px}
+.ult-pesc{width:26px;height:26px;object-fit:contain;display:block;flex:none}
+.ult-pmk{font-size:22px;font-weight:800;line-height:1;color:#fff;font-variant-numeric:tabular-nums;letter-spacing:.01em}
+.ult-pmk i{font-style:normal;margin:0 4px;opacity:.85}.ult-pmk--h{font-size:17px}
+.ult-pr{display:flex;align-items:center;justify-content:center;gap:8px;font-size:11px;color:#fff;min-width:0}
+.ult-pr span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ult-pres{font-style:normal;font-size:9.5px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;border-radius:5px;padding:2px 6px;flex:none}
+.ult-pres--ganado{background:#fff;color:#2b2b62}.ult-pres--empate{background:rgba(255,255,255,.22);color:#fff}.ult-pres--perdido{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.8)}
+.ult-tira i.ult-tira-p{border-radius:50%;height:9px;flex:0 0 9px;outline:1.5px solid #6f5779;outline-offset:1px}
 .ult-lv{margin-left:auto;font-size:9.5px;font-weight:800;letter-spacing:.06em;color:var(--ct,var(--txt));background:color-mix(in srgb,var(--c,var(--muted2)) 16%,transparent);border-radius:6px;padding:3px 8px;white-space:nowrap}
 .ult-lv--no{background:none;color:var(--muted2);border:1px dashed var(--line)}
 .ult-z{display:flex;width:100%;border-radius:5px;overflow:hidden;background:var(--hair)}
@@ -9785,6 +9801,26 @@ window.lbBias=lbBias;window.lbResetBias=lbResetBias;window.LB_MAXBIAS=LB_MAXBIAS
      {pista:{rpe,dur,ua,est}, gym:{...}, ua, dur, est:[bloques estimados]}
 */
 let LB_CACHE={};
+/* v1115 · DÍA DOBLE · entreno y partido de pista el mismo día (Daniel, 19/12/2026: entrenamos por la mañana y jugamos por
+   la tarde, «súmamelo en el día»). Los dos cuestionarios llegan como «Pista», así que el bloque de pista del jugador se
+   parte en dos: la sesión de entreno (sus minutos son los del grupo, `__pista`, o los programados) y el partido (los minutos
+   de Handball AI o los apuntados a cada uno, más el calentamiento). Carga = RPE del entreno × sus minutos + RPE del partido
+   × los suyos. Qué cuestionario es de qué: con dos, el primero es el entreno y el último el partido (si los dos llegaron
+   antes del partido, los dos son del entreno); con uno, por la hora: desde que empieza el partido, del partido.
+   Sólo cambia algo los días que el calendario tiene a la vez un partido y una sesión de pista que no es partido. */
+const LB_PARTE=new WeakMap();
+function lbDobleDia(dk){let evs=[];try{evs=((STATE.calendar||{})[dk]||[]).filter(e=>e&&!(typeof evSP==='function'&&evSP(e))&&e.type!=='descanso');}catch(e){return null;}
+  const tec=e=>typeof MUL_TEC_RE!=='undefined'&&MUL_TEC_RE.test(String(e.title||'')+' '+(e.tags||[]).join(' '));
+  const par=evs.filter(e=>e.type==='partido'),ent=evs.filter(e=>e.type!=='partido'&&(window.evBloque?evBloque(e):null)==='pista'&&!tec(e));
+  if(!par.length||!ent.length)return null;
+  const hm=t=>{const m=/^(\d{1,2}):(\d{2})/.exec(String(t||''));return m?(+m[1])*60+(+m[2]):null;};
+  const hp=par.map(e=>hm(e.time)).filter(v=>v!=null).sort((a,b)=>a-b)[0];
+  return {corte:hp!=null?hp:14*60,tPlan:ent.reduce((a,e)=>a+((window.evDur?evDur(e):+e.dur)||0),0),par:par[0],ent};}
+/* minutos desde las 0:00 del día del registro según su marca de envío (después de medianoche, más de 1440) */
+function lbTsMin(r,dk){const m=/(\d{1,2})\/(\d{1,2})\/(\d{4})\D+(\d{1,2}):(\d{2})/.exec(String(r&&r.ts||''));if(!m)return null;
+  const d=m[3]+'-'+String(m[2]).padStart(2,'0')+'-'+String(m[1]).padStart(2,'0'),t=(+m[4])*60+(+m[5]);return d>dk?1440+t:(d<dk?-1:t);}
+function lbParteDe(r){return LB_PARTE.get(r)||null;}
+window.lbDobleDia=lbDobleDia;window.lbParteDe=lbParteDe;
 /* v213 · ¿existe este bloque (pista/gym) ese día? Se usa tanto para decidir si
    toca imputar como, desde fuera del módulo, para saber si mostrar el botón
    de convocatoria en una celda vacía. */
@@ -9834,6 +9870,13 @@ function lbDayAll(dk){
     return v.reduce((a,c)=>a+c,0)/v.length;
   };
   const teamP=teamOf('pista'),teamG=teamOf('gym'),teamT=teamOf('tec');
+  /* v1115 · día doble: cada cuestionario de pista, a su sesión, y la media del equipo de cada una */
+  const dob=lbDobleDia(dk);let teamPT=null,teamPM=null;
+  if(dob){Object.keys(decl).forEach(n=>{const L=decl[n].pista.slice().sort((a,b)=>(lbTsMin(a,dk)??0)-(lbTsMin(b,dk)??0));
+      const tras=x=>{const t=lbTsMin(x,dk);return t!=null&&t>=dob.corte;};
+      L.forEach((r,i)=>{let q;if(L.length>=2){if(L.every(x=>!tras(x)))q='t';else if(L.every(tras))q=i===0?'t':'m';else q=tras(r)?'m':'t';}else q=tras(r)?'m':'t';LB_PARTE.set(r,q);});});
+    const tp=q=>{const v=[];Object.keys(decl).forEach(n=>{const r=wavg(decl[n].pista.filter(x=>LB_PARTE.get(x)===q));if(r!=null&&r>0)v.push(r);});return v.length?v.reduce((a,c)=>a+c,0)/v.length:null;};
+    teamPT=tp('t');teamPM=tp('m');}
   const bias=lbBias();
   /* 3 · ¿qué bloques existen ese día? Un bloque solo cuenta si tiene minutos
         introducidos o si alguien lo declaró. */
@@ -9858,6 +9901,7 @@ function lbDayAll(dk){
     const legacy=lbDurTotalLegacy(dk,n);
     const mk=(b,hay,team)=>{
       if(!hay)return null;
+      if(b==='pista'&&dob)return mkDoble();
       let rpe=wavg(d[b]),est=false;
       if(rpe==null||!(rpe>0)){
         if(team==null)return null;             // nadie declaró: no hay de dónde estimar
@@ -9903,6 +9947,27 @@ function lbDayAll(dk){
       return {rpe:Math.round(rpe*10)/10,dur:Math.round(dur),durCarga:Math.round(durCarga),
               calent,ua,cal:ua*fOf(ct),ct,est,nDecl:d[b].length};
     };
+    /* v1115 · el bloque de pista de un día doble: entreno + partido */
+    function mkDoble(){
+      const tR=d.pista.filter(x=>LB_PARTE.get(x)==='t'),mR=d.pista.filter(x=>LB_PARTE.get(x)==='m');
+      const bi=bias[n]&&bias[n].fiable?bias[n].b:0;
+      const sd=(window.sessDurGet?sessDurGet():(STATE.sessDur||{}))[dk]||{};
+      let rT=wavg(tR),eT=false;
+      if(rT==null||!(rT>0)){rT=null;if(teamPT!=null&&(window.asistHas?asistHas(dk,'pista',n):true)){rT=Math.max(1,Math.min(10,teamPT+bi));eT=true;}}
+      const dT=(sd.__pista!=null&&sd.__pista!=='')?+sd.__pista:dob.tPlan;
+      const hm=window.haiMinDe?haiMinDe(dk,n):null,ind=sd[n+'::pista'];
+      const dM=hm!=null?hm:((ind!=null&&ind!=='')?+ind:null);
+      let rM=wavg(mR),eM=false;
+      if(rM==null||!(rM>0)){rM=null;if(teamPM!=null&&dM>0){rM=Math.max(1,Math.min(10,teamPM+bi));eM=true;}}
+      if(rT==null&&rM==null)return null;
+      const c0=window.calCalentDia?calCalentDia(dk):0,calM=rM!=null?c0:0;
+      const durT=rT!=null?(dT||0):0,durM=rM!=null?(dM||0):0;
+      const uaT=rT!=null?rT*durT:0,uaM=rM!=null?rM*(durM+calM):0,ua=uaT+uaM,durCarga=durT+durM+calM;
+      const ct=ctOf(d.pista),f=fOf(ct);
+      return {rpe:Math.round((durCarga>0?ua/durCarga:(rT||rM))*10)/10,dur:Math.round(durT+durM),durCarga:Math.round(durCarga),
+        calent:calM,ua,cal:ua*f,ct,est:eT||eM,nDecl:d.pista.length,
+        dob:{t:{rpe:rT,dur:durT,ua:uaT,cal:uaT*f,est:eT,n:tR.length},m:{rpe:rM,dur:durM,calent:calM,ua:uaM,cal:uaM*f,est:eM,n:mR.length,min:dM}}};
+    }
     const P=mk('pista',hayP,teamP),G=mk('gym',hayG,teamG),T=mk('tec',hayT,teamT);
     if(!P&&!G&&!T)return;
     const est=[];if(P&&P.est)est.push('pista');if(G&&G.est)est.push('gym');if(T&&T.est)est.push('tec');
@@ -19996,7 +20061,9 @@ function nkPeso(n){const X=nkIdx();return X.peso[n]?{v:X.peso[n],est:false}:{v:X
 function nkEvs(dk){return ((STATE.calendar||{})[dk]||[]).filter(e=>e&&!(typeof evSP==='function'&&evSP(e))).slice().sort((a,b)=>(a.time||'99').localeCompare(b.time||'99'));}
 function nkDia(dk,n){
   const evs=nkEvs(dk);
-  if(evs.some(evEsPartido))return {par:true};
+  /* v1115 · un día con entreno y partido estima el entreno y lo dice («+ partido»); el partido sigue sin estimarse */
+  const parD=evs.some(evEsPartido);
+  if(parD&&!evs.some(e=>!evEsPartido(e)&&e.type!=='descanso'&&evBloque(e)))return {par:true};
   let st=null;try{const s=effectiveStatus(n,dk);st=s&&s.status;}catch(e){}
   if(st&&NOAV_ST.indexOf(st)>=0)return {fuera:true,st};
   const aj=CAL_AJ[calAjDe(dk,n)]||CAL_AJ.n;
@@ -20005,8 +20072,8 @@ function nkDia(dk,n){
     if(aj.b&&aj.b!==b)return;const f=aj.b?1:aj.f;
     if(b==='pista'&&e.type==='entreno'){const r=nkRitmo(n,evIntens(e)||2);pista+=r.v*evDur(e)*f;est=est||r.est;}
     else if(b==='gym'){const p=nkPeso(n);gym+=NK_MET[evIntens(e)||2]*p.v*evDur(e)/60*f;est=est||p.est;}});
-  if(!(pista+gym>0))return {nada:true,aj:aj.f===0};
-  return {pista,gym,tot:pista+gym,est};
+  if(!(pista+gym>0))return parD?{par:true}:{nada:true,aj:aj.f===0};
+  return {pista,gym,tot:pista+gym,est,par:parD};
 }
 /* v1020 · Daniel, 9/12/2026: arriba sólo las sesiones, la carga del día, cardio y
    contacto y la idea general de cada día (el nombre de la sesión), sin los objetivos
@@ -20036,17 +20103,21 @@ function nkHTML(lunes){
     let md='';try{const m=ps.length?calMd(dk,ps):null;md=m&&m.txt&&Math.abs(m.md)<=6?m.txt:'';}catch(e){}
     cab.push('<div class="ps-d'+(par?' par':'')+(dk===hoy?' nk-hoy':'')+'"><b>'+DIA[dd.getDay()]+'<small>'+dd.getDate()+'/'+(dd.getMonth()+1)+'</small></b>'+(md?'<em>'+md+'</em>':'')+'</div>');
     let s='';
-    if(par)s='<div class="ps-par">'+(escRival(c.riv)?escRivalHTML(c.riv,26):'')+'<span><b>Partido</b><small>'+E(c.riv||'')+(c.hora?' · '+E(c.hora):'')+'</small></span></div>';
+    const otros=evs.filter(e=>!evEsPartido(e));
+    if(par)s='<div class="ps-par">'+(escRival(c.riv)?escRivalHTML(c.riv,26):'')+'<span><b>Partido</b><small>'+E(c.riv||'')+(c.hora?' · '+E(c.hora):'')+'</small></span></div>'
+      +otros.map(e=>{const b=evBloque(e);if(!b||e.type==='descanso')return '';const i=evIntens(e)||2,dur=evDur(e);if(b==='pista')minP+=dur;else if(b==='gym')minG+=dur;
+        return '<div class="nk-s"><span><b>'+(b==='gym'?'Gimnasio':'Pista')+'</b>'+(e.time?' '+E(e.time):'')+'</span><span class="nk-s2">'+dur+'′ '+tag(i-1,CAL_INT[i].lab)+'</span></div>';}).join('');
     else if(!evs.length)s='<span class="nk-v">Sin nada programado</span>';
     else s=evs.map(e=>{const b=evBloque(e);if(e.type==='descanso')return '<div class="nk-s"><b>Descanso</b></div>';
       const i=evIntens(e)||2,dur=evDur(e);if(b==='pista')minP+=dur;else if(b==='gym')minG+=dur;
       const lab=b==='gym'?'Gimnasio':b==='pista'?'Pista':((CAL_TYPES[e.type]||{}).lab||'Sesión');
       return '<div class="nk-s"><span><b>'+lab+'</b>'+(e.time?' '+E(e.time):'')+'</span><span class="nk-s2">'+dur+'′ '+tag(i-1,CAL_INT[i].lab)+'</span></div>';}).join('');
     ses.push('<div class="nk-c">'+s+'</div>');
-    const ua=calPlanUA(dk),dv=par?{par:true}:(ua>0?{niv:nivelUA(ua),ua}:null);dia[dk]=dv;
-    dem.push('<div class="nk-c nk-dem">'+(dv&&dv.par?'<em class="nk-tag nk-tag--par">Partido</em>':dv?tag(dv.niv,'Carga '+PAL[dv.niv])+'<small>'+preMiles(dv.ua)+' UA</small>':'<span class="nk-v">—</span>')+'</div>');
+    const uaE=otros.filter(e=>evBloque(e)&&e.type!=='descanso').reduce((a,e)=>a+(evRpe(e)||0)*(evDur(e)||0),0);
+    const ua=calPlanUA(dk),dv=par?(uaE>0?{par:true,doble:true,niv:nivelUA(uaE),ua:uaE}:{par:true}):(ua>0?{niv:nivelUA(ua),ua}:null);dia[dk]=dv;
+    dem.push('<div class="nk-c nk-dem">'+(dv&&dv.doble?tag(dv.niv,'Carga '+PAL[dv.niv])+'<small>'+preMiles(dv.ua)+' UA</small><em class="nk-tag nk-tag--par">+ Partido</em>':dv&&dv.par?'<em class="nk-tag nk-tag--par">Partido</em>':dv?tag(dv.niv,'Carga '+PAL[dv.niv])+'<small>'+preMiles(dv.ua)+' UA</small>':'<span class="nk-v">—</span>')+'</div>');
     const pis=evs.filter(e=>e.type==='entreno');
-    cc.push('<div class="nk-c nk-cc">'+(par?'<span class="nk-v">partido</span>':pis.length?pis.map(e=>{const ct=evContacto(e);
+    cc.push('<div class="nk-c nk-cc">'+(par&&!pis.length?'<span class="nk-v">partido</span>':pis.length?pis.map(e=>{const ct=evContacto(e);
       return '<span>'+(e.card?'Cardio '+tag(e.card-1,CARD[e.card]):'')+'</span><span>Contacto '+tag(ctNiv(ct),String(ct))+'</span>';}).join(''):'<span class="nk-v">—</span>')+'</div>');
     const ids=[...new Set(evs.filter(e=>!evEsPartido(e)).map(ideaDe).filter(Boolean))];
     if(!ids.length)evs.forEach(e=>(e.tags||[]).forEach(t=>{if(ids.indexOf(t)<0)ids.push(t);}));
@@ -20065,13 +20136,14 @@ function nkHTML(lunes){
   const grp=n=>{const p=(STATE.players[n]||{}).pos;const i=JL_GR.findIndex(g=>g[0]===p);return i<0?9:i;};
   ns.sort((a,b)=>grp(a)-grp(b)||a.localeCompare(b,'es'));
   const col=dks.map(()=>[]);let hayEst=false,hayPar=false;
-  const bgDia=(dk,k)=>{const d=dia[dk];return d&&!d.par?' style="background:'+ctMezcla(SEM[d.niv],k)+'"':'';};
+  const bgDia=(dk,k)=>{const d=dia[dk];return d&&(!d.par||d.doble)?' style="background:'+ctMezcla(SEM[d.niv],k)+'"':'';};
   const fil=ns.map(n=>{let tot=0;const cel=dks.map((dk,j)=>{const r=nkDia(dk,n);
-      if(r.par){hayPar=true;return '<div class="nk-k nk-k--par">partido</div>';}
+      if(r.par&&!(r.tot>0)){hayPar=true;return '<div class="nk-k nk-k--par">partido</div>';}
+      if(r.par)hayPar=true;
       if(r.fuera)return '<div class="nk-k nk-k--na">fuera</div>';
       if(r.nada)return '<div class="nk-k nk-k--na">'+(r.aj?'no entrena':'—')+'</div>';
       tot+=r.tot;col[j].push(r.tot);if(r.est)hayEst=true;
-      return '<div class="nk-k"'+bgDia(dk,.42)+'>'+mil(r.tot)+(r.est?'<sup>*</sup>':'')+'</div>';});
+      return '<div class="nk-k"'+bgDia(dk,.42)+'>'+mil(r.tot)+(r.est?'<sup>*</sup>':'')+(r.par?'<small class="nk-mas">+ partido</small>':'')+'</div>';});
     return '<div class="nk-n"><b>'+E(cvCorto(n))+'</b><small>'+E(((JL_GR.find(g=>g[0]===(STATE.players[n]||{}).pos)||[])[1])||'')+'</small></div>'+cel.join('')+'<div class="nk-k nk-k--tot">'+(tot>0?mil(tot):'—')+'</div>';});
   const media=dks.map((dk,j)=>'<div class="nk-k nk-eq"'+bgDia(dk,.6)+'>'+(col[j].length?mil(col[j].reduce((a,b)=>a+b,0)/col[j].length):'—')+'</div>');
   const T=col.map(c=>c.length?c.reduce((a,b)=>a+b,0)/c.length:0).reduce((a,b)=>a+b,0);
@@ -46402,6 +46474,17 @@ function sessMeta(key,dk){
   const rp=STATE.rpe.filter(x=>x.dk===dk&&lbBucket(x.tipo)!=='tec'
     &&!(typeof conLaSeleccion==='function'&&conLaSeleccion(x.name,dk)));
   if(!rp.length)return null;
+  /* v1115 · día doble: el entreno con su parte (y el gimnasio) y el partido con la suya */
+  const dob=window.lbDobleDia?lbDobleDia(dk):null;
+  if(dob){const q=/\|partido$/i.test(String(key||''))?'m':'t',by={};
+    rp.forEach(x=>{const D=window.lbDayOf?lbDayOf(dk,x.name):null;if(!D)return;const o=by[x.name]=by[x.name]||{name:x.name,pos:x.pos,ua:null,rpe:[],c:[]};
+      if(o.ua==null){const Q=D.pista&&D.pista.dob&&D.pista.dob[q];o.ua=(Q?Q.ua:0)+(q==='t'&&D.gym?D.gym.ua:0);}
+      const pq=window.lbParteDe?lbParteDe(x):null;const esP=lbEsDe(x.tipo,'pista');
+      if((esP&&pq===q)||(!esP&&q==='t')){if(x.rpe)o.rpe.push(x.rpe);if(x.contacto&&contactoDePista(x))o.c.push(x.contacto);}});
+    const A=Object.values(by).filter(o=>o.ua>0||o.rpe.length);if(!A.length)return null;
+    const mean=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:null;let sw=0,sv=0;
+    A.forEach(a=>{if(!a.c.length)return;const w=(window.contactWeightOf?contactWeightOf(a.name,a.pos):1);if(!(w>0))return;sw+=w;sv+=(a.c.reduce((x,y)=>x+y,0)/a.c.length)*w;});
+    return {ua:mean(A.map(a=>a.ua)),rpe:mean(A.flatMap(a=>a.rpe)),contacto:sw>0?sv/sw:null};}
   const byp={};rp.forEach(x=>{const o=byp[x.name]=byp[x.name]||{name:x.name,pos:x.pos,ua:0,rpe:[],c:[]};o.ua+=x.ua||0;if(x.rpe)o.rpe.push(x.rpe);if(x.contacto&&contactoDePista(x))o.c.push(x.contacto);});
   const arr=Object.values(byp);const mean=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:null;
   /* v225 · el contacto medio de la sesión sigue el mismo criterio que el
@@ -51149,24 +51232,60 @@ function ultimasSesiones(n){
       :(tipos.some(t=>t.includes('gim'))&&tipos.every(t=>t.includes('gim'))?'Gimnasio':'Entrenamiento');
     dias[dk]={key:dk+'|'+lab,dk,lab,rows:[],fuente:'rpe'};
   });
-  /* c · partidos del calendario: se juegan aunque nadie rellene nada */
+  /* c · partidos del calendario: se juegan aunque nadie rellene nada.
+     v1115 · El calendario manda: un día con partido es un partido aunque los cuestionarios digan «Pista» (el 16/12 salía
+     como un entreno), y un día con entreno y partido (el 19/12) son dos sesiones: la de por la mañana y el partido. */
+  const ses={};Object.keys(dias).forEach(dk=>{ses[dk+'|0']=dias[dk];});
   try{
     calLoad();
     Object.keys(STATE.calendar||{}).forEach(dk=>{
       if(hasta&&dk>hasta)return;
-      if(dias[dk])return;
       const ev=(STATE.calendar[dk]||[]).filter(e=>e&&e.type==='partido');
       if(!ev.length)return;
-      dias[dk]={key:dk+'|Partido',dk,lab:ev[0].title||'Partido',rows:[],fuente:'cal'};
+      const P={key:dk+'|Partido',dk,lab:'Partido',rows:[],fuente:'cal',partido:ev[0]};
+      const doble=window.lbDobleDia?lbDobleDia(dk):null;
+      const d=dias[dk];
+      if(d&&doble&&d.fuente==='polar'){ses[dk+'|1']=P;return;}
+      if(d&&d.fuente==='polar'){d.partido=ev[0];return;}
+      if(doble){ses[dk+'|0']={key:dk+'|Entrenamiento',dk,lab:'Entrenamiento',rows:[],fuente:'rpe'};ses[dk+'|1']=P;return;}
+      ses[dk+'|0']=P;
     });
   }catch(e){}
-  const uso=Object.keys(dias).sort().slice(-(n||3));
-  return uso.reverse().map(dk=>{
-    const d=dias[dk];
+  const uso=Object.keys(ses).sort().slice(-(n||3));
+  return uso.reverse().map(sk=>{
+    const d=ses[sk],dk=d.dk;
     let c=null;try{c=classifySession(d.rows,d.key,dk);}catch(e){}
     const z=[0,0,0,0,0];d.rows.forEach(r=>{for(let i=0;i<5;i++)z[i]+=zOf(r,i);});
     return Object.assign({},d,{c,z,tot:z.reduce((a,b)=>a+b,0)});
   });
+}
+/* v1115 · La tarjeta de un partido (Daniel, 19/12/2026: «que me lo pongas de otro color, algo más llamativo… nunca va a
+   haber pulsómetros»). Los colores del partido del calendario, los dos escudos y el marcador del acta de Handball AI; sin
+   acta, la hora. Debajo, lo de los cuestionarios del partido. Ganado, empate y perdido sin verde ni rojo (v1013). */
+function ultTarjPartido(s,idx){
+  const E=medEsc,dd=s.dk.split('-'),lv=s.c?LV[s.c.level]:null,meta=(s.c&&s.c.meta)||{};
+  let ev=s.partido||null;try{if(!ev)ev=((STATE.calendar||{})[s.dk]||[]).find(evEsPartido)||null;}catch(e){}
+  const riv=ev?evRival(ev):'',rivT=String(riv||(ev&&ev.title)||'').replace(/^vs\.?\s+/i,'').trim();
+  let sede='';try{const x=evSedeDe(ev,s.dk);sede=x&&x.s==='casa'?'En casa':x&&x.s==='fuera'?'Fuera':x&&x.s==='neutral'?'Neutral':'';}catch(e){}
+  const comp=ev&&ev.competicion?String(ev.competicion).charAt(0).toUpperCase()+String(ev.competicion).slice(1):'';
+  let m=null;try{const h=haiIdx()[s.dk];m=h&&h.m;}catch(e){}
+  const res=m&&m.gf!=null&&m.gc!=null?(m.gf>m.gc?'Ganado':m.gf<m.gc?'Perdido':'Empate'):'';
+  const esc=r=>(window.escRival&&escRival(r))?escRivalHTML(r,26,'ult-pesc'):'';
+  const nava='<img class="ult-pesc" src="escudo.png" alt="BM Nava">';
+  let jug=null;try{const h=haiIdx()[s.dk];if(h&&h.j)jug=Object.values(h.j).filter(r=>r&&r.min>0).length;}catch(e){}
+  const hoy=dkey(new Date());
+  const mid=m&&m.gf!=null?'<b class="ult-pmk">'+m.gf+'<i>–</i>'+m.gc+'</b>':'<b class="ult-pmk ult-pmk--h">'+(s.dk===hoy?'Hoy ':'')+E(ev&&ev.time||'')+'</b>';
+  return '<div class="ult-card ult-card--par'+(idx===0?' ult-card--last':'')+(idx>=3?' ult-card--extra':'')+'">'
+    +'<div class="ult-head"><div class="ult-when"><b>'+dd[2]+'/'+dd[1]+'</b><span>'+['Partido',comp,sede].filter(Boolean).map(E).join(' · ')+'</span></div>'
+      +(lv?'<span class="ult-lv ult-lv--par" style="--c:'+lv[1]+';--ct:'+colTexto(lv[1])+'">'+lv[0]+'</span>':'')+'</div>'
+    +'<div class="ult-pz">'+nava+mid+esc(rivT)+'</div>'
+    +'<div class="ult-pr"><span>vs '+E(rivT||'rival')+'</span>'+(res?'<em class="ult-pres ult-pres--'+res.toLowerCase()+'">'+res+'</em>':'')+'</div>'
+    +'<div class="ult-kpis">'
+      +'<span><em>'+(meta.ua!=null?Math.round(meta.ua):'—')+'</em>UA</span>'
+      +'<span><em>'+(meta.rpe!=null?meta.rpe.toFixed(1).replace('.',','):'—')+'</em>RPE</span>'
+      +'<span><em>'+(jug!=null?jug:'—')+'</em>jugaron</span>'
+      +'<span class="ult-ct">'+ultContacto(meta.contacto)+'contacto</span>'
+    +'</div></div>';
 }
 /* Una tira de 5 segmentos con el reparto del tiempo en zonas. */
 function ultZonasBarra(z,tot,alto){
@@ -51202,7 +51321,8 @@ function renderTeamUltimas(){
     const meta=(s.c&&s.c.meta)||{};
     const z45=s.tot?((s.z[3]+s.z[4])/s.tot*100):null;
     const dd=s.dk.split('-');
-    const partido=/partido|^md$|\bmd\b/.test(norm(s.lab));
+    const partido=!!s.partido||/partido|^md$|\bmd\b/.test(norm(s.lab));
+    if(partido&&!s.tot)return ultTarjPartido(s,idx);
     /* v389 · Un día sin captura de Polar se pinta igual, con lo que sí hay: la
        barra de zonas se sustituye por el aviso y el %Z4+Z5 va a raya. */
     const sinPulso=!s.tot;
@@ -51231,7 +51351,8 @@ function renderTeamUltimas(){
     ? '<div class="ult-tira"><span class="ult-tira-l">últimas '+hist.length+'</span>'
       +hist.map(h=>{
          const lv=h.c?LV[h.c.level]:null;const dd=h.dk.split('-');
-         return '<i style="background:'+(lv?lv[1]:'var(--hair)')+(h.tot?'':';opacity:.55')+'" title="'+dd[2]+'/'+dd[1]+' · '+medEsc(h.lab)+(lv?' · '+lv[0]:'')+(h.tot?'':' · sin pulsómetros')+'"></i>';
+         const pp=!!h.partido||/partido/i.test(h.lab);
+         return '<i'+(pp?' class="ult-tira-p"':'')+' style="background:'+(lv?lv[1]:'var(--hair)')+(h.tot||pp?'':';opacity:.55')+'" title="'+dd[2]+'/'+dd[1]+' · '+medEsc(pp?'Partido':h.lab)+(lv?' · '+lv[0]:'')+(h.tot||pp?'':' · sin pulsómetros')+'"></i>';
        }).join('')
       +'<span class="ult-tira-r">hoy</span></div>'
     : '';
@@ -51650,7 +51771,14 @@ function sessDurApply(){
       g.forEach(x=>{
         const bq=lbBloquesDe(x.tipo);
         let ua=0,cal=0,dur=0;
-        if(bq.pista&&d.pista){const f=share(x,'pista');ua+=d.pista.ua*f;cal+=d.pista.cal*f;dur+=d.pista.dur*f;}
+        if(bq.pista&&d.pista){
+          if(d.pista.dob&&window.lbParteDe){
+            /* v1115 · día doble: el de entreno se lleva el entreno y el del partido el partido; una sesión sin cuestionario
+               (estimada) se reparte entre los que haya, para que la carga del día no pierda nada */
+            const D2=d.pista.dob,mates=g.filter(y=>lbEsDe(y.tipo,'pista')),pq=lbParteDe(x)||'t';
+            ['t','m'].forEach(q=>{const Q=D2[q];if(!Q)return;const nq=mates.filter(y=>(lbParteDe(y)||'t')===q).length;
+              const f=nq?(q===pq?1/nq:0):1/(mates.length||1);ua+=Q.ua*f;cal+=Q.cal*f;dur+=Q.dur*f;});
+          }else{const f=share(x,'pista');ua+=d.pista.ua*f;cal+=d.pista.cal*f;dur+=d.pista.dur*f;}}
         if(bq.gym&&d.gym){const f=share(x,'gym');ua+=d.gym.ua*f;cal+=d.gym.cal*f;dur+=d.gym.dur*f;}
         if(bq.tec&&d.tec){const f=share(x,'tec');ua+=d.tec.ua*f;cal+=d.tec.cal*f;dur+=d.tec.dur*f;}
         x.ua=ua;x.cal=cal;x.dur=dur;
@@ -65210,6 +65338,7 @@ html.bmit-on #bm-pila{display:none!important}
 .nk-n.nk-eq b{font-size:11.5px;font-weight:800}
 /* v1020 · los colores bien marcados: etiquetas del semáforo con la palabra, la carga del día y las casillas de kcal teñidas */
 .nk-tag{display:inline-block;font-style:normal;font-size:10px;font-weight:800;line-height:1.35;color:#0d1117;padding:1px 6px;border-radius:5px;text-transform:uppercase;white-space:nowrap;vertical-align:middle}
+.nk-mas{display:block;font-size:9px;font-weight:700;letter-spacing:.02em;opacity:.8;line-height:1.1}
 .nk-tag--par{background:#3a3a7e;background:linear-gradient(158deg,#3a3a7e 0%,#6f5779 55%,#9d6c79 100%) no-repeat;color:#fff}
 .nk-s{display:flex;flex-direction:column;align-items:flex-start;gap:2px}
 .nk-s2{display:flex;align-items:center;gap:5px;color:#3d4757}
@@ -85866,8 +85995,8 @@ window.etdHero=etdHero;window.etdLed=etdLed;window.etdDial=etdDial;window.etdPar
    ============================================================ */
 (function(){
 'use strict';
-/*BUILD:2026-12-19.3*/
-const VER_ACTUAL='2026-12-19.3';
+/*BUILD:2026-12-19.4*/
+const VER_ACTUAL='2026-12-19.4';
 window.__BUILD=VER_ACTUAL;
 /* v791 · La marca de ESTE archivo, leída de su propio texto. El 17/11/2026 se
    subió la versión cambiando VER_ACTUAL y no la marca de arriba: el servidor
