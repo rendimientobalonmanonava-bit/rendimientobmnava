@@ -24554,6 +24554,7 @@ document.addEventListener('click',e=>{
 
 /* ── Datos que faltan ── */
 function bmFaltaRPE(dk){
+  if(window.mulVac&&mulVac(dk))return [];
   const resp=new Set((STATE.rpe||[]).filter(r=>r&&r.dk===dk&&!r.bloqueConvocado&&!r.sinRegistro&&r.rpe>0).map(r=>r.name));
   return Object.keys(STATE.players||{}).filter(n=>{
     if(resp.has(n))return false;
@@ -24564,6 +24565,7 @@ function bmFaltaRPE(dk){
   }).sort((a,b)=>a.localeCompare(b,'es'));
 }
 function bmFaltaWell(dk){
+  if(window.mulVac&&mulVac(dk))return [];
   return Object.keys(STATE.players||{}).filter(n=>{
     let st=null;try{st=playerDailyWellnessStatus(n,dk);}catch(e){return false;}
     if(!st||st.state!=='missing')return false;
@@ -24593,6 +24595,7 @@ const RECP_LS='bmnava_recplan';
 function recHm(min){min=Math.max(0,Math.min(23*60+45,Math.round(min)));return String(Math.floor(min/60)).padStart(2,'0')+':'+String(min%60).padStart(2,'0');}
 function recMin(t){const m=/^(\d{1,2}):(\d{2})/.exec(String(t||''));return m?(+m[1])*60+(+m[2]):null;}
 function recPlanDia(dk){
+  if(window.mulVac&&mulVac(dk))return {well:null,wPor:'vacaciones',rpe:null,rPor:'vacaciones',wEsp:[],rEsp:[],vac:true};
   const evs=((STATE.calendar||{})[dk]||[]).filter(e=>e&&!evSP(e)&&evBloque(e));
   const conHora=evs.filter(e=>recMin(e.time)!=null);
   const par=conHora.filter(evEsPartido).sort((a,b)=>recMin(a.time)-recMin(b.time))[0];
@@ -80463,7 +80466,7 @@ window.mcPinta=mcPinta;window.mcDatos=mcDatos;window.mcNivel=mcNivel;window.mcNi
    que no hacen falta tumbas.
    ═══════════════════════════════════════════════════════════════════════════ */
 const MUL_LS='bmnava_multas';
-const MUL_CFG0={margen:5,rpeFuera:true,video:45,preVideo:45,sinVideo:60,corte:'14:00',limTarde:'13:00',limDesc:'15:00',limRpe:'22:00',limRpePar:'24:00',envio:'08:00',fueraCuenta:true,minW:5,minR:3,tramos:'3:0.5;5:1;7:2;9:4;11:5',unRpe:'2026-10;2026-11',guti:2,gutiPaso:5,diaPaso:5,desde:'2026-10'};
+const MUL_CFG0={margen:5,rpeFuera:true,video:45,preVideo:45,sinVideo:60,corte:'14:00',limTarde:'13:00',limDesc:'15:00',limRpe:'22:00',limRpePar:'24:00',envio:'08:00',fueraCuenta:true,minW:5,minR:3,tramos:'3:0.5;5:1;7:2;9:4;11:5',unRpe:'2026-10;2026-11',guti:2,gutiPaso:5,diaPaso:5,desde:'2026-10',vac:'2026-12-24:2027-01-11'};
 const MUL_Q={w:'Wellness',p:'RPE de pista',g:'RPE de gimnasio'};
 const MUL_MOT={sel:'Estaba con la selección',entreno:'No entrenó',otro:'Lo mandó por otro medio',just:'Justificado',error:'Error del cuestionario o de la app',dato:'El dato de la app no es correcto',otros:'Otro motivo'};
 const MUL={S:null,t:undefined,ver:0,idx:null,memo:{},mA:null,mD:null,mM:null};
@@ -80478,6 +80481,14 @@ function mulMapas(){const S=mulLoad();if(!MUL.mA){MUL.mA={};MUL.mD={};MUL.mM={};
   S.aj.forEach(x=>{if(x&&x.id)MUL.mA[x.id]=x;});S.dias.forEach(x=>{if(x&&x.dk)MUL.mD[x.dk]=x;});S.meses.forEach(x=>{if(x&&x.mes)MUL.mM[x.mes]=x;});}return MUL;}
 function mulPersist(){const ok=lsGuardar(MUL_LS,mulLoad());MUL.S=null;MUL.memo={};try{mulLoad();}catch(e){}return ok;}
 function mulCfg(){const c=Object.assign({},MUL_CFG0),s=mulLoad().cfg||{};Object.keys(MUL_CFG0).forEach(k=>{if(s[k]!=null&&s[k]!=='')c[k]=typeof MUL_CFG0[k]==='number'?(+s[k]):s[k];});return c;}
+/* v1114 · VACACIONES · Daniel, 19/12/2026: del 24/12 al 11/1 los jugadores están de vacaciones y no se les pide ni wellness ni RPE.
+   Esos días no cuentan para las multas (ni para las de Guti), no restan fichas, no rompen la racha y no salen plazos, recordatorios
+   ni avisos. «desde:hasta;desde:hasta», los dos días incluidos; «-» = ninguna. Se cambia en Multas › Cómo se calcula */
+function mulVacs(){return String(mulCfg().vac||'').split(/[;\n]+/).map(x=>x.trim().split(/\s*:\s*/)).filter(x=>x.length===2&&/^\d{4}-\d{2}-\d{2}$/.test(x[0])&&/^\d{4}-\d{2}-\d{2}$/.test(x[1])&&x[0]<=x[1]).map(x=>({d:x[0],h:x[1]}));}
+function mulVac(dk){dk=String(dk||'').slice(0,10);return mulVacs().find(v=>dk>=v.d&&dk<=v.h)||null;}
+/* ¿toda la semana que empieza el lunes `lun` es de vacaciones? */
+function mulVacSem(lun){for(let i=0;i<7;i++)if(!mulVac(dkSumaDias(lun,i)))return false;return true;}
+window.mulVac=mulVac;window.mulVacs=mulVacs;window.mulVacSem=mulVacSem;
 function mulMin(t){if(t==null)return null;const m=/^(\d{1,2}):(\d{2})/.exec(String(t));return m?(+m[1])*60+(+m[2]):null;}
 /* v1029h · una hora de envío se lee como en un reloj (sin redondear el minuto) y, si cae en el minuto del plazo, con sus segundos: «11:30:28» y no «11:30» al lado de un plazo de las 11:30 */
 function mulHmT(t,lim){if(t==null||!isFinite(t))return '';if(lim!=null&&Math.floor(t+1e-9)===lim&&t>lim){const s=Math.round((t-lim)*60);return mulHm(lim)+':'+String(Math.min(59,s)).padStart(2,'0');}return mulHm(Math.floor(t+1e-9));}
@@ -80541,7 +80552,12 @@ function mulDia(dk){
   if(bl.pista||bl.gym)r=par?{lim:mulMin(C.limRpePar),txt:'Día de partido: antes de las 00:00'}:{lim:mulMin(C.limRpe),txt:'Día de entreno: antes de las '+C.limRpe};
   if(ov.wLim&&mulMin(ov.wLim)!=null){w=Object.assign({},w,{lim:mulMin(ov.wLim),txt:'Plazo puesto a mano: antes de las '+ov.wLim,mano:true,aviso:''});}
   if(ov.rLim&&mulMin(ov.rLim)!=null&&r.lim!=null){r=Object.assign({},r,{lim:mulMin(ov.rLim),txt:'Plazo puesto a mano: antes de las '+ov.rLim,mano:true});}
-  return {dk,par,bl,w,r,ov,evs};
+  /* v1114 · vacaciones: como un día marcado «no cuenta» a mano (lo que se marque «sí» a mano manda) */
+  const vac=mulVac(dk);let ovF=ov;
+  if(vac){ovF=Object.assign({},ov);if(ov.well!=='si')ovF.well='no';if(ov.rpe!=='si')ovF.rpe='no';
+    const tv='Vacaciones (del '+mulFecha(vac.d)+' al '+mulFecha(vac.h)+'): no se pide nada';
+    if(ovF.well==='no')w={lim:null,txt:tv};if(ovF.rpe==='no')r={lim:null,txt:tv};}
+  return {dk,par,bl,w,r,ov:ovF,evs,vac};
 }
 
 /* ── convocados del partido ── */
@@ -80568,12 +80584,12 @@ function mulMes(mes){
     const nW=(I.nW[dk]||new Set()).size,nP=(I.nR[dk+'|p']||new Set()).size,nG=(I.nR[dk+'|g']||new Set()).size;
     const esHoy=dk===hoy;
     /* ¿se mandó el cuestionario ese día? */
-    const wAuto=!(esHoy&&P.w.lim!=null&&ahora<P.w.lim)&&nW<C.minW;
+    const wAuto=!P.vac&&!(esHoy&&P.w.lim!=null&&ahora<P.w.lim)&&nW<C.minW;
     const wNo=ov.well==='no'||(ov.well!=='si'&&wAuto);
     const rPend=esHoy&&ahora<(P.r.lim||0);
     const rCuenta=b=>{if(!P.bl[b])return false;if(ov.rpe==='no')return false;if(ov.rpe==='si')return true;return rPend||(b==='pista'?nP:nG)>=C.minR;};
     const rp=rCuenta('pista'),rg=rCuenta('gym');
-    const rAuto=(P.bl.pista||P.bl.gym)&&!rPend&&ov.rpe!=='si'&&!((P.bl.pista&&nP>=C.minR)||(P.bl.gym&&nG>=C.minR));
+    const rAuto=!P.vac&&(P.bl.pista||P.bl.gym)&&!rPend&&ov.rpe!=='si'&&!((P.bl.pista&&nP>=C.minR)||(P.bl.gym&&nG>=C.minR));
     D[dk]={P,nW,nP,nG,wNo,wAuto,rNo:ov.rpe==='no'||rAuto,rAuto,esp:{w:0,p:0,g:0},ok:{w:0,p:0,g:0},f:{w:0,p:0,g:0}};
     if(wAuto&&ov.well!=='si')guti.push({dk,q:'w',txt:'Wellness del '+mulFecha(dk)+': lo mandaron '+nW});
     if(rAuto)guti.push({dk,q:'r',txt:'RPE del '+mulFecha(dk)+': lo mandaron '+Math.max(nP,nG)});
@@ -80895,6 +80911,9 @@ function mulReglas(){const C=mulCfg(),E=bmEsc,T=mulTramos();
     +'<h3 class="mul-h3">Tramos · por cada cuestionario del mes</h3>'
     +'<div class="mulr-tr">'+T.map((t,i)=>'<label class="mulr-f"><span>Desde</span><input type="number" min="1" step="1" data-mul-tr="d'+i+'" value="'+t[0]+'"></label><label class="mulr-f"><span>€ cada uno</span><input type="number" min="0" step="0.5" inputmode="decimal" data-mul-tr="p'+i+'" value="'+t[1]+'"></label>').join('')+'</div>'
     +'<p class="mulr-t">Por debajo del primer tramo, sin multa. Se paga cada cuestionario del mes al precio del tramo en el que acaba: 3 son 3 × 0,5 = 1,50 €; 9 son 9 × 4 = 36 €.</p>'
+    +'<h3 class="mul-h3">Vacaciones · no se pide nada</h3>'
+    +'<p class="mulr-t">Esos días no cuentan para las multas (tampoco las de Guti), no restan fichas, no rompen la racha de Mi carrera y no salen plazos, recordatorios ni avisos. Los dos días, incluidos.</p>'
+    +'<div class="mulr-tr">'+mulVacs().concat([{d:'',h:''}]).map((v,i)=>'<label class="mulr-f"><span>Del</span><input type="date" data-mul-vac="d'+i+'" value="'+v.d+'"></label><label class="mulr-f"><span>Al</span><input type="date" data-mul-vac="h'+i+'" value="'+v.h+'"></label>').join('')+'</div>'
     +'<h3 class="mul-h3">Las de Guti</h3>'
     +'<div class="mulr-g">'+num('guti','Por día sin mandar el cuestionario (€)',.5)+num('gutiPaso','Por pasar las multas tarde (€)',.5)+num('diaPaso','Pasarlas antes del día')+'</div>'
     +'<div class="mulr-a"><button type="button" class="btn" data-mul="cfg-ok">Guardar</button><button type="button" class="btn ghost" data-mul="cfg-x">Volver a la normativa</button></div></div>';
@@ -81011,6 +81030,8 @@ function mulCfgGuarda(){const box=document.querySelector('#bmh-mul-reglas');if(!
     if(v==='')return;if(typeof MUL_CFG0[k]==='number'){const nv=+v;if(isFinite(nv)&&nv>=0)nu[k]=nv;}else if(/^\d{1,2}:\d{2}$/.test(v))nu[k]=v;});
   const T=[];for(let i=0;i<20;i++){const d=box.querySelector('[data-mul-tr="d'+i+'"]'),p=box.querySelector('[data-mul-tr="p'+i+'"]');if(!d||!p)break;const dv=+String(d.value).replace(',','.'),pv=+String(p.value).replace(',','.');if(isFinite(dv)&&dv>0&&isFinite(pv)&&pv>=0)T.push(dv+':'+pv);}
   if(T.length)nu.tramos=T.join(';');
+  const V=[];for(let i=0;i<20;i++){const d=box.querySelector('[data-mul-vac="d'+i+'"]'),h=box.querySelector('[data-mul-vac="h'+i+'"]');if(!d||!h)break;const dv=String(d.value||''),hv=String(h.value||'')||dv;if(/^\d{4}-\d{2}-\d{2}$/.test(dv)&&/^\d{4}-\d{2}-\d{2}$/.test(hv))V.push(dv<=hv?dv+':'+hv:hv+':'+dv);}
+  nu.vac=V.length?V.join(';'):'-';
   const S=mulLoad(),antes=Object.assign({},S.cfg);
   const dif={};Object.keys(nu).forEach(k=>{if(String(nu[k])!==String(MUL_CFG0[k]))dif[k]=nu[k];});
   S.cfg=dif;if(!mulPersist()){toast('No se ha podido guardar');return;}
@@ -81831,6 +81852,8 @@ function misValDias(lun){const dom=dkSumaDias(lun,6),c={};const comp=new Set(((t
   return Object.keys(c).filter(d=>c[d]>=5).sort();}
 function misSemana(n,lun,desde){if(!desde){try{desde=fbCfg().desde;}catch(e){}}const k='mis|'+n+'|'+lun+'|'+(desde||'')+'|'+BM_DV+'|'+gmHoy();if(GM.memo[k])return GM.memo[k];
   const C=gmCfg(),hoy=gmHoy(),dom=dkSumaDias(lun,6),cerrada=dom<hoy,D=misDias(n,lun,desde),out=[];
+  if(window.mulVacSem&&mulVacSem(lun)){GM.memo[k]=out;return out;}
+  let libres=7;try{libres=[0,1,2,3,4,5,6].filter(i=>!mulVac(dkSumaDias(lun,i))).length;}catch(e){}
   const pasado=d=>!d.fut&&!d.nada;
   const pun=(req,ok,txt,sub,k)=>{const dd=D.filter(d=>pasado(d)&&d[req]),hech=dd.filter(d=>d[ok]).length,mal=dd.some(d=>!d[ok]&&!(d.hoy&&!d[req==='tP'?'p':'r']));
     if(!dd.length&&cerrada)return;out.push({k,txt,sub,hech,de:dd.length,st:mal?'mal':(cerrada?(dd.length?'ok':'nada'):'va'),f:C.mis});};
@@ -81838,7 +81861,7 @@ function misSemana(n,lun,desde){if(!desde){try{desde=fbCfg().desde;}catch(e){}}c
   pun('tR','rH','Todos tus RPE a tiempo','el de cada sesión, antes de la hora: uno tarde y no vale','rpe');
   /* la racha: el siguiente múltiplo de 7 desde la que tenía el lunes */
   const r0=misRacha(n,dkSumaDias(lun,-1)),X=(Math.floor(r0/7)+1)*7,rAhora=misRacha(n,cerrada?dom:hoy),reset=D.some(d=>pasado(d)&&((d.tP&&!d.p&&!d.hoy)||(d.tR&&!d.r&&!d.hoy)));
-  out.push({k:'racha',txt:'Llega a '+X+' días de racha',sub:'empezó la semana con '+r0+(r0===1?' día':' días')+'; ahora lleva '+rAhora,hech:Math.min(rAhora,X),de:X,st:rAhora>=X?'ok':(reset&&X-rAhora>7?'mal':(cerrada?'mal':'va')),f:C.mis});
+  if(libres>=7||X-r0<=libres)out.push({k:'racha',txt:'Llega a '+X+' días de racha',sub:'empezó la semana con '+r0+(r0===1?' día':' días')+'; ahora lleva '+rAhora,hech:Math.min(rAhora,X),de:X,st:rAhora>=X?'ok':(reset&&X-rAhora>7?'mal':(cerrada?'mal':'va')),f:C.mis});
   /* la valoración: sólo si esa semana hay valoración del equipo */
   const vd=misValDias(lun);if(vd.length){let mej=[];try{mej=fbCalc(n,fbCfg(),lun,dom).filter(x=>x.tipo==='mej');}catch(e){}
     const pasada=vd[vd.length-1]<hoy;out.push({k:'valor',txt:'Mejora una de tus marcas de la temporada',sub:'en la valoración del '+vd.map(fbFecha).join(' y del '),hech:mej.length?1:0,de:1,st:mej.length?'ok':(pasada&&cerrada?'mal':'va'),f:C.mis*2});}
@@ -81860,7 +81883,7 @@ function retoSemana(lun,desde){const k='reto|'+lun+'|'+(desde||'')+'|'+BM_DV+'|'
   const C=gmCfg(),hoy=gmHoy(),dom=dkSumaDias(lun,6),wk=Math.floor((dkToDate(lun)-dkToDate('2026-01-05'))/(7*864e5)),R=RETOS[((wk%3)+3)%3];
   const its=[];new Set([lun.slice(0,7),dom.slice(0,7)]).forEach(m=>{let M=null;try{M=mulMes(m);}catch(e){}(M&&M.L||[]).forEach(j=>j.items.forEach(i=>{if(i.dk>=lun&&i.dk<=dom&&(!desde||i.dk>=desde)&&i.man!=='quita'&&i.man!=='uno'&&R.todos(i))its.push(i);}));});
   const tot=its.length,ok=its.filter(R.f).length,pct=tot?Math.round(ok/tot*1000)/10:null,parts=[...new Set(its.map(i=>i.n))];
-  const o={k:R.k,txt:R.txt,sub:R.sub(C.retoObj),obj:C.retoObj,tot,ok,pct,parts,cerrada:dom<hoy,logrado:pct!=null&&pct>=C.retoObj,f:C.reto,lun,dom};
+  const o={k:R.k,txt:R.txt,sub:R.sub(C.retoObj),obj:C.retoObj,tot,ok,pct,parts,cerrada:dom<hoy,logrado:pct!=null&&pct>=C.retoObj,f:C.reto,lun,dom,vac:!!(window.mulVacSem&&mulVacSem(lun))};
   GM.memo[k]=o;return o;}
 function misPinta(n){const E=bmEsc,hoy=gmHoy(),portal=gmPortalOculta();
   if(!GM.lun||portal)GM.lun=misLunes(hoy);const lun=GM.lun,dom=dkSumaDias(lun,6),esta=lun===misLunes(hoy);
@@ -81875,10 +81898,10 @@ function misPinta(n){const E=bmEsc,hoy=gmHoy(),portal=gmPortalOculta();
     +'<div class="ms-rb"><i style="left:'+R.obj+'%"></i><u style="width:'+rp+'%"></u></div>'
     +'<div class="ms-rf">'+(R.logrado?(R.cerrada?'¡Conseguido! ':'Ahora mismo se consigue · ')+'+'+R.f+' fichas para cada uno de los '+R.parts.length+' que han contestado':'Si se consigue, +'+R.f+' fichas para cada uno de los que contesten')+'</div></div>';
   /* las semanas anteriores */
-  const hist=[];for(let i=1;i<=4;i++){const l=dkSumaDias(misLunes(hoy),-7*i),M=misSemana(n,l),r=retoSemana(l);hist.push('<div class="ms-hr"><span>Del '+fbFecha(l)+' al '+fbFecha(dkSumaDias(l,6))+'</span><b>'+M.filter(x=>x.st==='ok').length+' de '+M.length+'</b><em class="'+(r.logrado?'gm-ok':'gm-na')+'">'+(r.logrado?'Reto conseguido':'Reto sin conseguir')+'</em></div>');}
+  const hist=[];for(let i=1;i<=4;i++){const l=dkSumaDias(misLunes(hoy),-7*i),M=misSemana(n,l),r=retoSemana(l);hist.push('<div class="ms-hr"><span>Del '+fbFecha(l)+' al '+fbFecha(dkSumaDias(l,6))+'</span>'+(r.vac?'<b>Vacaciones</b><em class="gm-na">Sin misiones</em>':'<b>'+M.filter(x=>x.st==='ok').length+' de '+M.length+'</b><em class="'+(r.logrado?'gm-ok':'gm-na')+'">'+(r.logrado?'Reto conseguido':'Reto sin conseguir')+'</em>')+'</div>');}
   const nav=portal?'':'<div class="ms-nav"><button type="button" class="mck-arr" data-gm="ml:-7" aria-label="Semana anterior">'+mckSvg('izq')+'</button><b>'+(esta?'Esta semana':'Del '+fbFecha(lun)+' al '+fbFecha(dom))+'</b><button type="button" class="mck-arr" data-gm="ml:7" aria-label="Semana siguiente"'+(esta?' disabled':'')+'>'+mckSvg('der')+'</button></div>';
   return {sub:E(cvCorto(n))+' · '+(esta?'esta semana':'del '+fbFecha(lun)+' al '+fbFecha(dom)),
-    body:'<div class="ms">'+nav+'<h3 class="mck-h">Sus misiones</h3><div class="ms-g">'+tarj+'</div><h3 class="mck-h">El reto del vestuario</h3>'+reto+'<h3 class="mck-h">Las semanas anteriores</h3><div class="ms-hl">'+hist.join('')+'</div></div>',
+    body:'<div class="ms">'+nav+(R.vac?'<p class="rc-vac">Vacaciones: esta semana no se pide nada, así que no hay misiones ni reto del vestuario. La racha se queda como estaba.</p>':'<h3 class="mck-h">Sus misiones</h3><div class="ms-g">'+tarj+'</div><h3 class="mck-h">El reto del vestuario</h3>'+reto)+'<h3 class="mck-h">Las semanas anteriores</h3><div class="ms-hl">'+hist.join('')+'</div></div>',
     pie:'Las misiones se miran con las mismas reglas que los puntos de nivel: «a tiempo» es antes de la hora de la normativa, sin margen (un minuto tarde ya no vale), y los días fuera no cuentan. Dan fichas al cerrar la semana. «Tu reto» es la misión que más te ha costado en las 4 semanas anteriores (o la racha, si no fallas) y da '+gmCfg().mis+' fichas más. El reto del vestuario cambia cada semana.'};}
 
 /* ── LIGA POR PUESTOS y MVP ── */
@@ -83985,7 +84008,7 @@ function dpzHTML(n){const E=bmEsc;let A=null,M=null;const hoy=dkey(new Date()),m
       +'<span class="dpz-i">'+(x.k==='w'?'W':'R')+'</span><div class="dpz-q"><b>'+E(x.nom)+'</b><small>'+(x.lim!=null?'antes de las '+mulHm(x.lim):'sin hora')+(x.sub?' · '+E(x.sub):'')+'</small></div>'
       +'<div class="dpz-e"><b class="dpz-b">'+E(e.b)+'</b><small class="dpz-s">'+E(e.s)+'</small></div>'
       +(lk?'<a class="dpz-go" href="'+E(lk)+'" target="_blank" rel="noopener">Contestar</a>':'')+'</div>';};
-  const filas=A.q.length?A.q.map(fila).join(''):'<p class="dpz-nada">'+(A.sel?'Con la selección: hoy no te toca ninguno.':'Hoy no te toca ningún cuestionario.')+'</p>';
+  const filas=A.q.length?A.q.map(fila).join(''):'<p class="dpz-nada">'+(A.P&&A.P.vac?'Vacaciones hasta el '+E(mulFecha(A.P.vac.h))+': no se pide nada.':A.sel?'Con la selección: hoy no te toca ninguno.':'Hoy no te toca ningún cuestionario.')+'</p>';
   const mw=M&&M.w&&M.w.lim!=null?'<p class="dpz-man"><span><b>Mañana</b> · wellness antes de las '+mulHm(M.w.lim)+'</span><small>'+E(M.w.txt||'')+'</small></p>':'';
   return '<section class="dpz"><div class="dpz-h"><b>Hoy · '+(typeof MCK!=='undefined'&&MCK.portal?'tus':'sus')+' cuestionarios</b><small>Antes de la hora, sin margen: un minuto tarde ya no suma y resta '+C.penT+'; sin mandar, '+C.pen+'.</small>'+(typeof MCK!=='undefined'&&MCK.portal&&A.q.some(x=>x.t==null)?'<small>Si acabas de mandarlo, saldrá en la próxima actualización.</small>':'')+'</div>'+filas+mw+'</section>';}
 function dpzTick(){const now=dpMin();document.querySelectorAll('.dpz-r[data-dpz-dk]').forEach(r=>{const d=r.dataset,lim=d.dpzLim===''?null:+d.dpzLim,t=d.dpzT===''?null:+d.dpzT,p=(d.dpzP||'').split('|').map(Number);
@@ -85843,8 +85866,8 @@ window.etdHero=etdHero;window.etdLed=etdLed;window.etdDial=etdDial;window.etdPar
    ============================================================ */
 (function(){
 'use strict';
-/*BUILD:2026-12-19.2*/
-const VER_ACTUAL='2026-12-19.2';
+/*BUILD:2026-12-19.3*/
+const VER_ACTUAL='2026-12-19.3';
 window.__BUILD=VER_ACTUAL;
 /* v791 · La marca de ESTE archivo, leída de su propio texto. El 17/11/2026 se
    subió la versión cambiando VER_ACTUAL y no la marca de arriba: el servidor
