@@ -86084,8 +86084,8 @@ window.etdHero=etdHero;window.etdLed=etdLed;window.etdDial=etdDial;window.etdPar
    ============================================================ */
 (function(){
 'use strict';
-/*BUILD:2026-12-20.1*/
-const VER_ACTUAL='2026-12-20.1';
+/*BUILD:2026-12-20.2*/
+const VER_ACTUAL='2026-12-20.2';
 window.__BUILD=VER_ACTUAL;
 /* v791 · La marca de ESTE archivo, leída de su propio texto. El 17/11/2026 se
    subió la versión cambiando VER_ACTUAL y no la marca de arriba: el servidor
@@ -87361,7 +87361,26 @@ tr.haii-fuera td{color:var(--muted)}
    Se guarda en el aparato (`bmnava-dalt`, con guion: no se sincroniza). */
 (function(){
 const K='bmnava-dalt',H=193;
-const D={on:false,cache:new Map(),hojas:new WeakSet(),cambios:[],obs:null,pend:false};
+const D={on:false,cache:new Map(),hojas:new WeakSet(),cambios:[],obs:null,pend:false,catP:{},catC:{}};
+/* v1119 · César, 20/12/2026: «me cuestan el verde, rojo, marrón, azul, morado… los colores que me mandas en los
+   semáforos los distingo». Lo que confunde son los colores de tono parecido: los tipos de sesión (entreno azul,
+   fuerza morada, partido índigo) y los trece colores de los estados del jugador (amarillo, ámbar, turquesa, celeste,
+   marrón, lila, azules…). Con la simulación de Machado, entreno contra fuerza daba 3,4 y «no entrena» contra baja,
+   3,9. En el modo: los estados se agrupan por lo que significan, en los colores del semáforo que sí distingue
+   —disponible (petróleo), con cuidado (ámbar), fuera por lo físico (rojo) y otros motivos (gris)—, y el tipo de
+   sesión va en colores que se separan por la claridad: entreno celeste claro, fuerza verde azulado, partido el
+   índigo de siempre (12,3 como mínimo entre ellos y contra el semáforo). La palabra sigue al lado, como siempre. */
+const DCAT={
+  phy:{dolor:'var(--warn)',modif:'var(--warn)',readapt:'var(--warn)',noentto:'var(--bad)',enfermo:'var(--bad)',
+       seleccion:'#7b8494',filial:'#7b8494',cita:'#7b8494',tramite:'#7b8494',extranjeria:'#7b8494',personal:'#7b8494'},
+  cal:{entreno:'#88ccee',fuerza:'#44aa99'}};
+/* Colores sueltos con el mismo significado en otras piezas (la participación de los informes, las fases de Médico):
+   «readaptación o modificado» va con el ámbar del cuidado y «lesión o enfermedad», con el rojo. */
+const DHEX={'0ea5a4':'#e0a800','c2410c':'#e23b32'};
+function daltCat(on){
+  const ap=(obj,map,prop,store)=>{if(!obj)return;for(const k in map){if(!obj[k])continue;if(!(k in store))store[k]=obj[k][prop];obj[k][prop]=on?map[k]:store[k];}};
+  try{if(typeof PHYSTAT!=='undefined')ap(PHYSTAT,DCAT.phy,'c',D.catP);}catch(e){}
+  try{if(typeof CAL_TYPES!=='undefined')ap(CAL_TYPES,DCAT.cal,'col',D.catC);}catch(e){}}
 function daltOn(){return D.on;}
 function rgb2hls(r,g,b){const mx=Math.max(r,g,b),mn=Math.min(r,g,b),l=(mx+mn)/2;if(mx===mn)return[0,l,0];
   const d=mx-mn,s=l>0.5?d/(2-mx-mn):d/(mx+mn);let h;
@@ -87378,8 +87397,11 @@ function mapa(v){if(typeof v!=='string'||!v||(v.indexOf('#')<0&&!/rgb/i.test(v))
   const c=D.cache.get(v);if(c!==undefined)return c;
   const out=v.replace(RE,(m,hex,r,g,b,a)=>{
     if(hex){let x=hex;if(x.length<=4)x=x.split('').map(y=>y+y).join('');
+      const t=DHEX[x.slice(0,6).toLowerCase()];if(t)return t+(x.length===8?x.slice(6):'');
       const n=cambia(parseInt(x.slice(0,2),16)/255,parseInt(x.slice(2,4),16)/255,parseInt(x.slice(4,6),16)/255);
       return n?'#'+n.map(h2).join('')+(x.length===8?x.slice(6):''):m;}
+    const hx6=[r,g,b].map(z=>Math.round(+z).toString(16).padStart(2,'0')).join('');
+    if(DHEX[hx6]){const q=DHEX[hx6].slice(1);const t=[0,2,4].map(i=>parseInt(q.slice(i,i+2),16));return a!=null?'rgba('+t.join(', ')+', '+a+')':'rgb('+t.join(', ')+')';}
     const n=cambia(+r/255,+g/255,+b/255);if(!n)return m;
     const t=n.map(z=>Math.round(z*255));return a!=null?'rgba('+t.join(', ')+', '+a+')':'rgb('+t.join(', ')+')';});
   if(D.cache.size>4000)D.cache.clear();D.cache.set(v,out);return out;}
@@ -87409,15 +87431,22 @@ function daltArbol(raiz){if(!raiz||raiz.nodeType!==1)return;daltEl(raiz);try{rai
 function texto(c){return c?'Daltónicos':'Colores para daltónicos'+(D.on?': sí':'');}
 function boton(c){const on=D.on;return '<button type="button" class="dalt-btn" data-dalt-tog="'+(c?'c':'1')+'" aria-pressed="'+(on?'true':'false')+'" aria-label="Colores para daltónicos" title="Cambia el verde por un azul que no se confunde con el rojo. Sólo en este aparato."><i aria-hidden="true"></i><span class="dalt-t">'+texto(c)+'</span></button>';}
 function daltBotones(){
-  const e=document.getElementById('ent-body');
-  if(e&&e.firstElementChild&&!e.querySelector('.dalt-ent')){const d=document.createElement('div');d.className='dalt-ent';d.innerHTML=boton();e.insertBefore(d,e.firstChild);}
+  ['ent-body','inf-body'].forEach(id=>{const e=document.getElementById(id);
+    if(e&&e.firstElementChild&&!e.querySelector('.dalt-ent')){const d=document.createElement('div');d.className='dalt-ent';d.innerHTML=boton();e.insertBefore(d,e.firstChild);}});
   document.querySelectorAll('.bmit-bar').forEach(b=>{if(!b.querySelector('[data-dalt-tog]')){const t=document.createElement('span');t.innerHTML=boton(true);b.insertBefore(t.firstChild,b.lastElementChild);}});
   document.querySelectorAll('[data-dalt-tog]').forEach(b=>{const v=D.on?'true':'false';const t=texto(b.dataset.daltTog==='c'),sp=b.querySelector('.dalt-t');if(b.getAttribute('aria-pressed')!==v||(sp&&sp.textContent!==t)){b.setAttribute('aria-pressed',v);if(sp)sp.textContent=t;}});}
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-dalt-tog]');if(!b)return;e.preventDefault();daltPon(!D.on);},true);
 /* ── Encender y apagar ── */
 function daltRepinta(){
   try{const I=window.Chart&&Chart.instances;if(I)Object.values(I).forEach(c=>{try{c.draw();}catch(e){}});}catch(e){}
-  try{if(typeof rerenderCurrent==='function')rerenderCurrent();}catch(e){}}
+  /* los colores de los estados y las sesiones salen de PHYSTAT y CAL_TYPES al pintar: hay que volver a pintar */
+  try{if(typeof renderAll==='function')renderAll();}catch(e){}
+  try{if(typeof rerenderCurrent==='function')rerenderCurrent();}catch(e){}
+  const on=id=>{const v=document.getElementById(id);return v&&v.classList.contains('on');};
+  try{if(on('v-cal')&&typeof renderCalendar==='function')renderCalendar();}catch(e){}
+  try{if(on('v-ent')&&typeof entPinta==='function')entPinta();}catch(e){}
+  try{if(on('v-inf')&&typeof infxPinta==='function')infxPinta();}catch(e){}
+  try{if(on('v-estado')&&typeof renderAvail==='function')renderAvail();}catch(e){}}
 /* Con el modo apagado sólo se miran los nodos que entran (para poner el botón): los cambios de estilo
    que hacen las animaciones en cada fotograma no se vigilan. */
 function daltTras(){D.pend=false;if(D.on)daltHojas();daltBotones();}
@@ -87425,8 +87454,8 @@ function daltObs(){if(D.obs)D.obs.disconnect();
   D.obs=D.obs||new MutationObserver(ms=>{if(D.on){for(const m of ms){if(m.type==='attributes')daltEl(m.target);else m.addedNodes.forEach(n=>daltArbol(n));}}
     if(!D.pend){D.pend=true;requestAnimationFrame(()=>{if(D.pend)daltTras();});setTimeout(()=>{if(D.pend)daltTras();},400);}});
   D.obs.observe(document.documentElement,D.on?{subtree:true,childList:true,attributes:true,attributeFilter:ATR}:{subtree:true,childList:true});}
-function daltEnciende(){D.on=true;daltObs();document.documentElement.classList.add('bm-dalt');daltHojas();daltArbol(document.body);daltBotones();daltRepinta();}
-function daltApaga(){D.on=false;daltObs();document.documentElement.classList.remove('bm-dalt');
+function daltEnciende(){D.on=true;daltCat(true);daltObs();document.documentElement.classList.add('bm-dalt');daltHojas();daltArbol(document.body);daltBotones();daltRepinta();}
+function daltApaga(){D.on=false;daltCat(false);daltObs();document.documentElement.classList.remove('bm-dalt');
   for(let i=D.cambios.length-1;i>=0;i--){const[st,p,v,pr]=D.cambios[i];try{st.setProperty(p,v,pr);}catch(e){}}
   D.cambios=[];D.hojas=new WeakSet();D.cache.clear();
   document.querySelectorAll(SEL).forEach(el=>{const o=el.__daltO;if(!o)return;for(const a in o){if(el.getAttribute(a)===(el.__daltS||{})[a])el.setAttribute(a,o[a]);}el.__daltO=null;el.__daltS=null;});
