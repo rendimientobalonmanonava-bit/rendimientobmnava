@@ -10048,6 +10048,15 @@ window.conLaSeleccion=conLaSeleccion;
    existe: son dos poblaciones distintas. Con la media contando 0 en el bloque
    que un jugador no hizo se cumple media(pista)+media(gym)=media(total), así
    que la barra apilada suma exactamente lo que dice su etiqueta. */
+/* v1122 · día doble: el entreno y el partido del equipo por separado, para no enseñar un RPE ni unos minutos que mezclan
+   la activación de la mañana con el partido. `ua` sobre todo el grupo (para que sumen la del día); RPE y minutos, sobre
+   quien tiene esa parte (los minutos del partido, los jugados, sobre quien jugó). */
+function lbTeamDob(dk,all,ns){let dob=null;try{dob=lbDobleDia(dk);}catch(e){}if(!dob||!ns.length)return null;
+  const med=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:0,o={};
+  ['t','m'].forEach(q=>{const D=ns.map(n=>all[n].pista&&all[n].pista.dob?all[n].pista.dob[q]:null);
+    const con=D.filter(x=>x&&x.rpe!=null);
+    o[q]={ua:D.reduce((a,x)=>a+(x?x.ua:0),0)/ns.length,rpe:med(con.map(x=>+x.rpe)),dur:med(con.filter(x=>x.dur>0).map(x=>x.dur)),n:con.length};});
+  return o;}
 window.lbTeamDay=function(dk){
   const all=lbDayAll(dk);
   const ns=Object.keys(all).filter(n=>lbEntrenaConGrupo(n,dk));
@@ -10081,7 +10090,7 @@ window.lbTeamDay=function(dk){
     excluidos:Object.keys(all).filter(n=>!lbEntrenaConGrupo(n,dk)),
     /* ua se promedia sobre TODO el grupo (0 si no hizo ese bloque) para que sume;
        dur y rpe solo sobre quien lo hizo, que es lo que describen. */
-    pista:hayP?{ua:val('pista',x=>x.ua),uaSes:soloCon('pista',x=>x.ua),nb:soloN('pista'),dur:soloCon('pista',x=>x.dur),rpe:soloCon('pista',x=>x.rpe)}:null,
+    pista:hayP?{ua:val('pista',x=>x.ua),uaSes:soloCon('pista',x=>x.ua),nb:soloN('pista'),dur:soloCon('pista',x=>x.dur),rpe:soloCon('pista',x=>x.rpe),dob:lbTeamDob(dk,all,ns)}:null,
     gym:hayG?{ua:val('gym',x=>x.ua),uaSes:soloCon('gym',x=>x.ua),nb:soloN('gym'),dur:soloCon('gym',x=>x.dur),rpe:soloCon('gym',x=>x.rpe)}:null,
     /* v391 · La tecnificación la hacen unos pocos, así que su ua se promedia
        igual sobre TODO el grupo —0 para quien no fue— y la barra sigue sumando
@@ -20385,7 +20394,7 @@ function bieSemanas(){
    (`ultimasSesiones`), el pulso (`calZonasDia`) y el parte de esa mañana. */
 function bieSemTipoDatos(R){
   const med=a=>{const v=a.filter(x=>x!=null&&isFinite(x));return v.length?v.reduce((x,y)=>x+y,0)/v.length:null;};
-  const U={};try{(ultimasSesiones(9999)||[]).forEach(u=>{if(u&&u.dk)U[u.dk]=u.c?u.c.level:null;});}catch(e){}
+  const U={};try{(ultimasSesiones(9999)||[]).forEach(u=>{if(!u||!u.dk)return;const lv=u.c?u.c.level:null;if(!(u.dk in U)||(lv!=null&&(U[u.dk]==null||lv>U[u.dk])))U[u.dk]=lv;});}catch(e){}
   const WD={};(STATE.wellness||[]).forEach(w=>{if(w&&w.dk)(WD[w.dk]=WD[w.dk]||[]).push(w);});
   const cal=STATE.calendar||{};
   return MD_ORDEN.map(md=>{
@@ -24163,7 +24172,7 @@ function iswEquipo(R){
   let A=null;try{A=(ctaDatos(true)||[]).find(d=>d.dk===fin)||null;}catch(e){}
   let ps=[];try{ps=calPartidosDks();}catch(e){}
   let HI={};try{HI=haiIdx()||{};}catch(e){}
-  const U={};try{(ultimasSesiones(9999)||[]).forEach(u=>{if(u&&R.dks.indexOf(u.dk)>=0&&u.c&&u.c.level!=null&&u.c.level>=0)U[u.dk]=u.c.level;});}catch(e){}
+  const U={};try{(ultimasSesiones(9999)||[]).forEach(u=>{if(u&&R.dks.indexOf(u.dk)>=0&&u.c&&u.c.level!=null&&u.c.level>=0&&!(U[u.dk]>u.c.level))U[u.dk]=u.c.level;});}catch(e){}
   let real={};try{real=calRealMap();}catch(e){}
   const dias=R.dks.map(dk=>{
     const evs=((STATE.calendar||{})[dk]||[]).filter(e=>e&&!evSP(e));
@@ -38318,7 +38327,7 @@ function renderCargaResumen(){
      El nivel va además **escrito** al lado de la sesión: quien no distinga los
      tonos lo lee igual. */
   const nivDia={};
-  try{(ultimasSesiones(30)||[]).forEach(u=>{if(u&&u.dk&&u.c&&u.c.level!=null)nivDia[u.dk]=u.c.level;});}
+  try{(ultimasSesiones(30)||[]).forEach(u=>{if(u&&u.dk&&u.c&&u.c.level!=null&&!(nivDia[u.dk]>u.c.level))nivDia[u.dk]=u.c.level;});}
   catch(e){console.error('bmnava · nivel de sesión',e);}
   const nivTxt=n=>{const l=(LV[n]||[])[0]; return l?l.charAt(0)+l.slice(1).toLowerCase():'';};
 
@@ -38342,14 +38351,19 @@ function renderCargaResumen(){
   const bloquesDe=dk=>{
     let t=null;try{t=lbTeamDay(dk);}catch(e){return [];}
     if(!t)return [];
-    return BLQ.map(([k,lab])=>{const b=t[k];
+    const L=BLQ.map(([k,lab])=>{const b=t[k];
       return (b&&b.ua>0)?{lab,ua:b.ua,dur:b.dur,rpe:b.rpe,n:b.n}:null;}).filter(Boolean);
+    /* v1122 · día doble: el entreno y el partido, cada uno con su RPE y sus minutos (los del partido, los jugados) */
+    const D=t.pista&&t.pista.dob;
+    if(D){const i=L.findIndex(b=>b.lab==='Pista');const nu=[{lab:'Entreno',ua:D.t.ua,dur:D.t.dur,rpe:D.t.rpe,n:D.t.n},{lab:'Partido',ua:D.m.ua,dur:D.m.dur,rpe:D.m.rpe,n:D.m.n,jug:1}].filter(b=>b.ua>0);if(i>=0)L.splice(i,1,...nu);}
+    return L;
   };
 
   const uaEsc=(isFinite(uaMax)&&uaMax>0)?uaMax:mxCol(dias.map(d=>d.ua));
   const uaRef=(isFinite(uaProm)&&uaEsc>0)?uaProm/uaEsc:null;
   const f1=dias.slice().reverse().map(d=>{
-    const part=/partido|competi/i.test(d.tipo||'');
+    const dob=(()=>{try{return !!(window.lbDobleDia&&lbDobleDia(d.dk));}catch(e){return false;}})();
+    const part=dob||/partido|competi/i.test(d.tipo||'');
     const cab=(sub)=>`<span class="cg-d14-d"><b>${DIA[d.date.getDay()]} ${dmy(d.date)}</b>`
       +`${sub?`<em>${sub}</em>`:''}</span>`;
     /* v767 · la nota del equipo de ese día, debajo */
@@ -38364,7 +38378,7 @@ function renderCargaResumen(){
     const sub=[(md&&!/^[—–-]+$/.test(md))?esc(md):'',niv!=null?nivTxt(niv):''].filter(Boolean).join(' · ');
     return `<div class="cg-d14${part?' cg-r--p':''}${acFila(d.acwr)}" data-dk="${d.dk}">
       ${cab(sub)}
-      <span class="cg-d14-ses"><b>${esc(d.tipo||'Sesión')}</b>${d.n?`<em>${d.n} jug.</em>`:''}</span>
+      <span class="cg-d14-ses"><b>${esc(dob?'Entreno + partido':(d.tipo||'Sesión'))}</b>${d.n?`<em>${d.n} jug.</em>`:''}</span>
       <span class="cg-d14-bar${niv!=null?' cg-d14-bar--n'+niv:''}" style="--v:${v.toFixed(3)}">
         <i style="width:${(v*100).toFixed(1)}%"></i>${uaRef!=null?`<u style="left:${(uaRef*100).toFixed(1)}%"></u>`:''}
       </span>
@@ -38377,11 +38391,11 @@ function renderCargaResumen(){
           return `<span class="cg-d14-sb">
             <span class="cg-d14-sb-n">${b.lab}${b.n?`<em>${b.n} jug.</em>`:''}</span>
             <span class="cg-d14-sb-b"><i style="width:${(bv*100).toFixed(1)}%"></i></span>
-            <span class="cg-d14-sb-v"><b>${n0(b.ua)}</b> UA${b.dur>0?` · ${n0(b.dur)}′`:''}${b.rpe>0?` · RPE ${n1(b.rpe)}`:''}</span>
+            <span class="cg-d14-sb-v"><b>${n0(b.ua)}</b> UA${b.dur>0?` · ${n0(b.dur)}′${b.jug?' jugados':''}`:''}${b.rpe>0?` · RPE ${n1(b.rpe)}`:''}</span>
           </span>`;}).join('')+`</span>`;})()}
       <span class="cg-d14-det">
-        <span><em>Duración</em>${n0(d.dur)}′</span>
-        <span><em>RPE</em>${n1(d.rpe)}</span>
+        ${dob?'':`<span><em>Duración</em>${n0(d.dur)}′</span>
+        <span><em>RPE</em>${n1(d.rpe)}</span>`}
         <span><em>Monotonía</em>${n2(d.mono)}</span>
         <span><em>Fatiga</em>${n0(d.strain)}</span>
         <span><em>Aguda</em>${n0(d.aguda)}</span>
@@ -52371,7 +52385,9 @@ function calSemDia(dk,real){
         const ks=[...new Set((STATE.hr||[]).filter(r=>r&&r.dk===dk).map(hrKey))];
         const k=ks[0];
         const rs=(STATE.hr||[]).filter(r=>r&&r.dk===dk&&(!k||hrKey(r)===k));
-        const c=classifySession(rs,k,dk);
+        let c=classifySession(rs,k,dk);
+        /* v1122 · día doble: el día lo describe su sesión más dura (casi siempre el partido), no la activación de la mañana */
+        try{if(window.lbDobleDia&&lbDobleDia(dk)){const cm=classifySession([],dk+'|Partido',dk);if(cm&&cm.level!=null&&(!c||c.level==null||cm.level>=c.level))c=cm;}}catch(e){}
         if(c){
           if(c.level!=null)o.lv=c.level+1;
           if(c.meta){if(c.meta.rpe!=null&&isFinite(c.meta.rpe))o.rpe=c.meta.rpe;
@@ -86097,8 +86113,8 @@ window.etdHero=etdHero;window.etdLed=etdLed;window.etdDial=etdDial;window.etdPar
    ============================================================ */
 (function(){
 'use strict';
-/*BUILD:2026-12-20.4*/
-const VER_ACTUAL='2026-12-20.4';
+/*BUILD:2026-12-20.5*/
+const VER_ACTUAL='2026-12-20.5';
 window.__BUILD=VER_ACTUAL;
 /* v791 · La marca de ESTE archivo, leída de su propio texto. El 17/11/2026 se
    subió la versión cambiando VER_ACTUAL y no la marca de arriba: el servidor
