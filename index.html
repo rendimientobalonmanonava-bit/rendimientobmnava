@@ -9822,6 +9822,19 @@ function lbDobleDia(dk){let evs=[];try{evs=((STATE.calendar||{})[dk]||[]).filter
 function lbTsMin(r,dk){const m=/(\d{1,2})\/(\d{1,2})\/(\d{4})\D+(\d{1,2}):(\d{2})/.exec(String(r&&r.ts||''));if(!m)return null;
   const d=m[3]+'-'+String(m[2]).padStart(2,'0')+'-'+String(m[1]).padStart(2,'0'),t=(+m[4])*60+(+m[5]);return d>dk?1440+t:(d<dk?-1:t);}
 function lbParteDe(r){return LB_PARTE.get(r)||null;}
+/* v1121 · Daniel, 20/12/2026, tras el día doble del 19/12: diez de los dieciséis sólo mandaron el RPE del partido, y como
+   nadie los había convocado al entreno de la mañana, esa sesión les contaba 0 y el día salía por debajo de lo programado.
+   En un día doble el entreno es del equipo: se le estima (la media del equipo en ese entreno, con su sesgo, como siempre)
+   a quien estuvo ese día —mandó algún cuestionario de pista o está en el acta de Handball AI— y no estaba fuera, con su
+   selección ni con «no entrena» o «sólo gimnasio» en su plan. Lo marcado a mano en la convocatoria manda: desconvocarlo
+   lo quita. Los minutos del partido no se tocan: siguen siendo los del acta o los apuntados a cada uno. */
+function lbDobleEnt(dk,n,d){
+  try{const m=asistGet()[dk],k=asistKey(n,'pista');if(m&&m[k]!==undefined)return !!m[k];}catch(e){}
+  try{const ev=effectiveStatus(n,dk),st=ev&&ev.status;if(st&&(st==='seleccion'||NOAV_ST.indexOf(st)>=0))return false;}catch(e){}
+  try{const a=calAjDe(dk,n);if(a==='no'||a==='gym')return false;}catch(e){}
+  if(d&&d.pista&&d.pista.length)return true;
+  try{if(window.haiMinDe&&haiMinDe(dk,n)!=null)return true;}catch(e){}
+  return false;}
 window.lbDobleDia=lbDobleDia;window.lbParteDe=lbParteDe;
 /* v213 · ¿existe este bloque (pista/gym) ese día? Se usa tanto para decidir si
    toca imputar como, desde fuera del módulo, para saber si mostrar el botón
@@ -9955,7 +9968,7 @@ function lbDayAll(dk){
       const bi=bias[n]&&bias[n].fiable?bias[n].b:0;
       const sd=(window.sessDurGet?sessDurGet():(STATE.sessDur||{}))[dk]||{};
       let rT=wavg(tR),eT=false;
-      if(rT==null||!(rT>0)){rT=null;if(teamPT!=null&&(window.asistHas?asistHas(dk,'pista',n):true)){rT=Math.max(1,Math.min(10,teamPT+bi));eT=true;}}
+      if(rT==null||!(rT>0)){rT=null;if(teamPT!=null&&lbDobleEnt(dk,n,d)){rT=Math.max(1,Math.min(10,teamPT+bi));eT=true;}}
       const dT=(sd.__pista!=null&&sd.__pista!=='')?+sd.__pista:dob.tPlan;
       const hm=window.haiMinDe?haiMinDe(dk,n):null,ind=sd[n+'::pista'];
       const dM=hm!=null?hm:((ind!=null&&ind!=='')?+ind:null);
@@ -86084,8 +86097,8 @@ window.etdHero=etdHero;window.etdLed=etdLed;window.etdDial=etdDial;window.etdPar
    ============================================================ */
 (function(){
 'use strict';
-/*BUILD:2026-12-20.3*/
-const VER_ACTUAL='2026-12-20.3';
+/*BUILD:2026-12-20.4*/
+const VER_ACTUAL='2026-12-20.4';
 window.__BUILD=VER_ACTUAL;
 /* v791 · La marca de ESTE archivo, leída de su propio texto. El 17/11/2026 se
    subió la versión cambiando VER_ACTUAL y no la marca de arriba: el servidor
