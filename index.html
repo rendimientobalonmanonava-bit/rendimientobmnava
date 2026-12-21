@@ -69409,6 +69409,12 @@ html.ptl #mcz-box.mck .ft-hero{background:radial-gradient(420px 200px at 0% 0%,r
 html.ptl #mcz-box.mck .ft-hh small{font-size:13px;font-weight:600;color:#f3cd6e}
 html.ptl #mcz-box.mck .ft-hh b{font-size:48px}
 </style>
+<style id="bm-v1126">
+/* v1126 · fotos de cuerpo entero con poses distintas (brazos abiertos, más anchas): se ven enteras, sin cortar la cabeza ni los brazos */
+#mcz-box .js-cf img{left:0;right:0;top:6%;bottom:0;width:100%;height:94%;transform:none;object-fit:contain;object-position:50% 100%}
+.vp-tor:not(.vp-tor--c){max-width:100%;object-fit:contain;object-position:50% 100%}
+.jsx-ph{max-width:860px;object-fit:contain;object-position:0 100%}
+</style>
 <style id="bm-v1125">
 /* v1125 · Mis partidos, Mi entreno y el botón de «Tu año» (también en el portal) */
 .mp{display:flex;flex-direction:column;gap:14px}
@@ -80735,11 +80741,19 @@ function mcAjusta(){
   e.style.marginLeft=Math.max(0,(ancho-W*s)/2).toFixed(0)+'px';
 }
 function mcNombreArchivo(n,h){return 'mi_carrera_'+String(n).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]+/g,'_')+'_'+h+'.png';}
+/* v1126 · encajar una foto dentro de su caja sin deformarla ni recortarla, con su tamaño escrito:
+   html2canvas no respeta object-fit, y con las poses anchas la foto salía estirada o cortada en la imagen */
+function mcEncaja(im,bw,bh){const nw=im.naturalWidth,nh=im.naturalHeight;if(!nw||!nh||!bw||!bh)return null;let w=bw,h=bw*nh/nw;if(h>bh){h=bh;w=bh*nw/nh;}return {w:Math.round(w),h:Math.round(h)};}
+function mcEncajaTorsos(root){
+  root.querySelectorAll('img.mca-foto').forEach(im=>{const L=im.offsetLeft,T=im.offsetTop,W=im.offsetWidth,H=im.offsetHeight,f=mcEncaja(im,W,H);if(!f)return;
+    Object.assign(im.style,{left:Math.round(L+(W-f.w)/2)+'px',top:(T+H-f.h)+'px',width:f.w+'px',height:f.h+'px',objectFit:'fill'});});
+  root.querySelectorAll('img.jsx-ph').forEach(im=>{const f=mcEncaja(im,860,1080);if(!f)return;Object.assign(im.style,{left:'120px',top:(330+1080-f.h)+'px',width:f.w+'px',height:f.h+'px',maxWidth:'none',objectFit:'fill'});});
+  root.querySelectorAll('img.vp-tor:not(.vp-tor--c)').forEach(im=>{const p=im.parentElement;if(!p)return;const f=mcEncaja(im,p.clientWidth,p.clientHeight);if(!f)return;Object.assign(im.style,{width:f.w+'px',height:f.h+'px',maxWidth:'none',objectFit:'fill'});});}
 function mcMonta(D,hoja){const H=MC_HOJAS.find(h=>h[0]===hoja);const host=document.createElement('div');host.className='cvd-host';
   host.innerHTML=H[4](D).replace('class="mcz-doc','id="mcz-exp" class="mcz-doc');document.body.appendChild(host);
   const imgs=[...host.querySelectorAll('img')].map(i=>i.complete?Promise.resolve():new Promise(r=>{i.onload=i.onerror=r;setTimeout(r,3000);}));
   const fn=(document.fonts&&document.fonts.load)?Promise.all((window.mcFuentes?mcFuentes():['900 40px "Big Shoulders Display"','400 14px Archivo']).map(f=>document.fonts.load(f))).catch(()=>{}):Promise.resolve();
-  return Promise.all(imgs.concat([fn])).then(()=>host);}
+  return Promise.all(imgs.concat([fn])).then(()=>{try{mcEncajaTorsos(host);}catch(e){}return host;});}
 function mcExportaPNG(){const D=MC.D;if(!D)return;const hoja=MC.hoja;
   mcMonta(D,hoja).then(host=>{const fin=()=>{try{host.remove();}catch(e){}};
     return Promise.resolve(exportNodePNG('mcz-exp',mcNombreArchivo(D.n,hoja),{bg:'#0c0e15'})).then(fin,fin);});}
@@ -82049,7 +82063,7 @@ async function rcImagen(i){const r=rcTodos()[i];if(!r)return;
   try{await Promise.all([...host.querySelectorAll('img')].map(im=>im.complete?null:new Promise(res=>{im.onload=im.onerror=res;setTimeout(res,4000);})));
     if(document.fonts&&document.fonts.load){try{await Promise.all(mcFuentes().map(f=>document.fonts.load(f)));}catch(e){}}
     const ph=host.querySelector('.rcx-ph');
-    if(ph){if(ph.naturalWidth){const H=+ph.dataset.h,w=Math.round(ph.naturalWidth*H/ph.naturalHeight);ph.style.height=H+'px';ph.style.width=w+'px';ph.style.left=Math.round(+ph.dataset.cx-w/2)+'px';ph.style.top=(+ph.dataset.bot-H)+'px';}else ph.remove();}
+    if(ph){if(ph.naturalWidth){let H=+ph.dataset.h,w=Math.round(ph.naturalWidth*H/ph.naturalHeight);if(w>600){w=600;H=Math.round(w*ph.naturalHeight/ph.naturalWidth);}ph.style.height=H+'px';ph.style.width=w+'px';ph.style.left=Math.round(+ph.dataset.cx-w/2)+'px';ph.style.top=(+ph.dataset.bot-H)+'px';}else ph.remove();}
     /* cada imagen con su tamaño escrito: en la copia de la exportación un ancho automático puede quedarse a cero */
     host.querySelectorAll('img:not(.rcx-ph)').forEach(im=>{const w=im.offsetWidth,h=im.offsetHeight;if(w&&h){im.style.width=w+'px';im.style.height=h+'px';}});
     await Promise.resolve(exportNodePNG('rcx-exp',mcNombreArchivo(r.n,'record_'+r.k),{bg:'#0c0e15'}));}
@@ -82722,7 +82736,8 @@ async function jsImagen(lun){const S=lun?jsSemana(lun):jsUltimo();if(!S||!S.gan)
   const host=document.createElement('div');host.id='jsx-exp';host.className='jsx-host';host.innerHTML=jsLaminaHTML(S);document.body.appendChild(host);
   try{if(window.mcFuentes&&document.fonts)await Promise.all(mcFuentes().map(f=>document.fonts.load(f))).catch(()=>{});
     await Promise.all([...host.querySelectorAll('img')].map(im=>im.complete?null:new Promise(r=>{im.onload=im.onerror=r;})));
-    host.querySelectorAll('img').forEach(im=>{const w=im.offsetWidth,h=im.offsetHeight;if(w&&h){im.style.width=w+'px';im.style.height=h+'px';}});
+    try{mcEncajaTorsos(host);}catch(e){}
+    host.querySelectorAll('img:not(.jsx-ph)').forEach(im=>{const w=im.offsetWidth,h=im.offsetHeight;if(w&&h){im.style.width=w+'px';im.style.height=h+'px';}});
     await Promise.resolve(exportNodePNG('jsx-exp','jugador_de_la_semana_'+S.dom+'.png',{bg:'#0b0d12'}));}
   finally{setTimeout(()=>{try{host.remove();}catch(e){}},400);}}
 
@@ -83820,7 +83835,8 @@ function stLamina(conId){const E=bmEsc,mil=v=>window.crMil?crMil(v):String(v),C=
     +'<div class="vp-pie">Fichas: lo que tiene cada uno ahora · cada uno ve lo suyo en su enlace</div></div>';}
 async function stImagen(){const host=document.createElement('div');host.className='rcx-host';host.innerHTML=stLamina(true);document.body.appendChild(host);
   try{try{if(window.mcFuentes&&document.fonts)await Promise.all(mcFuentes().map(f=>document.fonts.load(f))).catch(()=>{});}catch(e){}await Promise.all([...host.querySelectorAll('img')].map(im=>im.complete?null:new Promise(r=>{im.onload=im.onerror=r;setTimeout(r,4000);})));
-    host.querySelectorAll('img').forEach(im=>{const w=im.offsetWidth,h=im.offsetHeight;if(w&&h){im.style.width=w+'px';im.style.height=h+'px';}});
+    try{mcEncajaTorsos(host);}catch(e){}
+    host.querySelectorAll('img:not(.vp-tor)').forEach(im=>{const w=im.offsetWidth,h=im.offsetHeight;if(w&&h){im.style.width=w+'px';im.style.height=h+'px';}});
     await Promise.resolve(exportNodePNG('ptsx-exp','puntos_semana_'+stLun()+'.png',{bg:'#0c0e15'}));}
   finally{setTimeout(()=>{try{host.remove();}catch(e){}},400);}}
 
@@ -86358,8 +86374,8 @@ window.mpDatos=mpDatos;window.snWrapped=snWrapped;
    ============================================================ */
 (function(){
 'use strict';
-/*BUILD:2026-12-21.6*/
-const VER_ACTUAL='2026-12-21.6';
+/*BUILD:2026-12-21.7*/
+const VER_ACTUAL='2026-12-21.7';
 window.__BUILD=VER_ACTUAL;
 /* v791 · La marca de ESTE archivo, leída de su propio texto. El 17/11/2026 se
    subió la versión cambiando VER_ACTUAL y no la marca de arriba: el servidor
