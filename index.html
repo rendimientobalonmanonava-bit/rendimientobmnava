@@ -79698,6 +79698,9 @@ const MC_SUBE='#f1d58f',MC_BAJA='#8e9ab3';
 const MC_TORSO={'Pablo Herranz García':'png','Alex Ugalde':'webp','Alfredo Otero':'webp','Baptiste Audiffred':'webp','Brais González Blanco':'webp',
   'David Roca':'webp','Dzmitry Patotski':'webp','Eduardo Cadarso':'webp','Javier Carrión Ortiz':'webp','Josu Arzoz Azofra':'webp',
   'Maiko Vázquez':'webp','Marcos Da Silva':'webp','Mateus M. Buda':'webp','Óscar Marugán Villagrán':'webp','Pancho Ahumada Collado':'webp','Paulo Moreno':'webp'};
+/* v1126 · cuántas fotos de cuerpo entero tiene cada uno además de la de siempre («<nombre> 2.webp», «3»…).
+   La escribe tools/torsos.py (fuera del repositorio) con las fotos de la carpeta de Marketing. */
+const MC_TORSO_MAS={"Baptiste Audiffred":4,"David Roca":2,"Maiko Vázquez":1,"Marcos Da Silva":3,"Mateus M. Buda":3,"Pancho Ahumada Collado":4};
 /* v1024 · el cuerpo (masa muscular y grasa) se enseña pero no cuenta en la media de momento:
    Daniel quiere hacerlo con el nutricionista, que tiene objetivos con cada uno, y mientras
    tanto no puede penalizar la carta. Para que vuelva a contar, quitarlo de aquí. */
@@ -79872,8 +79875,21 @@ function mcFotos(n){
   if(/^data:image\/svg/.test(c))c='';
   const v=(typeof PH_VER!=='undefined'?'?v='+PH_VER:''),ext=MC_TORSO[n];
   const base=String(n).normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/\./g,'').replace(/\s+/g,' ').trim();
-  return {cara:c,torso:ext?'fotos/torso/'+encodeURIComponent(base)+'.'+ext+v:''};
+  /* v1126 · varias fotos de cuerpo entero por jugador: la de siempre y «<nombre> 2.webp», «3»…; cambia cada día */
+  const torsos=ext?['fotos/torso/'+encodeURIComponent(base)+'.'+ext+v]:[];
+  for(let k=2;k<2+(MC_TORSO_MAS[n]||0);k++)torsos.push('fotos/torso/'+encodeURIComponent(base+' '+k)+'.webp'+v);
+  return {cara:c,torso:mcTorsoDe(torsos,n,''),torsos};
 }
+/* qué foto toca: cambia cada día, y cada pantalla (ctx) saca otra postura el mismo día */
+/* cada pantalla con su postura: así Inicio, Atributos y el jugador de la semana no repiten la misma foto el mismo día */
+const TORSO_CTX={inicio:1,atributos:2,jsem:3,puntos:4,record:5,cartas:6,tele:7,cara:8,elige:9};
+function mcTorsoH(s){let h=0;s=String(s||'');for(let i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))>>>0;return h;}
+function mcTorsoDe(L,n,ctx){if(!L||!L.length)return '';if(L.length===1)return L[0];
+  const d=new Date(),dia=Math.floor(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/864e5);
+  return L[(dia+mcTorsoH(n)+(ctx?(TORSO_CTX[ctx]||mcTorsoH(ctx)%L.length+1):0))%L.length];}
+/* la foto de cuerpo entero de un jugador en una pantalla; '' si no tiene */
+function mcTorso(D,ctx){if(!D||!D.fot)return '';const L=D.fot.torsos;return L&&L.length?mcTorsoDe(L,D.n||'',ctx):(D.fot.torso||'');}
+window.mcTorso=mcTorso;window.mcTorsoDe=mcTorsoDe;
 function mcDatos(n){
   const pl=(STATE.players||{})[n];if(!pl)return null;
   const B=mcBase(),fin=B.fin,st=testStats();
@@ -80130,8 +80146,8 @@ function mcHojaCarta(D){
 
 /* ---------- Atributos (1600 × 1131, la proporción de un A4 apaisado) ---------- */
 function mcHojaAtributos(D){
-  const E=bmEsc,torso=!!D.fot.torso;
-  const foto=torso?'<img class="mca-foto mca-foto--torso" src="'+E(D.fot.torso)+'" alt="">':D.fot.cara?'<img class="mca-foto" src="'+E(D.fot.cara)+'" alt="">':'<div class="mca-ini">'+E((D.nom[0]||'')+(D.ape[0]||''))+'</div>';
+  const E=bmEsc,tsrc=mcTorso(D,'atributos'),torso=!!tsrc;
+  const foto=torso?'<img class="mca-foto mca-foto--torso" src="'+E(tsrc)+'" alt="">':D.fot.cara?'<img class="mca-foto" src="'+E(D.fot.cara)+'" alt="">':'<div class="mca-ini">'+E((D.nom[0]||'')+(D.ape[0]||''))+'</div>';
   const sub=[D.pos||'',D.dor!==''?'dorsal '+D.dor:''].filter(Boolean).join(' · ');
   return '<div class="mcz-doc mcz-a">'
    +'<svg class="mca-bg" viewBox="0 0 1600 1131" aria-hidden="true"><polygon points="720,76 1030,76 880,1131 570,1131" fill="#5c1424" fill-opacity=".8"/><polygon points="1042,76 1052,76 902,1131 892,1131" fill="#d9b45f" fill-opacity=".5"/></svg>'
@@ -82008,7 +82024,7 @@ function rcPinta(){
 /* la imagen de un récord (1080 × 1350, para mandar al jugador o al grupo) */
 function rcLaminaHTML(r,D){const E=bmEsc,club=rcEsClub(r),f=rcFichas(r);
   const sp=String(r.n).trim().split(/\s+/),nom=D?D.nom:sp[0],ape=D?(D.ape||D.nom):(sp[1]||sp[0]);
-  const fot=D&&D.fot||{},src=fot.torso||fot.cara||'',H=fot.torso?900:560;
+  const fot=D&&D.fot||{},src=mcTorso(D,'record')||fot.cara||'',H=fot.torso?900:560;
   const q=r.dk.split('-'),fecha=(+q[2])+' de '+MC_MES[+q[1]-1]+' de '+q[0];
   let hp='';try{hp=bmHpSrc(true)||window.__LOGO_HP__||'';}catch(e){}
   const gid=mcUid('rg'),fid=mcUid('rf');
@@ -82682,7 +82698,7 @@ function jsBloque(n,lun){const E=bmEsc,C=fbCfg(),hoy=g2Hoy(),l0=fbLunes(hoy);lun
   const fila=x=>'<div class="js-r'+(x.n===n?' js-r--yo':'')+'"><span class="js-p">'+x.i+'</span>'+g2Cara(x.n,'rc-av--s')+'<b>'+E(g2Nom(x.n))+'</b><em>'+(x.net>0?'+':x.net<0?'−':'')+Math.abs(x.net)+'</em></div>';
   const pos=L=>L.map((x,i)=>Object.assign({i:i+1},x));
   let h='<h3 class="mck-h">El jugador de la semana</h3><div class="js-w">';
-  if(U&&U.gan){const g=U.gan,D=gmD(g.n),src=D&&D.fot?(D.fot.torso||D.fot.cara):'';
+  if(U&&U.gan){const g=U.gan,D=gmD(g.n),src=D&&D.fot?(mcTorso(D,'jsem')||D.fot.cara):'';
     h+='<div class="js-c"><div class="js-cf">'+(src?'<img src="'+E(src)+'" alt="">':'')+'</div><div class="js-ct"><small>'+(esta?'La semana pasada · ':'')+'Del '+E(fbFecha(U.ini))+' al '+E(fbFecha(U.dom))+'</small><b>'+E(D?D.nom:'')+'</b><strong>'+E(D?(D.ape||D.nom):g.n)+'</strong>'
       +'<div class="js-cs"><span><b>+'+g.net+'</b><small>fichas en la semana</small></span><span><b>'+g.racha+'</b><small>días de racha</small></span><span><b>'+g.mis+'</b><small>misiones</small></span><span><b>'+g.mej+'</b><small>mejoras</small></span></div>'
       +'<p class="js-pr">Se lleva '+C.jsem+' créditos para sus cartas del futbito</p>'
@@ -82693,7 +82709,7 @@ function jsBloque(n,lun){const E=bmEsc,C=fbCfg(),hoy=g2Hoy(),l0=fbLunes(hoy);lun
     +(esta&&U&&U.gan?'<h4>La semana pasada</h4>'+pos(U.L).slice(0,3).map(fila).join(''):'')+'</div></div>';
   return h;}
 /* la lámina para el grupo (1080 × 1920) */
-function jsLaminaHTML(S){const E=bmEsc,g=S.gan,D=gmD(g.n)||{nom:g.n,ape:'',fot:{}},src=D.fot?(D.fot.torso||D.fot.cara):'';let hp='';try{hp=bmHpSrc(true)||window.__LOGO_HP__||'';}catch(e){}
+function jsLaminaHTML(S){const E=bmEsc,g=S.gan,D=gmD(g.n)||{nom:g.n,ape:'',fot:{}},src=D.fot?(mcTorso(D,'jsem')||D.fot.cara):'';let hp='';try{hp=bmHpSrc(true)||window.__LOGO_HP__||'';}catch(e){}
   const pod=S.L.slice(1,3).filter(x=>x.net>0);
   return '<div class="jsx"><div class="jsx-glow"></div><div class="jsx-dor">'+E(D.dor||'')+'</div>'
     +(src?'<img class="jsx-ph" src="'+E(src)+'" alt="">':'')+'<div class="jsx-fade"></div>'
@@ -82893,7 +82909,7 @@ function tvLaminas(){const E=bmEsc,C=fbCfg(),T=fbTodos(),tot=fbBote(T),hay=tot>0
   S.push('<div class="tv-s tv-s--bote"><small>El vestuario · Mi carrera</small><h2>El futbito</h2><div class="tv-b"><div><b>'+tot+'</b><span>fichas en el bote</span></div><div><b>'+(hay?hay:(C.precio-(tot>0?tot%C.precio:tot)))+'</b><span>'+(hay?(hay===1?'futbito ya':'futbitos ya'):'fichas para el próximo')+'</span></div></div>'
     +'<div class="tv-pr"><i style="width:'+pct+'%"></i></div><p>'+(dias.length?'Días en que se puede: '+dias.map(d=>E(fbDiaTxt(d))).join(' · '):'Nunca el día de partido ni el anterior')+'</p>'+tvMovs(cara)+'</div>');
   try{const x=window.crTvLamina?crTvLamina(cara):'';if(x)S.push(x);}catch(e){console.error('bmnava · tele · equipos',e);}
-  const U=jsUltimo();if(U&&U.gan){const D=gmD(U.gan.n)||{},src=D.fot?(D.fot.torso||D.fot.cara):'';
+  const U=jsUltimo();if(U&&U.gan){const D=gmD(U.gan.n)||{},src=D.fot?(mcTorso(D,'jsem')||D.fot.cara):'';
     S.push('<div class="tv-s tv-s--js">'+(src?'<img class="tv-jsf" src="'+E(src)+'" alt="">':'')+'<div class="tv-jst"><small>Del '+E(fbFecha(U.ini))+' al '+E(fbFecha(U.dom))+'</small><h2>Jugador de la semana</h2><b>'+E(D.nom||'')+'</b><strong>'+E(D.ape||U.gan.n)+'</strong><p>+'+U.gan.net+' fichas · '+U.gan.racha+' días de racha · '+U.gan.mis+' misiones</p></div></div>');}
   const top=T.slice(0,10);
   S.push('<div class="tv-s"><small>Las fichas de cada uno</small><h2>La clasificación</h2><div class="tv-l">'+top.map((j,i)=>'<div class="tv-r"><span>'+(i+1)+'</span>'+cara(j.n,'tv-av')+'<b>'+E(g2Nom(j.n))+'</b><em'+(j.saldo<0?' class="tv-neg"':'')+'>'+(j.saldo<0?'−'+(-j.saldo):j.saldo)+'</em></div>').join('')+'</div></div>');
@@ -83296,7 +83312,7 @@ async function crExporta(id,html,nombre,bg){const host=document.createElement('d
     host.querySelectorAll('img').forEach(im=>{const w=im.offsetWidth,h=im.offsetHeight;if(w&&h){im.style.width=w+'px';im.style.height=h+'px';}});
     await Promise.resolve(exportNodePNG(id,nombre,{bg:bg||'#08090d'}));}
   finally{setTimeout(()=>{try{host.remove();}catch(e){}},400);}}
-function crFoto(n){const D=(()=>{try{return gmD(n);}catch(e){return null;}})(),src=D&&D.fot?(D.fot.torso||D.fot.cara):'';return {D,src};}
+function crFoto(n,ctx){const D=(()=>{try{return gmD(n);}catch(e){return null;}})(),src=D&&D.fot?(mcTorso(D,ctx||'cartas')||D.fot.cara):'';return {D,src};}
 function crCaraImg(n){const E=bmEsc,{D}=crFoto(n),c=D&&D.fot&&D.fot.cara;return c?'<img src="'+E(c)+'" alt="">':'<i>'+E(crNom(n).slice(0,2))+'</i>';}
 /* la carta de un equipo para un futbito (1080 × 1350) */
 function cfLaminaCarta(x){const E=bmEsc,c=cfDe(x.c),hp=crHpSrc(),cj=fbCanjes().find(q=>q.id===x.cj);
@@ -83755,7 +83771,7 @@ function stLamina(conId){const E=bmEsc,mil=v=>window.crMil?crMil(v):String(v),C=
   const L=stFilas().sort((a,b)=>(b.fichas||0)-(a.fichas||0)||(b.cr||0)-(a.cr||0)||a.n.localeCompare(b.n,'es'));
   L.forEach(x=>{try{x.d7=fbJug(x.n).L.filter(y=>y.dk>=h7&&y.dk<=hoy&&y.tipo!=='sal').reduce((s,y)=>s+y.f,0);}catch(e){x.d7=0;}
     x.pos=1+L.filter(y=>(y.fichas||0)>(x.fichas||0)).length;
-    try{const D=gmD(x.n);x.torso=D&&D.fot&&D.fot.torso||'';}catch(e){x.torso='';}});
+    try{const D=gmD(x.n);x.torso=mcTorso(D,'puntos');}catch(e){x.torso='';}});
   let jg=0;try{L.forEach(x=>{const J=fbEnJuego(x.n);if(J&&J.tot>0)jg+=J.tot;});}catch(e){}
   let hp='';try{hp=bmHpSrc(true)||window.__LOGO_HP__||'';}catch(e){}
   const sg=v=>v>0?'+'+v:v<0?'−'+(-v):'';const fi=v=>v<0?'−'+(-v):String(v||0);
@@ -85995,13 +86011,13 @@ function tlMan(full){const E=bmEsc,hoy=dkey(new Date()),now=dpMin(),ns=Object.ke
    del color de su equipo, con «GOL» gigante detrás, su dorsal, su nombre, lo que vale y el marcador. Sin saber aún quién ha
    sido, «¡GOL!» del equipo; cuando el marcador lo apunta, vuelve a empezar con él. */
 const TL_GT2={nor:'',cab:'De cabeza',sin:'Con el rival sin pasar',dos:'De cabeza y sin pasar',pen:'De penalti'};
-function tlTorso(n){let u='';try{const D=gmD(n);u=D&&D.fot?(D.fot.torso||''):'';}catch(e){}return tlAbs(u);}
+function tlTorso(n,ctx){let u='';try{const D=gmD(n);u=mcTorso(D,ctx||'tele');}catch(e){}return tlAbs(u);}
 function tlGolHTML(g,S,M){const E=bmEsc,l=g.l,tc=l==='a'?'#ffd27a':'#9fd4ff',nomEq=l==='a'?S.na:S.nb,tipo=TL_GT2[g.t]||'';
   let conf='';for(let i=0;i<34;i++){const x=Math.round(Math.random()*1920),d=(Math.random()*1.6).toFixed(2),r=Math.round(Math.random()*360),c=i%3===0?'#ffffff':i%3===1?tc:'#f0c463';conf+='<i style="left:'+x+'px;--d:'+d+'s;--r:'+r+'deg;background:'+c+'"></i>';}
   const marc='<div class="tvz-gm"><span'+(l==='a'?' class="on"':'')+'>'+E(S.na)+'</span><b>'+M.a+'</b><em>–</em><b>'+M.b+'</b><span'+(l==='b'?' class="on"':'')+'>'+E(S.nb)+'</span></div>';
   if(!g.j)return '<div class="tvz-gx tvz-gx--eq" style="--tc:'+tc+'"><div class="tvz-gx-ray"></div><div class="tvz-gx-flash"></div><div class="tvz-gx-conf">'+conf+'</div>'
     +'<div class="tvz-gx-sola"><p class="tvz-gx-gol">¡GOL!</p>'+(tipo?'<p class="tvz-gx-tipo">'+E(tipo)+'</p>':'')+'<p class="tvz-gx-eq">'+E(nomEq)+' · +'+g.v+(g.x2?' · gol doble':'')+'</p></div>'+marc+'</div>';
-  let D=null;try{D=gmD(g.j);}catch(e){}const nom=(D&&D.nom)||cvCorto(g.j),ape=(D&&(D.ape||D.nom))||g.j,dor=D&&D.dor!=null?String(D.dor):'',tor=tlTorso(g.j),cara=tlCara(g.j);
+  let D=null;try{D=gmD(g.j);}catch(e){}const nom=(D&&D.nom)||cvCorto(g.j),ape=(D&&(D.ape||D.nom))||g.j,dor=D&&D.dor!=null?String(D.dor):'',tor=tlTorso(g.j,'gol'+(g.ms||'')),cara=tlCara(g.j);
   const fs=Math.min(210,Math.floor(880/Math.max(4,ape.length*.55)));
   return '<div class="tvz-gx" style="--tc:'+tc+'"><div class="tvz-gx-ray"></div><div class="tvz-gx-flash"></div>'
     +'<div class="tvz-gx-big">GOL</div>'+(dor?'<div class="tvz-gx-dor">'+E(dor)+'</div>':'')
@@ -86115,7 +86131,7 @@ function etdHero(n,o){o=o||{};const E=bmEsc,tu=o.tu!=null?o.tu:etdTu();let D=nul
   let pool=null,eqn='';try{const Q=eqHoy(),l=Q&&Q.j?Q.j[n]:null;if(l){pool=cfPool(Q,l);eqn=eqNom(Q,l);}}catch(e){}
   const sp=String(n||'').trim().split(/\s+/),nom=D?D.nom:sp[0],ape=D?(D.ape||''):(sp[1]||''),t=D&&D.carta||'plata';
   const glow=(typeof MC_GLOW!=='undefined'&&MC_GLOW[t])||'rgba(232,190,85,.34)';
-  const foto=D&&D.fot&&D.fot.torso?'<img class="etd-ph etd-ph--t" src="'+E(D.fot.torso)+'" alt="">':D&&D.fot&&D.fot.cara?'<img class="etd-ph etd-ph--c" src="'+E(D.fot.cara)+'" alt="">':'<i class="etd-ph etd-ph--i">'+E((nom[0]||'')+(ape[0]||''))+'</i>';
+  const foto=D&&D.fot&&D.fot.torso?'<img class="etd-ph etd-ph--t" src="'+E(mcTorso(D,'inicio'))+'" alt="">':D&&D.fot&&D.fot.cara?'<img class="etd-ph etd-ph--c" src="'+E(D.fot.cara)+'" alt="">':'<i class="etd-ph etd-ph--i">'+E((nom[0]||'')+(ape[0]||''))+'</i>';
   const ovr=D&&D.ovr!=null?D.ovr:null,ds=D&&D.dSem||0;
   const pills=[D&&D.pos||'',D&&D.dor!=null&&D.dor!==''?'Dorsal '+D.dor:'',Dv?(Dv.d==='P'?'Primera':'Segunda')+' · '+(Dv.i+1)+'\u0001':''].filter(Boolean);
   const prog=R&&R.sig>R.base?Math.max(0,Math.min(1,(R.xp-R.base)/(R.sig-R.base))):0,falta=R?Math.max(0,R.sig-R.xp):0;
@@ -86160,7 +86176,7 @@ function etdPartido(n){const E=bmEsc,hoy=dkey(new Date());let L=[];try{L=(calPar
     +'<div class="etd-mt-3"><div><span>Dónde</span><b>'+(sd==='casa'?'En casa':sd==='fuera'?'Fuera':sd==='neutral'?'Neutral':'—')+'</b></div><div><span>La porra</span><b>'+E(porra||'—')+'</b></div><div><span>Acertar</span><b>+'+(C.prE||10)+' <small>exacto</small> · +'+(C.prS||3)+' <small>ganador</small></b></div></div></section>';}
 /* ── el jugador de la semana, con su foto ── */
 function etdJsem(n){const E=bmEsc;let U=null;try{U=window.jsUltimo?jsUltimo():null;}catch(e){}if(!U||!U.gan)return '';const g=U.gan,D=gmD(g.n),tu=etdTu()&&g.n===n;
-  const foto=D&&D.fot&&D.fot.torso?'<img class="etd-js-f" src="'+E(D.fot.torso)+'" alt="">':D&&D.fot&&D.fot.cara?'<img class="etd-js-f etd-js-f--c" src="'+E(D.fot.cara)+'" alt="">':'';
+  const foto=D&&D.fot&&D.fot.torso?'<img class="etd-js-f" src="'+E(mcTorso(D,'jsem'))+'" alt="">':D&&D.fot&&D.fot.cara?'<img class="etd-js-f etd-js-f--c" src="'+E(D.fot.cara)+'" alt="">':'';
   return '<button type="button" class="etd-js" data-mc="h:misiones">'+foto+'<span class="etd-js-i"><small>'+(tu?'¡Eres tú! · ':'')+'Jugador de la semana</small><b>'+E(D?D.nom:g.n)+'<span>'+E(D?(D.ape||''):'')+'</span></b>'
     +'<span class="etd-js-k"><span><em>Fichas</em><b>+'+g.net+'</b></span><span><em>Nivel</em><b>+'+g.xp+'</b></span><span><em>Racha</em><b>'+g.racha+'<small>d</small></b></span></span>'
     +'<small class="etd-js-d">del '+E(fbFecha(U.ini))+' al '+E(fbFecha(U.dom))+'</small></span></button>';}
@@ -86315,6 +86331,12 @@ function snWrapped(n){if(!anActivo())return null;const T=wrTodos(),A=T[n];if(!A)
 }catch(e){console.error('bmnava · mis partidos, mi entreno y tu año',e);}})();
 window.mpDatos=mpDatos;window.snWrapped=snWrapped;
 /* FIN MIS PARTIDOS v1125 */
+/* v1126 · el portal recibe la lista de fotos de cuerpo entero de cada jugador (d.tor) y elige la que toca en el móvil.
+   Y su nombre entero (d.n), que el portal ya esperaba y no llegaba: con «Pancho Ahumada» en vez de «Pancho Ahumada Collado»
+   su foto de Inicio no se encontraba, y «Tú» no salía en su carta al elegir jugador */
+(function(){const _p=window.ptSnap;if(typeof _p!=='function')return;
+  window.ptSnap=async function(n){const out=await _p.apply(this,arguments);try{if(out){const T={};
+    Object.keys(STATE.players||{}).forEach(k=>{try{const L=mcFotos(k).torsos;if(L&&L.length)T[k]=L;}catch(e){}});out.tor=T;if(!out.n)out.n=n;}}catch(e){}return out;};})();
 </script>
 <script>
 /* ============================================================
@@ -86336,8 +86358,8 @@ window.mpDatos=mpDatos;window.snWrapped=snWrapped;
    ============================================================ */
 (function(){
 'use strict';
-/*BUILD:2026-12-21.4*/
-const VER_ACTUAL='2026-12-21.4';
+/*BUILD:2026-12-21.5*/
+const VER_ACTUAL='2026-12-21.5';
 window.__BUILD=VER_ACTUAL;
 /* v791 · La marca de ESTE archivo, leída de su propio texto. El 17/11/2026 se
    subió la versión cambiando VER_ACTUAL y no la marca de arriba: el servidor

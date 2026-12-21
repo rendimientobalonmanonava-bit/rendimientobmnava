@@ -4408,10 +4408,19 @@ function gxClasif(root){root.querySelectorAll('.dv-r').forEach(r=>{if(r.dataset.
 /* 7 · el cara a cara, en modo pelea: los dos de cuerpo entero */
 function gxCara(root,d){const C=d.comp||{},yo=d.n;const full=(nom,ape)=>{if(!nom)return '';for(const k in C){const x=C[k];if(x.nom===nom&&(x.ape||'')===(ape||''))return k;}return '';};
   root.querySelectorAll('.cc-v .cc-l').forEach(l=>{if(l.querySelector('.gx-ccf'))return;const nom=(l.querySelector('small')||{}).textContent||'',ape=(l.querySelector('b')||{}).textContent||'';
-    const n=l.classList.contains('cc-yo')?yo:full(nom,ape);if(!n)return;l.insertAdjacentHTML('afterbegin','<img class="gx-ccf" alt="" loading="lazy" src="'+gxTorso(n)+'.webp" data-gxc="" onerror="gxFoto(this)">');l.classList.add('gx-ccl');});}
+    const n=l.classList.contains('cc-yo')?yo:full(nom,ape);if(!n)return;l.insertAdjacentHTML('afterbegin','<img class="gx-ccf" alt="" loading="lazy" src="'+gxTorsoU(n,'cara')+'" data-gxc="" onerror="gxFoto(this)">');l.classList.add('gx-ccl');});}
 /* 8 · la vitrina: cada trofeo brilla según su rareza */
 function gxVitrina(root){root.querySelectorAll('.vt-t').forEach(t=>{if(t.dataset.gx)return;t.dataset.gx='1';const em=t.querySelector('em[class*="vt-c--"]');if(!em||t.classList.contains('vt-t--off'))return;const r=(em.className.match(/vt-c--(\w+)/)||[])[1];if(r)t.classList.add('gx-vt','gx-vt--'+r);});}
 function gxTorso(n){return 'fotos/torso/'+encodeURIComponent(String(n||'').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/\./g,'').replace(/\s+/g,' ').trim());}
+/* v1126 · la foto de cuerpo entero que toca: la app publica la lista de cada jugador (d.tor) y aquí se elige
+   con la misma regla que en la app (cambia cada día y cada pantalla saca otra postura). Sin lista, la de siempre */
+/* cada pantalla con su postura: así Inicio, Atributos y el jugador de la semana no repiten la misma foto el mismo día */
+const TORSO_CTX={inicio:1,atributos:2,jsem:3,puntos:4,record:5,cartas:6,tele:7,cara:8,elige:9};
+function gxTorsoH(s){let h=0;s=String(s||'');for(let i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))>>>0;return h;}
+function gxTorsoU(n,ctx){const T=(window.__ptD&&window.__ptD.tor)||{};let L=T[n];
+  if(!L){const q=String(n||'').toLowerCase().split(/\s+/).filter(Boolean),k=Object.keys(T).find(x=>{const w=x.toLowerCase().split(/\s+/);return q.length&&q.every(t=>w.includes(t));});if(k)L=T[k];}if(!L||!L.length)return gxTorso(n)+'.webp';if(L.length===1)return L[0];
+  const d=new Date(),dia=Math.floor(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/864e5);
+  return L[(dia+gxTorsoH(n)+(ctx?(TORSO_CTX[ctx]||gxTorsoH(ctx)%L.length+1):0))%L.length];}
 /* 11 · el barrido dorado al cambiar de sección */
 function gxWipe(dir){if(GX2.q())return;const w=document.createElement('div');w.className='gx-wipe'+(dir==='l'?' l':'');w.innerHTML='<i></i><i></i>';document.body.appendChild(w);setTimeout(()=>w.remove(),700);}
 document.addEventListener('click',ev=>{const t=ev.target.closest&&ev.target.closest('.px-t[data-sec],.px-p[data-v]');if(!t||t.classList.contains('on'))return;
@@ -4462,7 +4471,7 @@ function gxElige(d,n,btn){const C=d.comp||{};if(!C[n]){companero(d,n,btn);return
   document.body.appendChild(w);document.documentElement.style.overflow='hidden';const st=w.querySelector('.gx-el-st');
   const pinta=dir=>{const k=orden[i],x=C[k],col=VID_TC[x.carta]||'#f0c463';w.style.setProperty('--cc',col);w.querySelector('.gx-el-n').textContent=(i+1)+' / '+orden.length;
     const s=(v,l)=>'<span><b>'+(v==null?'—':esc(String(v)))+'</b><small>'+l+'</small></span>';
-    st.innerHTML='<div class="gx-el-v'+(dir?' '+dir:'')+'"><span class="gx-el-dor" aria-hidden="true">'+esc(x.dor||'')+'</span><img class="gx-el-ph" alt="" src="'+gxTorso(k)+'.webp" data-gxc="" onerror="gxFoto(this)">'
+    st.innerHTML='<div class="gx-el-v'+(dir?' '+dir:'')+'"><span class="gx-el-dor" aria-hidden="true">'+esc(x.dor||'')+'</span><img class="gx-el-ph" alt="" src="'+gxTorsoU(k,'elige')+'" data-gxc="" onerror="gxFoto(this)">'
       +'<div class="gx-el-ov"><small>Media</small><b>'+(x.ovr==null?'—':x.ovr)+'</b></div>'
       +'<div class="gx-el-id"><small>'+esc(x.nom||'')+'</small><b>'+esc(String(x.ape||x.nom||'').toUpperCase())+'</b><div class="gx-tg"><em>'+esc(x.pos||'')+'</em>'+(x.dor?'<em>Dorsal '+esc(x.dor)+'</em>':'')+(k===d.n?'<em class="tu">Tú</em>':'')+'</div></div></div>'
       +'<div class="gx-el-pan">'+(docs[k]?'<div class="gx-el-card"><span class="mcz-doc">'+docs[k]+'</span></div>':'')+'<div class="gx-el-ss">'+s(x.nivel,'nivel')+s(x.racha,'días de racha')+s((x.tr||[]).length+'/'+(x.trT||'—'),'trofeos')+s(x.rcN,'récords')+'</div>'
@@ -4602,13 +4611,13 @@ function pinta(d){window.__ptD=d;if(!VIVO.ini){VIVO.ini=true;setTimeout(()=>{viv
         +'<button type="button" class="cr"'+(d.vistas.cartas?' data-mc="h:cartas"':'')+' aria-label="Tus créditos: '+gxMil(c)+'">'+GXI.gem+'<b>'+gxMil(c)+'</b></button></div>';
       if(ib)ib.insertAdjacentHTML('beforebegin',h);else tp.insertAdjacentHTML('beforeend',h);}}
   function gxHero(){const nv=e&&e.nivel||1,base=50*Math.pow(nv-1,2),sig=e&&e.sig||base+1,xp=e&&e.xp!=null?e.xp:base,pr=Math.max(0,Math.min(1,(xp-base)/Math.max(1,sig-base))),falta=Math.max(0,sig-xp);
-    const ds=P.dSem||0,nm=d.n||((P.nom||'')+' '+(P.ape||'')),tor=gxTorso(nm),ap=String(P.ape||P.nom||'').toUpperCase();
+    const ds=P.dSem||0,nm=d.n||((P.nom||'')+' '+(P.ape||'')),tor=gxTorsoU(nm,'inicio'),ap=String(P.ape||P.nom||'').toUpperCase();
     const ir=k=>d.vistas&&d.vistas[k]?' data-mc="h:'+k+'"':'';
     const fila=(cl,c,ic,lab,sub,val,k,led)=>{const tg=ir(k)?'button':'div';return '<'+tg+(tg==='button'?' type="button"':'')+' class="gx-s gx-s--'+cl+(val<0?' neg':'')+'" style="--c:'+c+'"'+ir(k)+'><i class="gx-ic">'+GXI[ic]+'</i><span>'+lab+(sub?'<em>'+esc(sub)+'</em>':'')+'</span>'+(led&&val!=null&&val>=0?'<span class="gx-sled">'+gxLed(val,c,26)+'</span>':'<b data-gxn="'+(val==null?'':val)+'">'+(val==null?'—':gxMil(val))+'</b>')+'</'+tg+'>';};
     const tags=[P.pos,P.dor?'Dorsal '+P.dor:'',e&&e.eq?e.eq:''].filter(Boolean);
     return '<div class="gx">'
       +'<div class="gx-st" style="--glow:'+esc(P.glow||'rgba(232,190,85,.42)')+'"><i class="gx-sl"></i><i class="gx-sl2"></i>'+(P.dor?'<span class="gx-dor" aria-hidden="true">'+esc(P.dor)+'</span>':'')
-        +'<img class="gx-ph" alt="" src="'+tor+'.webp" data-gxc="'+esc(P.cara||'')+'" onerror="gxFoto(this)">'
+        +'<img class="gx-ph" alt="" src="'+tor+'" data-gxc="'+esc(P.cara||'')+'" onerror="gxFoto(this)">'
         +'<i class="gx-fd"></i>'
         +'<div class="gx-ov"><small>Tu media</small><b data-gxn="'+(P.ovr==null?'':P.ovr)+'">'+(P.ovr==null?'—':P.ovr)+'</b>'
           +(ds?'<em class="gx-dl '+(ds>0?'up':'dn')+'">'+(ds>0?'▲ +'+ds:'▼ '+ds)+' esta semana</em>':'<em class="gx-dl">= igual que la semana pasada</em>')
