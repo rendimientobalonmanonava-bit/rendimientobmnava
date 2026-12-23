@@ -476,7 +476,7 @@ Además se filtra en los puntos por donde entran las hojas de Google, que no pas
 - **Un registro de varios jugadores** (las reuniones llevan `jugadores`) pierde a los dados de baja al leerse, y si no le queda nadie no se ve. Si se edita, se guarda sin ellos
 - **El nombre sigue en el código**, en `BAJAS`. Es lo que hace funcionar el filtro; no se puede quitar sin quitar el mecanismo.
 
-La foto (`fotos/<nombre>.png` y su miniatura en `fotos/m/`) **sí se borra del repositorio**: es un archivo servido por URL y el filtro no lo tapa.
+**Y hay que rehacer la foto de equipo** (`fotos/equipo.webp` y `equipo-v.webp`, §6.92), que lleva a todos juntos. La foto (`fotos/<nombre>.png` y su miniatura en `fotos/m/`) **sí se borra del repositorio**: es un archivo servido por URL y el filtro no lo tapa.
 
 **Y se quitan de los datos que van escritos en el código** (v930): su fila de `ROSTER_PDF` —con los datos personales que llevaba—, las 283 filas de David Fernández en `HIST_W`, `HIST_R` y `HIST_HR` (25/26), los dorsales viejos de `NUM` y la plantilla de la demo. **Siguen en el historial de Git**: el repositorio es público y lo que se subió antes no se borra así.
 
@@ -3030,6 +3030,20 @@ Daniel, 22/12/2026, ante seis sitios más para las fotos de cuerpo entero: *«La
 | Sin brazos abiertos cuando salen dos juntos | `MC_TORSO_ANCHA` (jugador → qué fotos miden de ancho más del 85 % de su alto): la escribe `torsos.py` al subir fotos. `torsoJug(n,ctx,true)` las evita, y sólo la usan los duelos: con una pose muy ancha uno salía mucho más pequeño que el otro. Cada prueba saca una postura distinta (`duelosalto`, `duelotobillo`, `duelobanca`, `duelolanz` en `TORSO_CTX`) |
 | Ni una cifra nueva | Parejas, marcas y resultados son los de `duParejas`, `duAntes`, `duSemana` y `duResultado` (v1111: gana la mejor marca) |
 | Comprobado | En la copia de prueba con unos equipos inventados sólo en memoria: el sorteo entero, los carteles exportados (uno contra uno, trío y uno ganado), los duelos a 1.440 y 375 px y en el portal, y en el motor de Safari sin deformar ninguna foto; las pantallas de la app y las de Mi carrera sin desbordes ni errores. **No visto en la tele del vestuario**: la ventana aparte no se abre en el navegador de pruebas |
+
+#### 6.92 La foto de equipo, el día de partido y el siete en la pista (v1129–v1131)
+
+Daniel, 23/12/2026, de cuatro propuestas con boceto: *«Vamos con la 2, 3 y 4»* (la 1, el cartel del partido, no la eligió).
+
+| Elemento | Regla |
+|---|---|
+| v1129 · La foto de equipo | Dos imágenes ya montadas con las fotos de cuerpo entero, con el fondo transparente y el pie fundido: `fotos/equipo.webp` (apaisada, dos filas) y `fotos/equipo-v.webp` (vertical, tres filas). Las hace `tools/equipo.py --subir` (copia en `~/.local/share/bmnava-herramientas/tools/`), donde se elige la postura, el tamaño y el sitio de cada uno. **No sale sola de la plantilla: al dar de baja o fichar a alguien hay que rehacerla** y subir el número de `EQ_FOTO` (en el guion de la pantalla de carga). Está montada de antes, y no foto a foto, porque la pantalla de carga sale antes que los datos y 16 fotos pesan 1,8 MB (la apaisada, 0,3) |
+| Dónde sale | **Pantalla de carga**: al pie, y en el ordenador el escudo con su anillo sube para dejarle sitio; en el teléfono el escudo no se mueve, porque es donde lo deja la imagen de arranque de iOS. Si la foto no llega, la pantalla es la de siempre. **Pantalla de acceso**: al lado del formulario en el ordenador (desde 1.000 px), encima en el teléfono. **Portada del informe de la temporada**: a sangre arriba, sobre un fondo opaco (Safari pinta en negro los degradados con transparencia al imprimir) |
+| v1130 · El día de partido | Sólo ese día y hasta dos horas después de empezar. **Pantalla de carga** (`__spPartido`): los dos escudos, la hora en el centro con el anillo de la carga alrededor, los focos y el nombre del rival en hueco detrás del equipo. **El saludo de la mañana** (ordenador): la franja del partido con la foto de equipo en el sitio de «Próximo partido». **El portal**: la tarjeta «Hoy jugamos» con el jugador de cuerpo entero entre los dos escudos y la cuenta atrás; sin foto, la tarjeta de siempre |
+| De dónde sale el partido | Del calendario (`dipDe`, `dipHoy`: rival, hora, escudo, casa o fuera). La pantalla de carga sale antes que el calendario, así que la app deja escritos los próximos 45 días en `bmnava-partidos` (de cada aparato, con guion; `dipGuarda`, al abrir, al dejar la app y cada 10 minutos). La primera vez, si aún no están, lo mira `dipSplash` en el calendario guardado |
+| De paso | El botón «Daltónicos» de la barra de los informes salía blanco sobre blanco: ya se lee |
+
+---
 
 ## 7. Flujo de trabajo
 
