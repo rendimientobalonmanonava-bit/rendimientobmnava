@@ -7115,8 +7115,24 @@ html[data-theme="dark"] .cua-zl-mas{color:var(--acc-seg,var(--accent))}
   .sp-wash{transition-duration:.2s}
   #splash{transition-duration:.1s}
 }
+/* v1129 · la foto de equipo al pie (fotos/equipo.webp y equipo-v.webp, las monta tools/equipo.py con el pie ya
+   fundido). En el ordenador el escudo sube para dejarle sitio; en el teléfono se queda donde está, que es donde lo
+   deja la imagen de arranque de iOS. Si la foto no llega, la pantalla es la de siempre. */
+.sp-eq{position:absolute;left:0;right:0;bottom:0;display:flex;align-items:flex-end;justify-content:center;pointer-events:none}
+.sp-eq::before{content:'';position:absolute;left:50%;bottom:-14vh;width:min(1500px,140vw);height:70vh;margin-left:calc(min(1500px,140vw)/-2);
+  background:radial-gradient(closest-side,rgba(142,32,57,.62),rgba(92,19,39,.28) 58%,transparent);opacity:0;transition:opacity 1s ease-out}
+.sp-eq img{position:relative;display:block;width:auto;height:auto;max-width:100vw;max-height:38vh;opacity:0;transform:translateY(26px) scale(.985);transform-origin:50% 100%;
+  transition:opacity .7s ease-out,transform 1.1s cubic-bezier(.16,1,.3,1)}
+.sp-eq.on::before{opacity:1}.sp-eq.on img{opacity:1;transform:none}
+#splash.sp-out .sp-eq{opacity:.25;transition:opacity .9s ease}
+@media (min-width:761px) and (min-height:501px){
+  #splash.sp-con .sp-logo{position:absolute;left:50%;top:21vh;margin:-9.5vh 0 0 calc(-9.5vh*.675);width:auto;max-width:none;height:19vh}
+  .sp-eq img{max-width:min(94vw,1500px);max-height:52vh}
+}
+@media (max-height:500px){.sp-eq{display:none}}
+@media (prefers-reduced-motion:reduce){.sp-eq img,.sp-eq::before{transition-duration:.01s;transform:none}}
 </style>
-<div id="splash" role="status" aria-label="Cargando BM Nava">
+<div id="splash" class="sp-con" role="status" aria-label="Cargando BM Nava">
   <div class="sp-aur sp-a1 sp-drift"></div>
   <div class="sp-aur sp-a2 sp-drift"></div>
   <div class="sp-aur sp-a3 sp-drift"></div>
@@ -7126,13 +7142,25 @@ html[data-theme="dark"] .cua-zl-mas{color:var(--acc-seg,var(--accent))}
     <circle cx="88%" cy="-14%" r="760"></circle>
     <circle cx="6%" cy="112%" r="880"></circle>
   </svg>
+  <div class="sp-eq" id="sp-eq" aria-hidden="true"></div>
   <img class="sp-logo" id="sp-logo" alt="">
   <div class="sp-wash"></div>
 </div>
 <script>
+/* v1129 · la foto de equipo: h apaisada (dos filas) y v vertical (tres). Al cambiarla, subir el número. */
+window.EQ_FOTO={h:'fotos/equipo.webp?v=1',v:'fotos/equipo-v.webp?v=1'};
 (function(){
   var el=document.getElementById('splash');
   if(!el)return;
+  (function(){
+    var c=document.getElementById('sp-eq');if(!c)return;
+    var tel=window.matchMedia&&(window.matchMedia('(max-width:760px)').matches||window.matchMedia('(max-height:500px)').matches);
+    if(window.matchMedia&&window.matchMedia('(max-height:500px)').matches){el.classList.remove('sp-con');return;}
+    var im=new Image();im.alt='';im.decoding='async';try{im.fetchPriority='high';}catch(e){}
+    im.onload=function(){c.appendChild(im);void im.offsetWidth;c.classList.add('on');};
+    im.onerror=function(){el.classList.remove('sp-con');try{if(window.bmarrColoca)window.bmarrColoca();}catch(e){}};
+    im.src=tel?EQ_FOTO.v:EQ_FOTO.h;
+  })();
   /* El escudo se toma del que ya está en la cabecera: no se duplica el base64. */
   /* Si existe un escudo propio en la carpeta se usa ese, sin placa blanca
      detrás, porque se espera con transparencia. Si no lo hay, se cae al
@@ -9310,7 +9338,7 @@ window.syBoot=async function(){
    de entrar NO cambia: mismos ids, mismo `attempt`, misma sesión. Va siempre
    en oscuro, como la pantalla de arranque, porque se ve antes que el tema. */
 const SY_GATE_CSS=`
-      #sy-gate{position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;padding:24px 16px calc(24px + env(safe-area-inset-bottom));overflow:auto;
+      #sy-gate{position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;padding:24px 16px calc(24px + env(safe-area-inset-bottom));overflow:hidden auto;
         background:radial-gradient(60% 45% at 30% 20%,rgba(48,86,196,.42),transparent 70%),radial-gradient(50% 45% at 78% 72%,rgba(28,150,160,.28),transparent 70%),radial-gradient(40% 35% at 55% 50%,rgba(201,162,39,.10),transparent 70%),#0b0d12;
         font-family:-apple-system,BlinkMacSystemFont,'Inter',system-ui,sans-serif;color:#f5f5f7;-webkit-font-smoothing:antialiased}
       #sy-gate-box{width:100%;max-width:380px;display:flex;flex-direction:column;align-items:center;animation:syGateIn .5s cubic-bezier(.16,1,.3,1) both}
@@ -9338,11 +9366,23 @@ const SY_GATE_CSS=`
       #sy-gate-btn:focus-visible,#sy-gate-ver:focus-visible{outline:3px solid rgba(109,140,255,.7);outline-offset:2px}
       #sy-gate-err{color:#ff8a80;font-size:13px;margin-top:12px;min-height:18px;text-align:center}
       #sy-gate-box .syg-pie{margin-top:22px;font-size:12px;color:rgba(235,235,245,.42);text-align:center}
+      /* v1129 · la foto de equipo: al lado del acceso en el ordenador, encima en el teléfono */
+      .syg-foto{position:relative;flex:none;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;pointer-events:none;animation:syGateIn .8s cubic-bezier(.16,1,.3,1) both}
+      .syg-foto::before{content:'';position:absolute;inset:-12% -8% 0;background:radial-gradient(closest-side,rgba(142,32,57,.6),rgba(92,19,39,.25) 60%,transparent)}
+      .syg-foto img{position:relative;display:block;width:auto;height:auto;max-width:100%;max-height:min(66vh,700px)}
+      .syg-foto b{position:relative;margin-top:-74px;font:italic 900 34px/1 'Saira Condensed','Archivo',sans-serif;letter-spacing:.01em;text-transform:uppercase;color:#f1ece2}
+      @media (min-width:1000px) and (min-height:501px){#sy-gate{gap:clamp(24px,5vw,96px)}.syg-foto{width:min(52vw,820px)}}
+      @media (min-width:761px) and (max-width:999px),(max-height:500px){.syg-foto{display:none}}
+      @media (max-width:760px) and (min-height:501px){#sy-gate{flex-direction:column}.syg-foto{width:100%;margin:-8px 0 6px}.syg-foto img{max-height:24vh}.syg-foto b{display:none}
+        #sy-gate-escudo{height:64px;margin:0 0 8px}#sy-gate-box h2{font-size:24px}#sy-gate-box .syg-sub{margin:2px 0 16px}#sy-gate-box .syg-pie{margin-top:14px}}
+      @media (prefers-reduced-motion:reduce){.syg-foto{animation:none}}
     `;
 const SY_GATE_OJO='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/></svg>';
 const SY_GATE_OJO_NO='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18M10.6 6.1A9.8 9.8 0 0 1 12 6c6 0 9.5 6 9.5 6a17 17 0 0 1-3.2 3.8M6.1 7.6A16.6 16.6 0 0 0 2.5 12s3.5 6.5 9.5 6.5a9.4 9.4 0 0 0 4.4-1.1"/><path d="M9.9 9.9a2.8 2.8 0 0 0 4 4"/></svg>';
+function syGateFoto(){/* v1129 · la vertical, con las caras más grandes, vale para los dos */const u=(window.EQ_FOTO||{}).v;
+  return u?'<div class="syg-foto" aria-hidden="true"><img src="'+u+'" alt="" onerror="this.parentNode.remove()"><b>Temporada 26/27</b></div>':'';}
 function syGateHTML(){
-  return '<div id="sy-gate-box" role="dialog" aria-label="Acceso a BM Nava">'+
+  return syGateFoto()+'<div id="sy-gate-box" role="dialog" aria-label="Acceso a BM Nava">'+
       '<img id="sy-gate-escudo" alt="BM Nava" src="escudo.png" onerror="this.onerror=null;var s=(document.querySelector(\'.club-logo\')||{}).src||window.__LOGO_CLUB__;if(s)this.src=s;else this.remove();">'+
       '<h2>BM Nava</h2>'+
       '<p class="syg-sub">Control de cargas y rendimiento</p>'+
@@ -20259,7 +20299,7 @@ function bmInformeTemporada(){
   const pag=(tit,sub,cuerpo)=>pags.push({tit,sub,cuerpo});
   const kpi=(t,v,s)=>'<div class="bmit-k"><em>'+t+'</em><b>'+v+'</b><span>'+s+'</span></div>';
   /* 1 · portada */
-  pags.push({portada:true,cuerpo:'<div class="bmit-por"><img src="escudo.png" alt="" onerror="this.remove()"><small>Club Balonmano Nava</small><h1>Informe de la temporada '+tem+'</h1><p>Del 1 de julio al '+fl(X.hoy)+'</p>'
+  pags.push({portada:true,cuerpo:'<div class="bmit-por bmit-por--eq"><div class="bmit-eq"><span class="bmit-eqc"></span><b>BM Nava</b><img src="'+EQ_FOTO.h+'" alt="La plantilla" onerror="this.closest(\'.bmit-por\').classList.remove(\'bmit-por--eq\');this.closest(\'.bmit-eq\').remove()"></div><img src="escudo.png" alt="" onerror="this.remove()"><small>Club Balonmano Nava</small><h1>Informe de la temporada '+tem+'</h1><p>Del 1 de julio al '+fl(X.hoy)+'</p>'
     +'<div class="bmit-ks">'+kpi('Sesiones',n0(X.ses),'de pista y gimnasio en el calendario')+kpi('Partidos',String(X.par.length),'jugados')+kpi('Exposición',n0(D.h)+' h','de entreno y partido')
       +kpi('Disponibilidad',D.disp!=null?fmt(D.disp,1)+' %':'—','días-jugador sin baja')+kpi('Episodios',String(D.eps.length),D.tl.length+' con días perdidos')+kpi('Días perdidos',n0(D.dias),'de baja, sin entrenar o enfermos')+'</div>'
     +'<p class="bmit-firma">Preparación física y cuerpo técnico · generado el '+fl(X.hoy)+'</p></div>'});
@@ -31683,7 +31723,7 @@ function bmarrMonta(){
   }catch(e){console.error('bmnava · arranque con progreso',e);}
 }
 bmarrMonta();
-window.bmarrMonta=bmarrMonta;
+window.bmarrMonta=bmarrMonta;window.bmarrColoca=bmarrColoca;
 /* ═══ v912 · EL PODIO SE LEVANTA (ORDENADOR) ═══
    Daniel, 20/11/2026, propuesta 3. En Perfil físico (el podio del TSA y el de
    cada prueba), al llegar al podio los escalones suben del 3.º al 1.º, las
@@ -64645,6 +64685,14 @@ html.bmit-on,html.bmit-on body{overflow:hidden}
 .bmit-k b{display:block;margin:4px 0 2px;font-size:26px;font-weight:700;font-variant-numeric:tabular-nums;color:#1d1d1f}
 .bmit-k span{font-size:11.5px;color:#6e6e73}
 .bmit-firma{margin-top:40px;font-size:12px;color:#6e6e73}
+/* v1129 · la foto de equipo en la portada: a sangre arriba, sobre un fondo opaco (Safari pinta en negro los degradados con transparencia al imprimir) */
+.bmit-por--eq{justify-content:flex-start;padding-top:356px;box-sizing:border-box}
+.bmit-eq{position:absolute;left:0;right:0;top:0;height:372px;overflow:hidden;background:#3a0c1a;background:linear-gradient(180deg,#12070c 0,#5c1327 46%,#1a0810 100%)}
+.bmit-por .bmit-eq img{position:absolute;left:0;right:0;bottom:-2px;margin:0 auto;width:790px;height:auto;object-fit:fill}
+.bmit-eq b{position:absolute;left:0;right:0;top:16px;text-align:center;font:italic 900 168px/1 'Saira Condensed','Archivo',sans-serif;text-transform:uppercase;letter-spacing:-.01em;color:#6f1b33}
+.bmit-eqc{position:absolute;left:0;right:0;bottom:0;height:5px;background:#c9a227}
+.bmit-por--eq>img{width:96px;height:142px;margin:20px 0 12px}
+.bmit-por--eq h1{font-size:36px}.bmit-por--eq>p:not(.bmit-firma){margin-bottom:22px}.bmit-por--eq .bmit-firma{margin-top:22px}
 .bmit-t{width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums}
 .bmit-t th{text-align:left;font-size:10.5px;font-weight:700;color:#6e6e73;padding:5px 6px;border-bottom:1px solid #d1d1d6}
 .bmit-t td{padding:5px 6px;border-bottom:1px solid #eeeef0;color:#1d1d1f}
@@ -64876,6 +64924,7 @@ html.bmit-on,html.bmit-on body{overflow:hidden}
 .bmit-p{position:relative}
 .bmit-hd .bm-hp-doc{margin-left:auto;height:30px;width:auto;flex:none}
 .bm-hp-doc--abs{position:absolute;top:40px;right:52px;height:34px;width:auto;z-index:1}
+.bmit-p.por .bm-hp-doc--abs{top:398px}
 .bs-por .bs-id{padding-right:140px}   /* el logo de la portada no pisa un nombre largo */
 </style>
 <style id="bm-v963">
@@ -86689,8 +86738,8 @@ window.mpDatos=mpDatos;window.snWrapped=snWrapped;
    ============================================================ */
 (function(){
 'use strict';
-/*BUILD:2026-12-22.4*/
-const VER_ACTUAL='2026-12-22.4';
+/*BUILD:2026-12-23.1*/
+const VER_ACTUAL='2026-12-23.1';
 window.__BUILD=VER_ACTUAL;
 /* v791 · La marca de ESTE archivo, leída de su propio texto. El 17/11/2026 se
    subió la versión cambiando VER_ACTUAL y no la marca de arriba: el servidor
@@ -87949,6 +87998,7 @@ tr.haii-fuera td{color:var(--muted)}
 .dalt-ent{display:flex;justify-content:flex-end;margin:0 0 10px}
 .bmit-bar .dalt-btn{margin-left:auto;white-space:nowrap;flex:none}
 .bmit-bar .dalt-btn+*{margin-left:0}
+.bmit-bar .dalt-btn span{color:inherit;font-size:inherit;margin:0}
 @media (hover:none),(pointer:coarse){.dalt-btn{min-height:44px;padding:8px 14px}}
 </style>
 <script>
