@@ -81782,7 +81782,14 @@ function mulDdMm(dk){const d=dkToDate(dk);return d.getDate()+'/'+(d.getMonth()+1
 function mulRetraso(m){if(m<1)return Math.max(1,Math.round(m*60))+' s';m=Math.max(1,Math.round(m));if(m<60)return m+'′';const h=Math.floor(m/60),r=m%60;return h+' h'+(r?' '+r+'′':'');}
 function mulQTxt(q,P){return q==='p'&&P&&P.par?'RPE del partido':MUL_Q[q];}
 function mulQMin(q,P){return q==='w'?'wellness':(q==='g'?'RPE de gimnasio':(P&&P.par?'RPE del partido':'RPE de pista'));}
+/* v1137 · un fallo apuntado a mano cuando en la hoja se cambió la hora (para que el RPE cuente en su día): la hora de la hoja
+   no es la de verdad, así que no se enseña; se dice la real si está puesta en el ajuste (`real`, 'AAAA-MM-DDTHH:MM') */
+function mulAMano(it){return !!(it&&it.man==='pon'&&it.est==='ok');}
+function mulReal(it){const m=String((it&&it.aj&&it.aj.real)||'').match(/^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})$/);
+  return m?'llegó el '+mulFecha(m[1])+' a las '+m[2]+':'+m[3]:'llegó fuera de plazo';}
+window.mulAMano=mulAMano;window.mulReal=mulReal;
 function mulLoQue(it){
+  if(mulAMano(it))return mulReal(it).replace(/^l/,'L');
   if(it.est==='no')return 'No lo mandó';
   if(it.est==='tarde')return 'Llegó a las '+mulHmT(it.t,it.lim)+', '+mulRetraso(it.t-it.lim)+' tarde';
   return it.t!=null?'Llegó a las '+mulHmT(it.t,it.lim):'Llegó';}
@@ -81834,7 +81841,7 @@ function mulPinta(){
   h+='<label class="mul-opc"><input type="checkbox" data-mul-unrpe'+(R.unRpe?' checked':'')+'><span><b>Si ese día mandó un RPE, no se multa el otro</b> (el de pista o el de gimnasio que le falte). El que mandó se juzga por su hora.'+(R.unRpe?' Este mes no cuentan así <b>'+R.uno+'</b>.':'')+'</span></label>';
   if(es.dif&&es.dif.length)h+='<p class="mul-aviso">Ha cambiado desde que las pasaste: '+es.dif.map(d=>E(mulCorto(d.n))+' '+mulEurTxt(d.a)+' → '+mulEurTxt(d.b)).join(' · ')+'.</p>';
   /* las cifras del mes */
-  let esp=0,ok=0,fw=0,fr=0,ta=0,qu=0;R.L.forEach(j=>{esp+=j.items.length;ok+=j.items.filter(x=>x.est==='ok').length;fw+=j.fw;fr+=j.fr;ta+=j.items.filter(x=>x.falla&&x.est==='tarde').length;qu+=j.quit;});
+  let esp=0,ok=0,fw=0,fr=0,ta=0,qu=0;R.L.forEach(j=>{esp+=j.items.length;ok+=j.items.filter(x=>x.est==='ok'&&!mulAMano(x)).length;fw+=j.fw;fr+=j.fr;ta+=j.items.filter(x=>x.falla&&x.est!=='no').length;qu+=j.quit;});
   const noCuentan=R.dias.filter(dk=>{const d=R.D[dk];return d&&(d.wNo||(d.rNo&&(d.P.bl.pista||d.P.bl.gym)));}).length;
   const k=(t,b,s)=>'<div class="mul-k"><em>'+t+'</em><b>'+b+'</b><span>'+s+'</span></div>';
   h+='<div class="mul-ks">'+k(R.cerrado?'Multas del mes':'Multas hasta hoy',mulEurTxt(R.total),R.conMulta+(R.conMulta===1?' jugador':' jugadores')+' con multa')
@@ -81905,7 +81912,7 @@ function mulItHTML(it,ctx,P){const E=bmEsc,a=it.aj;
   const que=(ctx==='dia'?'':'<b>'+mulQTxt(it.q,P||mulDia(it.dk))+'</b> · ')+mulLoQue(it)+(it.lim!=null?' · plazo '+mulHm(it.lim):'');
   const o=mulOtros(it);
   const ped=it.sel?'Se lo pediste: estaba con la selección':(it.uno1?'Estaba fuera o sin entrenar con el grupo: vale el RPE de cualquier sesión de ese día':'');
-  const mot=it.man==='uno'?'No cuenta: ese día mandó otro RPE':it.man==='quita'&&a?'Quitada'+(a.motivo&&MUL_MOT[a.motivo]?': '+MUL_MOT[a.motivo].toLowerCase():'')+(a.nota?' · '+E(a.nota):'')+(a.quien?' · '+E(mulQuienN(a.quien)):''):(it.man==='pon'?'Contada a mano'+(a&&a.quien?' · '+E(mulQuienN(a.quien)):''):'');
+  const mot=it.man==='uno'?'No cuenta: ese día mandó otro RPE':it.man==='quita'&&a?'Quitada'+(a.motivo&&MUL_MOT[a.motivo]?': '+MUL_MOT[a.motivo].toLowerCase():'')+(a.nota?' · '+E(a.nota):'')+(a.quien?' · '+E(mulQuienN(a.quien)):''):(it.man==='pon'?'Contada a mano'+(a&&a.nota?' · '+E(a.nota):'')+(a&&a.quien?' · '+E(mulQuienN(a.quien)):''):'');
   let btn='';
   if(it.man==='quita')btn='<button type="button" class="mul-ib" data-mul="contar" data-id="'+E(it.id)+'">Volver a contar</button>';
   else if(it.man==='pon')btn='<button type="button" class="mul-ib" data-mul="auto" data-id="'+E(it.id)+'">No contar</button>';
@@ -82011,7 +82018,7 @@ function mulReglas(){const C=mulCfg(),E=bmEsc,T=mulTramos();
 function mulTextoJugador(n,mes){const R=mulMes(mes),j=R.L.find(x=>x.n===n);const nom=mulNombre1(n),mm=MUL_MESES[+mes.slice(5,7)-1];
   if(!j||!j.f)return nom+', '+(R.cerrado?'en '+mm+' te llegaron a tiempo todos los cuestionarios':'este mes te han llegado a tiempo todos los cuestionarios')+'. Sin multa.';
   const L=j.items.filter(i=>i.falla).sort((a,b)=>a.dk.localeCompare(b.dk)||a.q.localeCompare(b.q));
-  const lin=L.map(i=>'· '+mulFecha(i.dk)+' · '+mulQMin(i.q,R.D[i.dk]&&R.D[i.dk].P)+' · '+(i.est==='no'?'no llegó':'llegó a las '+mulHmT(i.t,i.lim))+' (plazo '+mulHm(i.lim)+')').join('\n');
+  const lin=L.map(i=>'· '+mulFecha(i.dk)+' · '+mulQMin(i.q,R.D[i.dk]&&R.D[i.dk].P)+' · '+(i.est==='no'?'no llegó':mulAMano(i)?mulReal(i):'llegó a las '+mulHmT(i.t,i.lim))+' (plazo '+mulHm(i.lim)+')').join('\n');
   const uno=j.f===1,partes=[j.fw?j.fw+' de wellness':'',j.fr?j.fr+' de RPE':''].filter(Boolean).join(' y ');
   const cab=nom+', '+(R.cerrado?'en '+mm+' no te '+(uno?'llegó':'llegaron'):'este mes no te '+(uno?'ha':'han')+' llegado')+' a tiempo '+j.f+(uno?' cuestionario':' cuestionarios')+' ('+partes+'):';
   const pie=j.eur>0?(R.cerrado?'Multa: ':'Por ahora: ')+j.f+' × '+mulEurTxt(j.tramo.p)+' = '+mulEurTxt(j.eur)+'.':'Hasta '+((mulTramos()[0]||[3])[0]-1)+' no hay multa.';
@@ -82203,7 +82210,7 @@ function fbCalc(n,C,desde,hasta,conPen){
     /* v1061 · sin el margen de Multas: un minuto tarde ya resta (`mcQEst`) */
     if(conPen){const PN=[];its.forEach(i=>{if(!C.penDesde||i.dk<C.penDesde)return;const Q=window.mcQEst?mcQEst(i):(i.falla?'falla':'ok');if(Q!=='falla')return;const t=i.est!=='no',f=t?C.penT:C.pen;if(!(f>0))return;
       let P=null;try{P=mulDia(i.dk);}catch(e){}const q=(typeof mulQMin==='function'?mulQMin(i.q,P):(i.q==='w'?'wellness':'RPE'));
-      PN.push({dk:i.dk,o:(i.lim==null?9999:i.lim),tipo:'pen',f:-f,pen:t?'tarde':'no',txt:(t?'Fuera de plazo: ':'Sin mandar: ')+'el '+q+' del '+fbDiaTxt(i.dk)+(t&&i.man==='pon'&&i.est==='ok'?' (llegó tarde; apuntado a mano en Multas)':'')+(t&&!(i.man==='pon'&&i.est==='ok')&&i.t!=null&&typeof mulHm==='function'?' (llegó a las '+(typeof mulHmT==='function'?mulHmT(i.t,i.lim):mulHm(i.t))+', plazo '+mulHm(i.lim)+')':'')});});
+      PN.push({dk:i.dk,o:(i.lim==null?9999:i.lim),tipo:'pen',f:-f,pen:t?'tarde':'no',txt:(t?'Fuera de plazo: ':'Sin mandar: ')+'el '+q+' del '+fbDiaTxt(i.dk)+(t&&i.man==='pon'&&i.est==='ok'?' ('+mulReal(i)+(i.lim!=null?', plazo '+mulHm(i.lim):'')+')':'')+(t&&!(i.man==='pon'&&i.est==='ok')&&i.t!=null&&typeof mulHm==='function'?' (llegó a las '+(typeof mulHmT==='function'?mulHmT(i.t,i.lim):mulHm(i.t))+', plazo '+mulHm(i.lim)+')':'')});});
       /* v1036 · la reincidencia: desde el fallo `reinN` de la misma semana, cada uno resta `reinX` veces */
       const porSem={};PN.sort((a,b)=>a.dk.localeCompare(b.dk)||a.o-b.o).forEach(x=>{const l=fbLunes(x.dk),k=(porSem[l]=(porSem[l]||0)+1);
         if(C.reinN>0&&C.reinX>1&&k>=C.reinN){x.f*=C.reinX;x.rein=k;x.txt+=' · '+k+'.º fallo de la semana: '+(C.reinX===2?'el doble':'×'+C.reinX);}
@@ -85255,7 +85262,7 @@ function dpSemHTML(n,lun){const E=bmEsc;let S=null;try{S=dpSemana(n,lun);}catch(
   const EST={ok:['a tiempo','dps-ok'],falla:['','dps-mal'],nc:['no cuenta','dps-nc'],pend:['pendiente','dps-pe']};
   const fila=i=>{const tt=i.t!=null?(typeof mulHmT==='function'?mulHmT(i.t,i.lim):mulHm(i.t)):'';let e=EST[i._e][0];
     if(i._e==='falla')e=i.est==='no'?'sin mandar':'fuera de plazo';if(i._e==='nc')e=i.man==='uno'?'no cuenta: mandó otro RPE':'no cuenta'+(i.aj&&i.aj.mot?': '+i.aj.mot:'');
-    return '<div class="dps-q '+EST[i._e][1]+'"><b>'+E(i.nom||dpQNom(i.q,i))+'</b><span>'+(tt?'llegó a las '+E(tt):i._e==='pend'?'todavía no':'no llegó')+(i.lim!=null?' · plazo '+mulHm(i.lim):'')+'</span>'
+    return '<div class="dps-q '+EST[i._e][1]+'"><b>'+E(i.nom||dpQNom(i.q,i))+'</b><span>'+(mulAMano(i)?E(mulReal(i)):tt?'llegó a las '+E(tt):i._e==='pend'?'todavía no':'no llegó')+(i.lim!=null?' · plazo '+mulHm(i.lim):'')+'</span>'
       +'<em>'+E(e)+(i._f?' · −'+i._f+(i._rein?' ('+i._rein+'.º fallo de la semana)':''):'')+(i._e==='falla'&&!i._s?' · antes del '+E(fbFecha(C.penDesde))+' no restaba':'')+'</em></div>';};
   const dias=S.dias.map(d=>{const L=S.its.filter(i=>i.dk===d).sort((a,b)=>(a.q==='w'?0:1)-(b.q==='w'?0:1));
     return '<div class="dps-d"><div class="dps-dh"><b>'+E(mulFecha(d))+'</b>'+(d===dkey(new Date())?'<small>hoy</small>':'')+'</div><div class="dps-dl">'+(L.length?L.map(fila).join(''):'<p class="dps-nada">No le tocaba ninguno</p>')+'</div></div>';}).join('');
@@ -85668,7 +85675,7 @@ function fdEventos(n,abs){const C=fbCfg(),hoy=dkey(new Date()),h6=dkSumaDias(hoy
           const al=esta?['sem',mis].map(jk).filter(q=>q&&q.st!=='mal'):[];
           out.push({id,dk,o:i.t,nom,ico:'ok',lv,txt:nom+' '+fdDiaTxt(dk,abs)+', a tiempo',hora:tt?'llegó a las '+tt+(i.lim!=null?' (plazo '+mulHm(i.lim)+')':''):'',sub:al.length?'Sigue en juego: '+al.map(lst).join(' y '):''});return;}
         if(i._e==='falla'){const pe=esta?['sem',mis].map(jk).filter(Boolean):[];
-          out.push({id,dk,o:i.t!=null?i.t:i.lim,nom,no:i.est==='no',ico:'mal',f:i._f?-i._f:0,txt:nom+' '+fdDiaTxt(dk,abs)+(i.est==='no'?', sin mandar':', fuera de plazo'),hora:(tt?'llegó a las '+tt:'no llegó')+(i.lim!=null?' (plazo '+mulHm(i.lim)+')':'')+(i._rein?' · '+i._rein+'.º fallo de la semana: el doble':''),
+          out.push({id,dk,o:i.t!=null?i.t:i.lim,nom,no:i.est==='no',ico:'mal',f:i._f?-i._f:0,txt:nom+' '+fdDiaTxt(dk,abs)+(i.est==='no'?', sin mandar':', fuera de plazo'),hora:(mulAMano(i)?mulReal(i):tt?'llegó a las '+tt:'no llegó')+(i.lim!=null?' (plazo '+mulHm(i.lim)+')':'')+(i._rein?' · '+i._rein+'.º fallo de la semana: el doble':''),
             sub:pe.length?'Se pierde: '+pe.map(lst).join(' y '):''});}});});});
   try{fbJug(n).L.forEach(x=>{if(x.tipo==='sal'||x.tipo==='pen'||!(x.f>0)||x.dk<ini)return;out.push({id:'g|'+x.dk+'|'+x.txt,dk:x.dk,o:3000,ico:'mas',f:x.f,txt:x.txt});});}catch(e){}
   out.sort((a,b)=>b.dk.localeCompare(a.dk)||((b.o==null?-1:b.o)-(a.o==null?-1:a.o)));
@@ -87284,8 +87291,8 @@ window.mpDatos=mpDatos;window.snWrapped=snWrapped;
    ============================================================ */
 (function(){
 'use strict';
-/*BUILD:2026-12-25.1*/
-const VER_ACTUAL='2026-12-25.1';
+/*BUILD:2026-12-25.2*/
+const VER_ACTUAL='2026-12-25.2';
 window.__BUILD=VER_ACTUAL;
 /* v791 · La marca de ESTE archivo, leída de su propio texto. El 17/11/2026 se
    subió la versión cambiando VER_ACTUAL y no la marca de arriba: el servidor
