@@ -3061,19 +3061,19 @@ Daniel, 23/12/2026, de seis propuestas con boceto: *«Vamos con la 2, la 3, la 4
 | v1135 · El texto de las imágenes subía | **html2canvas mide la altura de la línea con el grosor normal (400) de la letra, pinte lo que pinte.** De Saira Condensed sólo se cargaban 700, 800 y 900; el 400 se pide como 600 y, sin cargar, medía con la letra de respaldo: todo el texto grande salía casi un cuarto de su tamaño más arriba que en la vista previa (en «Récord personal» el título se montaba con la línea de encima). `mcFuentes` carga ahora también el 400, el portal lo mismo en «Compartir mi carta», y la app lo pide con la app quieta para las demás exportaciones. **Una letra nueva en algo que se exporta: cargar también su 400** |
 | Comprobado | En Chrome y en el motor de Safari, a 1.440 y 375 px, con datos inventados sólo en memoria: ganar, perder y sin acta; ida y vuelta puestas y de Google Maps; uno o dos cumpleaños, con y sin partido; las imágenes exportadas; las 23 pantallas. **No visto en un iPhone** |
 
-#### 6.94 La página de entrada, como una pantalla bloqueada (v1138)
+#### 6.94 La página de entrada: la de siempre, con el pabellón (v1139)
 
-Daniel, 25/12/2026, con una foto del pabellón un día de partido: *«me gustaría que hicieras una buena página de intro con esta foto… quiero que sea estilo Apple totalmente… dame 3 o 4 propuestas»*. Vio cuatro prototipos (Bloqueo, Luces, Cristal, Blanco) y eligió **la 1, Bloqueo**.
+Daniel, 26/12/2026: *«me gustaba mucho la intro que teníamos antes, ese degradado de colores, con esas barras de carga… un toque diferente con la foto, pero tampoco quiero tanto espectáculo alrededor… algo más sencillo, minimalista»*. De tres versiones eligió **la 1** (*«vamos con la 1 de momento»*). Sustituye a la v1138, que era una pantalla bloqueada con la fecha y la hora y duró un día; también descartó cinco variantes de «Luces». **No volver a proponer aquí focos, destellos, letras gigantes ni saludos.**
 
 | Elemento | Regla |
 |---|---|
-| Qué es | El pabellón a sangre, la fecha y la hora arriba como en la pantalla bloqueada del Mac o del iPhone, y abajo el escudo en un círculo de cristal con «BM Nava» y la barra. **La misma pieza (`.bqs`) sirve para la carga (`#splash.sp-blq`) y para el acceso (`#sy-gate`)**: de una a otra sólo aparecen los dos campos de cristal. La forma de entrar no cambia (mismos ids, mismo `attempt`) |
-| Cuándo | Todos los días sin nada especial. **El día de partido, el día después y los cumpleaños conservan su pantalla** (v1130, v1133, v1135): al ponerlas, `ponEq` quita `sp-blq` y pide la foto de equipo, que ya no se descarga los demás días |
-| La barra | En el ordenador avanza con las hojas que van llegando (`__bqsP`, lo pone `bmarrPinta`: el anillo de la v910 sigue en las pantallas especiales); en el teléfono, con el tiempo. No llega al final hasta que la app está lista |
-| Al entrar | Como al desbloquear: la hora sube, el escudo baja y la foto se acerca mientras se va (`sp-abre`). En el ordenador sigue el vuelo del escudo a la barra lateral (v862) |
-| Las fotos | `fotos/pabellon.webp` (2000 × 1333) y `fotos/pabellon-v.webp` (el centro, para el teléfono de pie). Al cambiarlas, subir su `?v=` en los dos sitios (la carga y `syGateHTML`) |
-| iPhone | Con la app instalada, la foto se prolonga 60 px por arriba para tapar la franja del reloj (§6.12.6). Con el teclado abierto, los campos suben con él (`--kb`) y la hora se va. **No visto en un iPhone**; las imágenes de arranque de iOS (`arranque/`) siguen siendo el escudo sobre oscuro |
-| Comprobado | A 1.440, 1.180 × 700, 375 × 812, 375 × 667 y tumbado a 852 × 393, y en el motor de Safari; la salida en los dos; el día de partido y el cumpleaños con datos puestos en memoria |
+| Qué es | El degradado azul, turquesa y dorado de siempre, el escudo con su anillo de cuatro tramos y los cuatro nombres, y la foto del pabellón en la mitad de abajo, quieta y apagada. **La carga y el acceso son la misma pantalla** (clase `sp-pab`, en `#splash` y en `#sy-gate`): en el acceso, donde estaba el anillo van los dos campos y «Entrar». La forma de entrar no cambia (mismos ids, mismo `attempt`) |
+| Cuándo | Todos los días sin nada especial. **El día de partido, el día después y los cumpleaños conservan su pantalla** (v1130, v1133, v1135): `ponEq` quita `sp-pab` y pide la foto de equipo |
+| El anillo | Va en el marcado de `#splash` y su CSS en la hoja de la pantalla de carga (antes lo montaba `bmarrMonta` y vivía en `esc-v910`). Cada tramo sigue siendo una hoja de verdad. **En el teléfono también sale**, y se llena al leer la copia de cada hoja (`bmarrCopia`); en los días especiales, sólo en el ordenador |
+| Al entrar | En el ordenador, el escudo vuela a la barra lateral (v862). En el teléfono, un fundido corto (`sp-se-va`) |
+| La foto | `fotos/pabellon-grada.webp` (2000 × 713): la tira del techo a la pista, cortada por encima de la alfombra del patrocinador para que no asome en ninguna pantalla. Al cambiarla, subir su `?v=` en los dos sitios (la carga y `syGateHTML`) |
+| iPhone | Con la app instalada el degradado sigue por detrás de la barra de estado. Con el teclado abierto, el escudo y los campos suben lo justo para que se vea «Entrar» (`--kb`). **No visto en un iPhone**; las imágenes de arranque de iOS (`arranque/`) siguen siendo el escudo sobre oscuro |
+| Comprobado | A 1.745 × 1.000, 1.440 × 900, 1.180 × 700, 375 × 812, 375 × 667 y tumbado a 852 × 393, y en el motor de Safari; la salida en los dos, el teclado simulado, y el día de partido y un cumpleaños con datos puestos en memoria |
 
 ---
 
